@@ -1,8 +1,15 @@
-# Trimaster Calibration
+# OSDuo Calibration
 
-A standalone Frappe Framework v15 app for recording measurements, approving
+A standalone Frappe Framework app for recording measurements, approving
 calibration certificates, and printing a certificate and sticker from the same
 submitted record. ERPNext is optional.
+
+The app was tested on Frappe v15 and v16. The v16 checks ran on Frappe
+16.62.2 with Python 3.14 and MariaDB 10.11. They covered site installation,
+engineer and approver permissions, certificate and sticker PDF generation,
+and QR verification after cancellation.
+
+The Bench app identifier is `trimaster_calibration`.
 
 ## Install on an existing Bench
 

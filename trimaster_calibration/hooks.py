@@ -1,6 +1,6 @@
 app_name = "trimaster_calibration"
-app_title = "Trimaster Calibration"
-app_publisher = "Trimaster Metrology"
+app_title = "OSDuo Calibration"
+app_publisher = "OSDuo"
 app_description = "Create calibration certificates and stickers."
 app_email = "contact@trimaster.in"
 
