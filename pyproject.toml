@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "trimaster_calibration"
+name = "osduo_calibration"
 version = "0.1.0"
 description = "OSDuo Calibration certificate and sticker generation for Frappe"
 requires-python = ">=3.10"
 dependencies = ["reportlab>=4.2,<5"]
 
 [tool.setuptools.packages.find]
-include = ["trimaster_calibration*"]
+include = ["osduo_calibration*"]
 
 [tool.setuptools.package-data]
-trimaster_calibration = ["*.txt", "**/*.json", "**/*.js", "**/*.html", "fonts/*"]
+osduo_calibration = ["*.txt", "**/*.json", "**/*.js", "**/*.html", "fonts/*"]

@@ -1,13 +1,16 @@
+import re
 from collections import defaultdict
+from html import unescape
 from secrets import token_urlsafe
 
 import frappe
 from frappe import _
+from frappe.contacts.doctype.address.address import get_address_display
 from frappe.model.document import Document
-from frappe.model.naming import getseries
 from frappe.utils import get_fullname, getdate
+from frappe.utils.data import strip_html
 
-from trimaster_calibration.calculations import (
+from osduo_calibration.calculations import (
     AXES, GROUPS, HEIGHT, SQUARENESS, decimal_value, mpe_values, reading_values, summary,
 )
 
@@ -15,6 +18,9 @@ from trimaster_calibration.calculations import (
 class CalibrationCertificate(Document):
     def validate(self):
         self.certificate_number = (self.certificate_number or "").strip() or None
+        self.set_customer_snapshots()
+        self.validate_sales_customer("Sales Order", self.sales_order)
+        self.validate_sales_customer("Sales Invoice", self.sales_invoice)
         if self.docstatus == 0:
             self.authorized_by = None
             self.authorized_user = None
@@ -63,7 +69,44 @@ class CalibrationCertificate(Document):
                 if deviations[group] else (None, None, None)
             )
 
+    def set_customer_snapshots(self):
+        if not self.customer or not self.address:
+            return  # The required Link fields are validated by Frappe.
+
+        customer = frappe.get_doc("Customer", self.customer)
+        customer.check_permission("read")
+        address = frappe.get_doc("Address", self.address)
+        address.check_permission("read")
+        if address.disabled or not any(
+            link.link_doctype == "Customer" and link.link_name == self.customer
+            for link in address.links
+        ):
+            frappe.throw(_("Select an active address linked to the selected customer."))
+
+        self.customer_name = customer.customer_name
+        formatted = get_address_display(address.as_dict()) or ""
+        with_line_breaks = re.sub(r"<br\b[^>]*>|</(?:div|p|li)\s*>", "\n", formatted, flags=re.I)
+        plain_text = unescape(strip_html(with_line_breaks))
+        self.customer_address = "\n".join(line.strip() for line in plain_text.splitlines() if line.strip())
+
+    def validate_sales_customer(self, doctype, name):
+        if not name:
+            return
+        sales_document = frappe.get_doc(doctype, name)
+        sales_document.check_permission("read")
+        if sales_document.customer != self.customer:
+            frappe.throw(_("{0} must belong to the selected customer.").format(_(doctype)))
+
+    def before_update_after_submit(self):
+        previous = self.get_doc_before_save()
+        if (self.sales_invoice or None) != (previous.sales_invoice or None):
+            frappe.only_for("Calibration Approver")
+            self.validate_sales_customer("Sales Invoice", self.sales_invoice)
+
     def before_submit(self):
+        if not self.certificate_number:
+            frappe.throw(_("Enter a unique Certificate Number before submitting."))
+
         groups = {row.measurement_group for row in self.readings}
         results = {row.measurement_group for row in self.results}
         allowed = ({HEIGHT}, {HEIGHT, SQUARENESS}) if self.measuring_axes == 1 else (set(AXES),)
@@ -79,18 +122,6 @@ class CalibrationCertificate(Document):
             if getdate(row.valid_until) < getdate(self.calibration_date):
                 frappe.throw(_("Reference standard in row {0} expired before calibration.").format(row.idx))
 
-        if not self.certificate_number:
-            self.certificate_number = self.next_certificate_number()
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)
         self.verification_token = token_urlsafe(24)
-
-    def next_certificate_number(self):
-        date = getdate(self.calibration_date)
-        year = date.year - (date.month < 4)
-        code = "HG" if self.measuring_axes == 1 else "2D"
-        prefix = f"TMM-{year % 100:02d}/{(year + 1) % 100:02d}-{code}-"
-        while True:
-            number = prefix + getseries(prefix, 4)
-            if not frappe.db.exists(self.doctype, {"certificate_number": number}):
-                return number

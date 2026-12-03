@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_url
 
-from trimaster_calibration.pdf import certificate_pdf, sticker_pdf
+from osduo_calibration.pdf import certificate_pdf, sticker_pdf
 
 
 @frappe.whitelist()

@@ -17,7 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from trimaster_calibration.calculations import GROUPS, SQUARENESS, mpe_values
+from osduo_calibration.calculations import GROUPS, SQUARENESS, mpe_values
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR = "DejaVuSans"

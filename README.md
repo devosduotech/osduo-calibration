@@ -1,25 +1,23 @@
 # OSDuo Calibration
 
-A standalone Frappe Framework app for recording measurements, approving
-calibration certificates, and printing a certificate and sticker from the same
-submitted record. ERPNext is optional.
+A custom app for ERPNext v15 that records measurements, approves calibration
+certificates, and prints a certificate and sticker from the same submitted
+record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
-The app was tested on Frappe v15 and v16. The v16 checks ran on Frappe
-16.62.2 with Python 3.14 and MariaDB 10.11. They covered site installation,
-engineer and approver permissions, certificate and sticker PDF generation,
-and QR verification after cancellation.
-
-The Bench app identifier is `trimaster_calibration`.
+The Bench app identifier is `osduo_calibration`. A restored-site upgrade with
+ERPNext and OSDuo data to v16 has yet to be verified.
 
 ## Install on an existing Bench
 
-Extract the app directory into the Bench’s `apps/` directory. From the Bench
-root, install the Python package, register the app, and install it on the site.
+Start with a Bench site that has ERPNext v15 installed. From the Bench root,
+clone the repository, install the Python package, register the app, and install
+it on the site.
 
 ```sh
-bench pip install -e apps/trimaster_calibration
-rg -qx trimaster_calibration sites/apps.txt || printf 'trimaster_calibration\n' >> sites/apps.txt
-bench --site your-site.example install-app trimaster_calibration
+git clone https://github.com/devosduotech/frappe-calibration.git apps/osduo_calibration
+bench pip install -e apps/osduo_calibration
+rg -qx osduo_calibration sites/apps.txt || printf 'osduo_calibration\n' >> sites/apps.txt
+bench --site your-site.example install-app osduo_calibration
 bench --site your-site.example migrate
 bench --site your-site.example set-config host_name https://your-site.example
 ```
@@ -33,14 +31,17 @@ to holders of the QR link.
 ## Issue a certificate
 
 1. Assign **Calibration Engineer** to staff who prepare drafts and
-   **Calibration Approver** to staff who issue them. System Managers can also submit.
-2. Open **Calibration Certificate** from the Desk search. Create a record and
-   enter customer, instrument, dates, calibration conditions and traceability.
-   For a historical record, enter the original certificate number. Otherwise
-   submission allocates `TMM-YY/YY-HG-####` for single-axis instruments or
-   `TMM-YY/YY-2D-####` for two-axis instruments, using the calibration date and
-   the April–March financial year. Set the next due date according to the
-   customer's plan.
+   **Calibration Approver** to staff who issue them and update invoice links.
+   Also grant the appropriate ERPNext read permissions for Customer, Address,
+   and any sales documents they need to link. System Managers can submit.
+2. Open **Calibration Certificate** from Desk search. Select the ERPNext
+   customer and one of its active addresses. Saving copies the customer name
+   and formatted address into the certificate. Enter a unique certificate
+   number before submitting. The number is editable in draft and is separate
+   from the internal Frappe record ID. Add the instrument, dates, calibration
+   conditions, and traceability. Set the next due date according to the
+   customer's plan. You can link one Sales Order and one Sales Invoice for
+   the selected customer. The customer’s DC/PO reference has its own field.
 3. Add one results row per measurement group with the approved expanded
    uncertainty, coverage factor and confidence level. Enter the MPE constant
    and an optional divisor for the formula `constant + L / divisor`, where
@@ -56,8 +57,11 @@ to holders of the QR link.
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
    be shortened on the sticker. The certificate retains the full values.
-6. To correct an issued record, cancel it and use Frappe's Amend action. The
-   amendment receives its own number and QR link. The older QR reports cancelled.
+6. A Calibration Approver can update the Sales Invoice link after submission.
+   The Sales Order, PDF content, certificate number, and QR link stay fixed.
+7. To correct the certificate itself, cancel it and use Frappe's Amend action.
+   Enter a new unique number for the amendment. A suffix such as `CAL-1042-R1`
+   is allowed. The amendment gets a new QR link and the older QR reports cancelled.
 
 ## Calculation and document scope
 
