@@ -4,7 +4,16 @@
  "module": "Calibration",
  "engine": "InnoDB",
  "istable": 0,
- "fields": [
+  "fields": [
+   {
+    "fieldname": "workflow_state",
+    "label": "Workflow State",
+    "fieldtype": "Link",
+    "options": "Workflow State",
+    "read_only": 1,
+    "no_copy": 1,
+    "hidden": 1
+   },
   {
    "fieldname": "certificate_number",
    "label": "Certificate Number",
@@ -70,18 +79,43 @@
   },
   {
    "fieldname": "sales_order",
-   "label": "Sales Order",
-   "fieldtype": "Link",
-   "options": "Sales Order",
-   "print_hide": 1
-  },
+    "label": "Sales Order",
+    "fieldtype": "Link",
+    "options": "Sales Order",
+    "reqd": 1,
+    "search_index": 1,
+    "print_hide": 1
+   },
+   {
+    "fieldname": "company",
+    "label": "Issuing Company",
+    "fieldtype": "Link",
+    "options": "Company",
+    "read_only": 1,
+    "print_hide": 1
+   },
+   {
+    "fieldname": "issuer_name",
+    "label": "Issuer Name at Issue",
+    "fieldtype": "Data",
+    "read_only": 1,
+    "no_copy": 1
+   },
+   {
+    "fieldname": "issuer_address",
+    "label": "Issuer Address at Issue",
+    "fieldtype": "Small Text",
+    "read_only": 1,
+    "no_copy": 1
+   },
   {
    "fieldname": "sales_invoice",
    "label": "Sales Invoice",
    "fieldtype": "Link",
-   "options": "Sales Invoice",
-   "allow_on_submit": 1,
-   "description": "A Calibration Approver can update this link after issuance.",
+    "options": "Sales Invoice",
+    "allow_on_submit": 1,
+    "search_index": 1,
+    "description": "A Calibration Manager can update this link after issuance.",
    "print_hide": 1
   },
   {
@@ -286,18 +320,22 @@
    "print_hide": 1
   }
  ],
- "field_order": [
+  "field_order": [
+   "workflow_state",
   "certificate_number",
   "calibration_date",
   "issue_date",
   "due_date",
-  "customer",
+   "sales_order",
+   "company",
+   "customer",
   "address",
   "customer_name",
   "customer_address",
   "customer_reference",
-  "sales_order",
-  "sales_invoice",
+   "sales_invoice",
+   "issuer_name",
+   "issuer_address",
   "device_section",
   "instrument_type",
   "instrument_make",
@@ -332,31 +370,25 @@
  ],
  "permissions": [
   {
-   "role": "Calibration Engineer",
-   "read": 1,
-   "write": 1,
-   "create": 1,
-   "print": 1
+    "role": "Calibration Engineer",
+    "read": 1,
+    "write": 1,
+    "create": 1,
+    "print": 1,
+    "amend": 1
   },
   {
-   "role": "Calibration Approver",
-   "read": 1,
-   "write": 1,
-   "create": 1,
-   "print": 1,
-   "submit": 1,
-   "cancel": 1,
-   "amend": 1
+    "role": "Calibration Manager",
+    "read": 1,
+    "write": 1,
+    "print": 1,
+    "submit": 1,
+    "cancel": 1
   },
-  {
-   "role": "System Manager",
-   "read": 1,
-   "write": 1,
-   "create": 1,
-   "print": 1,
-   "submit": 1,
-   "cancel": 1,
-   "amend": 1
+   {
+    "role": "System Manager",
+    "read": 1,
+    "print": 1
   }
  ],
  "autoname": "hash",
