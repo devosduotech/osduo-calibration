@@ -17,7 +17,7 @@
 </head>
 <body>
   <main>
-    <p class="lab">Trimaster Metrology LLP</p>
+    {% if issuer_name %}<p class="lab">{{ issuer_name | e }}</p>{% endif %}
     <h1>Calibration certificate verification</h1>
     {% if certificate_number %}
     <dl>

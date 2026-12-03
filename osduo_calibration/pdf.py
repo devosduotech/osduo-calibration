@@ -26,9 +26,6 @@ pdfmetrics.registerFont(TTFont(REGULAR, str(FONT_DIR / "DejaVuSans.ttf")))
 pdfmetrics.registerFont(TTFont(BOLD, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
 
 
-LAB = "TRIMASTER METROLOGY LLP"
-ADDRESS = "202 Vasudha Equinox, Old Mumbai-Pune Highway, Bopodi, Pune 411003"
-CONTACT = "+91 77670 14764 | contact@trimaster.in | www.trimaster.in"
 INK = colors.HexColor("#19272D")
 ACCENT = colors.HexColor("#215967")
 BORDER = colors.HexColor("#BBC9CB")
@@ -157,18 +154,20 @@ def result_text(result):
 
 
 def certificate_pdf(doc, verification_url):
+    issuer = doc.issuer_name or ""
     out = BytesIO()
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36,
         topMargin=95, bottomMargin=87, title=f"Calibration Certificate {doc.certificate_number}",
-        author=LAB,
+        author=issuer,
     )
 
     def frame(c, _):
         width, height = A4
         c.setFillColor(ACCENT)
         c.setFont(BOLD, 9)
-        c.drawString(42, height - 37, LAB)
+        issuer_text, issuer_height = fitted_text(issuer, WIDTH, 9, 24, bold=True, color=ACCENT)
+        issuer_text.drawOn(c, 42, height - 29 - issuer_height)
         c.setFillColor(INK)
         c.setFont(BOLD, 17)
         c.drawString(42, height - 60, "CALIBRATION CERTIFICATE")
@@ -187,12 +186,11 @@ def certificate_pdf(doc, verification_url):
             _, line_height = line.wrap(width / 2 - 44, 34)
             line.drawOn(c, x, max(35, 65 - line_height))
         c.setFont(REGULAR, 7.5)
-        c.drawString(42, 31, ADDRESS)
-        c.drawString(42, 19, CONTACT)
         c.drawRightString(width - 42, 19, f"Page {c.getPageNumber()}")
 
     story = [
         details([
+            ("Issuing Company", f"{issuer}\n{doc.issuer_address or ''}"),
             ("Discipline / Category", f"{doc.discipline} / {doc.category}"),
             ("Calibration Date", pdf_date(doc.calibration_date)),
             ("Issue Date", pdf_date(doc.issue_date)),
@@ -264,19 +262,19 @@ def certificate_pdf(doc, verification_url):
     return out.getvalue()
 
 
-def sticker_text(value, available_width, max_size, max_height):
+def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK):
     size = max_size
     while size >= 4:
-        content = p(value, size)
+        content = p(value, size, bold, color)
         _, height = content.wrap(available_width, max_height)
         if height <= max_height:
             return content, height
         size -= 0.5
     text = " ".join(str(value or "").split())
     size = 4
-    while pdfmetrics.stringWidth(text + "…", REGULAR, size) > available_width:
+    while pdfmetrics.stringWidth(text + "…", BOLD if bold else REGULAR, size) > available_width:
         text = text[:-1]
-    content = p(text.rstrip() + "…", size)
+    content = p(text.rstrip() + "…", size, bold, color)
     return content, content.wrap(available_width, max_height)[1]
 
 
@@ -289,8 +287,9 @@ def sticker_pdf(doc, verification_url):
     c.setStrokeColor(INK)
     c.setLineWidth(0.5)
     c.rect(2, 2, width - 4, height - 4)
-    c.setFont(BOLD, 11)
-    c.drawCentredString(width / 2, height - 14, LAB)
+    issuer, used = fitted_text(doc.issuer_name, width - 12, 11, 16, bold=True)
+    issuer.style.alignment = 1
+    issuer.drawOn(c, 6, height - 10 - used / 2)
     top = height - 20
     bottom = 24
     qr_width = 77
@@ -312,13 +311,14 @@ def sticker_pdf(doc, verification_url):
         c.line(2, y, cut, y)
         c.setFont(BOLD, 7)
         c.drawString(5, y + (step - 7) / 2 + 1, label)
-        content, used = sticker_text(value, cut - label_width - 5, 7, step - 1)
+        content, used = fitted_text(value, cut - label_width - 5, 7, step - 1)
         content.drawOn(c, label_width + 3, y + (step - used) / 2)
     size = min(qr_width, top - bottom) - 8
     qr_widget(verification_url, size).drawOn(c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2)
-    c.setFont(REGULAR, 5.8)
-    c.drawCentredString(width / 2, 15, ADDRESS)
-    c.drawCentredString(width / 2, 7, CONTACT)
+    address = " · ".join((doc.issuer_address or "").splitlines())
+    issuer_address, used = fitted_text(address, width - 12, 6.5, 19)
+    issuer_address.style.alignment = 1
+    issuer_address.drawOn(c, 6, (bottom - used) / 2)
     c.showPage()
     c.save()
     return out.getvalue()

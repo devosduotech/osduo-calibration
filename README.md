@@ -4,44 +4,29 @@ A custom app for ERPNext v15 that records measurements, approves calibration
 certificates, and prints a certificate and sticker from the same submitted
 record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
-The Bench app identifier is `osduo_calibration`. A restored-site upgrade with
-ERPNext and OSDuo data to v16 has yet to be verified.
+The Bench app identifier is `osduo_calibration`. Use **`develop`** for the test
+VM. **`main`** is reserved for reviewed releases.
 
-## Install on an existing Bench
+## Installation and testing
 
-Start with a Bench site that has ERPNext v15 installed. From the Bench root,
-clone the repository, install the Python package, register the app, and install
-it on the site.
-
-```sh
-git clone https://github.com/devosduotech/frappe-calibration.git apps/osduo_calibration
-bench pip install -e apps/osduo_calibration
-rg -qx osduo_calibration sites/apps.txt || printf 'osduo_calibration\n' >> sites/apps.txt
-bench --site your-site.example install-app osduo_calibration
-bench --site your-site.example migrate
-bench --site your-site.example set-config host_name https://your-site.example
-```
-
-Use the externally reachable HTTPS site URL for `host_name` so printed QR codes
-work outside the lab. If the site has restricted access at the proxy, the
-`/calibration-verification` route needs to be reachable by the recipients who
-scan it. The route shows the certificate number and issued or cancelled status
-to holders of the QR link.
+Follow the [test VM guide](docs/test-vm-installation.md) to install or update
+the app on an ERPNext v15 Bench, configure QR verification and roles, and run
+the smoke checks.
 
 ## Issue a certificate
 
 1. Assign **Calibration Engineer** to staff who prepare drafts and
-   **Calibration Approver** to staff who issue them and update invoice links.
-   Also grant the appropriate ERPNext read permissions for Customer, Address,
-   and any sales documents they need to link. System Managers can submit.
-2. Open **Calibration Certificate** from Desk search. Select the ERPNext
-   customer and one of its active addresses. Saving copies the customer name
-   and formatted address into the certificate. Enter a unique certificate
-   number before submitting. The number is editable in draft and is separate
-   from the internal Frappe record ID. Add the instrument, dates, calibration
-   conditions, and traceability. Set the next due date according to the
-   customer's plan. You can link one Sales Order and one Sales Invoice for
-   the selected customer. The customer’s DC/PO reference has its own field.
+   **Calibration Manager** to staff who issue them and update invoice links.
+   Grant the appropriate ERPNext read permissions for Customer, Address,
+   and the sales documents they need to work with. Set an active primary
+   address on the issuing ERPNext Company.
+2. Open **Calibration Certificate** from Desk search. Select a **submitted
+   Sales Order**; the order determines the customer and issuing Company.
+   Select an active customer address. Enter a unique certificate number before
+   sending for approval; it is separate from the Frappe record ID. Add the
+   instrument, dates, calibration conditions, and traceability. Set the next due
+   date according to the customer's plan. The customer's DC/PO reference
+   has its own field.
 3. Add one results row per measurement group with the approved expanded
    uncertainty, coverage factor and confidence level. Enter the MPE constant
    and an optional divisor for the formula `constant + L / divisor`, where
@@ -51,17 +36,41 @@ to holders of the QR link.
    error in µm. For Frontal Squareness, enter the measured value in µm in
    **Series 1** and leave **Series 2** and **Series 3** blank. For two-axis
    instruments, enter both X Axis and Z Axis groups using three series in mm.
-5. Save the draft to compute deviations. The approver reviews and submits it.
-   Submission records the approving account and its display name. Use
+5. Save the draft to compute deviations. The engineer chooses **Submit for
+   Approval**. The manager reviews the pending record and chooses **Approve &
+   Issue**. This records the approving account and freezes the customer and
+   issuer details. Use
    **Certificate PDF** and **Sticker PDF** on the submitted form. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
    be shortened on the sticker. The certificate retains the full values.
-6. A Calibration Approver can update the Sales Invoice link after submission.
-   The Sales Order, PDF content, certificate number, and QR link stay fixed.
+6. The **Sales Invoice** link is optional and does not gate ERPNext invoice
+   creation. A manager can update it after issuance. A linked invoice must be
+   submitted, match the customer and Company, and reference the certificate's
+   Sales Order on at least one item and no other order on any item. All other
+   certificate fields stay fixed.
 7. To correct the certificate itself, cancel it and use Frappe's Amend action.
    Enter a new unique number for the amendment. A suffix such as `CAL-1042-R1`
    is allowed. The amendment gets a new QR link and the older QR reports cancelled.
+   An amendment after order cancellation needs a replacement submitted Sales
+   Order. Cancelling a linked Sales Order or Sales Invoice in ERPNext also
+   cancels every issued certificate linked to that document. If any cancellation
+   fails, the whole transaction fails.
+
+## Moving an existing site to Phase 1
+
+- Before migrating, review any custom certificate Workflow or Role Permissions.
+  Phase 1 installs its own standard Frappe Workflow and does not overwrite a
+  different active workflow. Assign the new **Calibration Manager** role
+  explicitly; old Calibration Approver assignments are not promoted.
+- Legacy issued and cancelled records keep their certificate numbers and QR
+  tokens. A migration patch saves the original issuer name/address on those
+  records. It does not invent missing sales links or rewrite old certificates
+  into the new workflow's business requirements. To change legacy records that
+  cannot meet the new rules, cancel and amend them against a valid Sales Order.
+- Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
+  via POST). Direct status changes and list-view bulk approval are not
+  supported for these certificates.
 
 ## Calculation and document scope
 
