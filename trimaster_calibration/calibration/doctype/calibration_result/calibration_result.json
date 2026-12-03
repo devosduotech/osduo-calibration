@@ -1,0 +1,84 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Result",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "istable": 1,
+ "fields": [
+  {
+   "fieldname": "measurement_group",
+   "label": "Measurement Group",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "mpe_base_um",
+   "label": "MPE Constant (\u00b5m)",
+   "fieldtype": "Data",
+   "description": "Use the fixed limit here, or the constant in the formula constant + L / divisor."
+  },
+  {
+   "fieldname": "mpe_divisor",
+   "label": "MPE Divisor",
+   "fieldtype": "Data",
+   "description": "Leave blank for a fixed limit. L is the nominal position in mm."
+  },
+  {
+   "fieldname": "uncertainty_um",
+   "label": "Expanded Uncertainty (\u00b5m)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "coverage_factor",
+   "label": "Coverage Factor",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "default": "2"
+  },
+  {
+   "fieldname": "confidence_percent",
+   "label": "Confidence (%)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "default": "95"
+  },
+  {
+   "fieldname": "minimum_um",
+   "label": "Minimum Deviation (\u00b5m)",
+   "fieldtype": "Float",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "maximum_um",
+   "label": "Maximum Deviation (\u00b5m)",
+   "fieldtype": "Float",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "span_um",
+   "label": "Maximum Error Measured (\u00b5m)",
+   "fieldtype": "Float",
+   "precision": "2",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "measurement_group",
+  "mpe_base_um",
+  "mpe_divisor",
+  "uncertainty_um",
+  "coverage_factor",
+  "confidence_percent",
+  "minimum_um",
+  "maximum_um",
+  "span_um"
+ ],
+ "permissions": []
+}

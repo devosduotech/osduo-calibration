@@ -1,0 +1,331 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Certificate",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "istable": 0,
+ "fields": [
+  {
+   "fieldname": "certificate_number",
+   "label": "Certificate Number",
+   "fieldtype": "Data",
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "Leave blank to assign the next TMM number when submitted. Enter an existing number for a historical record.",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "calibration_date",
+   "label": "Calibration Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "issue_date",
+   "label": "Issue Date",
+   "fieldtype": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "due_date",
+   "label": "Next Due On",
+   "fieldtype": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "label": "Customer",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customer_address",
+   "label": "Customer Address",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_reference",
+   "label": "Customer DC / PO Number",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "device_section",
+   "label": "Instrument",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "instrument_type",
+   "label": "Device Under Calibration",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "default": "Electronic Height Gauge"
+  },
+  {
+   "fieldname": "instrument_make",
+   "label": "Make",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "instrument_model",
+   "label": "Model",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "oem_serial",
+   "label": "OEM Serial Number",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "asset_tag",
+   "label": "Customer Asset Tag / ID",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "measuring_range",
+   "label": "Measuring Range",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "description": "Include units and identify each axis when applicable."
+  },
+  {
+   "fieldname": "least_count",
+   "label": "Least Count",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "description": "Include units."
+  },
+  {
+   "fieldname": "measuring_axes",
+   "label": "Measuring Axes",
+   "fieldtype": "Int",
+   "reqd": 1,
+   "default": "1"
+  },
+  {
+   "fieldname": "thermal_expansion",
+   "label": "Thermal Expansion Coefficient",
+   "fieldtype": "Data",
+   "description": "Include units."
+  },
+  {
+   "fieldname": "conditions_section",
+   "label": "Calibration Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "discipline",
+   "label": "Discipline",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "default": "Mechanical - Dimension"
+  },
+  {
+   "fieldname": "category",
+   "label": "Category",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "default": "Precision Instrument"
+  },
+  {
+   "fieldname": "calibration_location",
+   "label": "Calibration Location",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "receipt_condition",
+   "label": "Condition of Receipt",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "procedure_reference",
+   "label": "Procedure Reference",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "reference_method",
+   "label": "Reference Method",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "temperature",
+   "label": "Temperature (\u00b0C)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "description": "Include tolerance when applicable."
+  },
+  {
+   "fieldname": "relative_humidity",
+   "label": "Relative Humidity (%)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "description": "Include tolerance when applicable."
+  },
+  {
+   "fieldname": "report_notes",
+   "label": "Report Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "readings_section",
+   "label": "Traceability and Results",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "traceability",
+   "label": "Reference Standards",
+   "fieldtype": "Table",
+   "reqd": 1,
+   "options": "Calibration Traceability"
+  },
+  {
+   "fieldname": "results",
+   "label": "Results and Uncertainty",
+   "fieldtype": "Table",
+   "reqd": 1,
+   "options": "Calibration Result"
+  },
+  {
+   "fieldname": "readings",
+   "label": "Measurements",
+   "fieldtype": "Table",
+   "reqd": 1,
+   "options": "Calibration Reading"
+  },
+  {
+   "fieldname": "approval_section",
+   "label": "Approval",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "calibrated_by",
+   "label": "Calibrated By",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "description": "Name and designation as printed."
+  },
+  {
+   "fieldname": "authorized_by",
+   "label": "Authorized By",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "authorized_user",
+   "label": "Approver Account",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "ulr_number",
+   "label": "ULR Number",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "verification_token",
+   "label": "Verification Token",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "unique": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Calibration Certificate",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "field_order": [
+  "certificate_number",
+  "calibration_date",
+  "issue_date",
+  "due_date",
+  "customer_name",
+  "customer_address",
+  "customer_reference",
+  "device_section",
+  "instrument_type",
+  "instrument_make",
+  "instrument_model",
+  "oem_serial",
+  "asset_tag",
+  "measuring_range",
+  "least_count",
+  "measuring_axes",
+  "thermal_expansion",
+  "conditions_section",
+  "discipline",
+  "category",
+  "calibration_location",
+  "receipt_condition",
+  "procedure_reference",
+  "reference_method",
+  "temperature",
+  "relative_humidity",
+  "report_notes",
+  "readings_section",
+  "traceability",
+  "results",
+  "readings",
+  "approval_section",
+  "calibrated_by",
+  "authorized_by",
+  "authorized_user",
+  "ulr_number",
+  "verification_token",
+  "amended_from"
+ ],
+ "permissions": [
+  {
+   "role": "Calibration Engineer",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1
+  },
+  {
+   "role": "Calibration Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  }
+ ],
+ "autoname": "hash",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "title_field": "certificate_number",
+ "show_title_field_in_link": 1,
+ "search_fields": "certificate_number,customer_name,oem_serial,asset_tag"
+}

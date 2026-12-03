@@ -1,0 +1,80 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Reading",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "istable": 1,
+ "fields": [
+  {
+   "fieldname": "measurement_group",
+   "label": "Measurement Group",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "nominal_mm",
+   "label": "Nominal Position (mm)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "self_error_um",
+   "label": "Reference Self Error (\u00b5m)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "series_1",
+   "label": "Series 1 (mm) / Measured Squareness (\u00b5m)",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "series_2",
+   "label": "Series 2 (mm)",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "series_3",
+   "label": "Series 3 (mm)",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "combination",
+   "label": "Slip Combination",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "average_mm",
+   "label": "Average (mm)",
+   "fieldtype": "Float",
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "deviation_um",
+   "label": "Deviation (\u00b5m)",
+   "fieldtype": "Float",
+   "precision": "8",
+   "read_only": 1,
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "measurement_group",
+  "nominal_mm",
+  "self_error_um",
+  "series_1",
+  "series_2",
+  "series_3",
+  "combination",
+  "average_mm",
+  "deviation_um"
+ ],
+ "permissions": []
+}

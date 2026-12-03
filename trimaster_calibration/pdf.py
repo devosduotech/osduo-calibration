@@ -1,0 +1,324 @@
+from datetime import date
+from io import BytesIO
+from math import ceil, floor
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    Flowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+
+from trimaster_calibration.calculations import GROUPS, SQUARENESS, mpe_values
+
+FONT_DIR = Path(__file__).with_name("fonts")
+REGULAR = "DejaVuSans"
+BOLD = "DejaVuSans-Bold"
+pdfmetrics.registerFont(TTFont(REGULAR, str(FONT_DIR / "DejaVuSans.ttf")))
+pdfmetrics.registerFont(TTFont(BOLD, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
+
+
+LAB = "TRIMASTER METROLOGY LLP"
+ADDRESS = "202 Vasudha Equinox, Old Mumbai-Pune Highway, Bopodi, Pune 411003"
+CONTACT = "+91 77670 14764 | contact@trimaster.in | www.trimaster.in"
+INK = colors.HexColor("#19272D")
+ACCENT = colors.HexColor("#215967")
+BORDER = colors.HexColor("#BBC9CB")
+PAPER = colors.HexColor("#EAF1F2")
+WIDTH = A4[0] - 84
+STICKER_SIZE = (87 * mm, 46 * mm)
+
+
+def pdf_date(value):
+    return date.fromisoformat(str(value)).strftime("%d %B %Y") if value else ""
+
+
+def p(value, size=9, bold=False, color=INK):
+    style = ParagraphStyle(
+        "calibration", fontName=BOLD if bold else REGULAR,
+        fontSize=size, leading=size * 1.24, textColor=color, splitLongWords=True,
+    )
+    text = escape(str(value) if value is not None else "").replace("\n", "<br/>")
+    return Paragraph(text, style)
+
+
+def heading(title):
+    return [Spacer(1, 12), p(title, 11, True, ACCENT), Spacer(1, 5)]
+
+
+def table(headers, rows, widths, size=8):
+    content = [[p(cell, size, True) for cell in headers]] if headers else []
+    content.extend([[p(cell, size) for cell in row] for row in rows])
+    grid = Table(content, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
+    style = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]
+    if headers:
+        style.append(("BACKGROUND", (0, 0), (-1, 0), PAPER))
+    grid.setStyle(TableStyle(style))
+    return grid
+
+
+def details(rows, width=WIDTH):
+    return table(None, rows, [width * 0.36, width * 0.64], size=9)
+
+
+def qr_widget(url, size):
+    widget = QrCodeWidget(url, barWidth=size, barHeight=size)
+    drawing = Drawing(size, size)
+    drawing.add(widget)
+    return drawing
+
+
+class DeviationPlot(Flowable):
+    def __init__(self, readings, result):
+        super().__init__()
+        self.width = WIDTH
+        self.height = 155
+        self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
+        base, divisor = mpe_values(result)
+        self.bounds = None if base is None else [
+            (position, float(base) + (position / float(divisor) if divisor else 0))
+            for position, _ in self.points
+        ]
+
+    def draw(self):
+        c = self.canv
+        left, bottom, right, top = 49, 30, self.width - 15, self.height - 14
+        xmax = max(1, self.points[-1][0])
+        values = [y for _, y in self.points] + [0]
+        if self.bounds:
+            limit = self.bounds[-1][1]
+            values.extend((-limit, limit))
+        low, high = min(values), max(values)
+        step = max(0.1, (high - low) / 5)
+        low, high = floor(low / step) * step, ceil(high / step) * step
+        if high == low:
+            low, high = -1, 1
+
+        def x(position):
+            return left + position / xmax * (right - left)
+
+        def y(value):
+            return bottom + (value - low) / (high - low) * (top - bottom)
+
+        c.setFont(REGULAR, 7)
+        c.setFillColor(INK)
+        for i in range(6):
+            value = low + (high - low) * i / 5
+            c.setStrokeColor(BORDER)
+            c.line(left, y(value), right, y(value))
+            c.drawRightString(left - 4, y(value) - 2, f"{value:.3g}")
+            position = xmax * i / 5
+            c.drawCentredString(x(position), bottom - 10, f"{position:.5g}")
+        c.drawString(0, top + 4, "µm")
+        c.drawCentredString((left + right) / 2, 4, "Nominal position (mm)")
+        c.setStrokeColor(BORDER)
+        c.line(left, bottom, left, top)
+
+        if self.bounds:
+            c.setStrokeColor(colors.HexColor("#A95B32"))
+            c.setDash(3, 2)
+            for sign in (-1, 1):
+                for (a, b), (d, e) in zip(self.bounds, self.bounds[1:]):
+                    c.line(x(a), y(b * sign), x(d), y(e * sign))
+                if len(self.bounds) == 1:
+                    c.circle(x(self.bounds[0][0]), y(self.bounds[0][1] * sign), 2)
+            c.setDash()
+        c.setStrokeColor(ACCENT)
+        c.setFillColor(ACCENT)
+        for (a, b), (d, e) in zip(self.points, self.points[1:]):
+            c.line(x(a), y(b), x(d), y(e))
+        for position, value in self.points:
+            c.circle(x(position), y(value), 1.9, stroke=0, fill=1)
+
+
+def result_text(result):
+    base, divisor = mpe_values(result)
+    limit = f"{base:g} µm" if base is not None else "—"
+    if divisor:
+        limit = f"{base:g} + L / {divisor:g} µm"
+    return [
+        result.measurement_group, limit, f"{result.minimum_um:.2f}", f"{result.maximum_um:.2f}",
+        f"{result.span_um:.2f}",
+        f"±{result.uncertainty_um} µm, k={result.coverage_factor}, {result.confidence_percent}%",
+    ]
+
+
+def certificate_pdf(doc, verification_url):
+    out = BytesIO()
+    report = SimpleDocTemplate(
+        out, pagesize=A4, leftMargin=36, rightMargin=36,
+        topMargin=95, bottomMargin=87, title=f"Calibration Certificate {doc.certificate_number}",
+        author=LAB,
+    )
+
+    def frame(c, _):
+        width, height = A4
+        c.setFillColor(ACCENT)
+        c.setFont(BOLD, 9)
+        c.drawString(42, height - 37, LAB)
+        c.setFillColor(INK)
+        c.setFont(BOLD, 17)
+        c.drawString(42, height - 60, "CALIBRATION CERTIFICATE")
+        c.setFont(REGULAR, 9)
+        c.drawString(42, height - 77, doc.certificate_number)
+        if doc.ulr_number:
+            c.drawRightString(width - 42, height - 77, f"ULR {doc.ulr_number}")
+        c.setStrokeColor(BORDER)
+        c.line(42, height - 85, width - 42, height - 85)
+        c.line(42, 71, width - 42, 71)
+        for x, caption in (
+            (42, f"Calibrated by  {doc.calibrated_by}"),
+            (width / 2, f"Authorized by  {doc.authorized_by}"),
+        ):
+            line = p(caption, 8)
+            _, line_height = line.wrap(width / 2 - 44, 34)
+            line.drawOn(c, x, max(35, 65 - line_height))
+        c.setFont(REGULAR, 7.5)
+        c.drawString(42, 31, ADDRESS)
+        c.drawString(42, 19, CONTACT)
+        c.drawRightString(width - 42, 19, f"Page {c.getPageNumber()}")
+
+    story = [
+        details([
+            ("Discipline / Category", f"{doc.discipline} / {doc.category}"),
+            ("Calibration Date", pdf_date(doc.calibration_date)),
+            ("Issue Date", pdf_date(doc.issue_date)),
+            ("Next Due On", pdf_date(doc.due_date)),
+            ("Customer", f"{doc.customer_name}\n{doc.customer_address}"),
+            ("Customer DC / PO Number", doc.customer_reference),
+        ]),
+        *heading("Instrument and features"),
+        details([
+            ("Device Under Calibration", doc.instrument_type),
+            ("Make / Model", f"{doc.instrument_make} / {doc.instrument_model}"),
+            ("OEM Serial Number", doc.oem_serial),
+            ("Asset Tag / ID", doc.asset_tag),
+            ("Measuring Range", doc.measuring_range),
+            ("Least Count", doc.least_count),
+            ("Measuring Axes", doc.measuring_axes),
+            ("Thermal Expansion Coefficient", doc.thermal_expansion),
+        ]),
+        *heading("Calibration details and environmental conditions"),
+        details([
+            ("Location / Receipt Condition", f"{doc.calibration_location} / {doc.receipt_condition}"),
+            ("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}"),
+            ("Temperature / Relative Humidity", f"{doc.temperature} °C / {doc.relative_humidity} %"),
+        ]),
+        Spacer(1, 10),
+        Table([[qr_widget(verification_url, 60), p("Scan to verify certificate status.", 8)]],
+              colWidths=[70, WIDTH - 70], hAlign="LEFT",
+              style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]),
+        PageBreak(),
+        *heading("Reference standards and traceability"),
+        table(["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
+              [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
+               for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)]),
+        *heading("Calibration results and expanded uncertainty"),
+    ]
+    results = sorted(doc.results, key=lambda row: GROUPS.index(row.measurement_group))
+    story.append(table(
+        ["Measurement", "MPE", "Min. (µm)", "Max. (µm)", "Max. Error (µm)", "Uncertainty"],
+        [result_text(row) for row in results],
+        [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
+    ))
+    if doc.report_notes:
+        story.extend([*heading("Report notes"), p(doc.report_notes)])
+    for result in results:
+        readings = sorted(
+            (r for r in doc.readings if r.measurement_group == result.measurement_group),
+            key=lambda r: float(r.nominal_mm),
+        )
+        story.extend([PageBreak(), *heading(f"Freedom from bias · {result.measurement_group}"),
+                      DeviationPlot(readings, result)])
+        if result.mpe_base_um not in (None, ""):
+            story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
+        if result.measurement_group == SQUARENESS:
+            story.append(table(
+                ["Height (mm)", "Master Self Error (µm)", "Measured Squareness (µm)", "Squareness Error (µm)"],
+                [(r.nominal_mm, r.self_error_um, r.series_1, f"{r.deviation_um:.2f}") for r in readings],
+                [WIDTH / 4] * 4,
+            ))
+        else:
+            story.append(table(
+                ["Nominal (mm)", "Self Error (µm)", "Series 1 (mm)", "Series 2 (mm)", "Series 3 (mm)",
+                 "Average (mm)", "Deviation (µm)", "Slip Combination"],
+                [(r.nominal_mm, r.self_error_um, r.series_1, r.series_2, r.series_3,
+                  f"{r.average_mm:.5f}", f"{r.deviation_um:.2f}", r.combination) for r in readings],
+                [WIDTH / 8] * 8,
+            ))
+
+    report.build(story, onFirstPage=frame, onLaterPages=frame)
+    return out.getvalue()
+
+
+def sticker_text(value, available_width, max_size, max_height):
+    size = max_size
+    while size >= 4:
+        content = p(value, size)
+        _, height = content.wrap(available_width, max_height)
+        if height <= max_height:
+            return content, height
+        size -= 0.5
+    text = " ".join(str(value or "").split())
+    size = 4
+    while pdfmetrics.stringWidth(text + "…", REGULAR, size) > available_width:
+        text = text[:-1]
+    content = p(text.rstrip() + "…", size)
+    return content, content.wrap(available_width, max_height)[1]
+
+
+def sticker_pdf(doc, verification_url):
+    out = BytesIO()
+    width, height = STICKER_SIZE
+    c = canvas.Canvas(out, pagesize=STICKER_SIZE)
+    c.setTitle(f"Calibration Sticker {doc.certificate_number}")
+    c.setFillColor(INK)
+    c.setStrokeColor(INK)
+    c.setLineWidth(0.5)
+    c.rect(2, 2, width - 4, height - 4)
+    c.setFont(BOLD, 11)
+    c.drawCentredString(width / 2, height - 14, LAB)
+    top = height - 20
+    bottom = 24
+    qr_width = 77
+    label_width = 69
+    cut = width - qr_width - 2
+    step = (top - bottom) / 7
+    c.line(2, top, width - 2, top)
+    c.line(2, bottom, width - 2, bottom)
+    c.line(cut, bottom, cut, top)
+    c.line(label_width, bottom, label_width, top)
+    rows = [
+        ("Customer", doc.customer_name), ("Certificate No.", doc.certificate_number),
+        ("OEM S. No.", doc.oem_serial), ("Asset Tag / ID", doc.asset_tag),
+        ("Calibration Date", pdf_date(doc.calibration_date)), ("Next Due On", pdf_date(doc.due_date)),
+        ("Calibrated By", doc.calibrated_by),
+    ]
+    for i, (label, value) in enumerate(rows):
+        y = top - (i + 1) * step
+        c.line(2, y, cut, y)
+        c.setFont(BOLD, 7)
+        c.drawString(5, y + (step - 7) / 2 + 1, label)
+        content, used = sticker_text(value, cut - label_width - 5, 7, step - 1)
+        content.drawOn(c, label_width + 3, y + (step - used) / 2)
+    size = min(qr_width, top - bottom) - 8
+    qr_widget(verification_url, size).drawOn(c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2)
+    c.setFont(REGULAR, 5.8)
+    c.drawCentredString(width / 2, 15, ADDRESS)
+    c.drawCentredString(width / 2, 7, CONTACT)
+    c.showPage()
+    c.save()
+    return out.getvalue()
