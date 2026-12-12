@@ -20,6 +20,8 @@ def execute():
         values = legacy_model_values(doc, device)
         model = frappe.db.get_value("Calibration Device Model", values, "name")
         if not model:
-            model = frappe.get_doc({"doctype": "Calibration Device Model", **values}).insert(ignore_permissions=True).name
+            legacy_model = frappe.get_doc({"doctype": "Calibration Device Model", **values})
+            legacy_model.flags.from_legacy_certificate = True
+            model = legacy_model.insert(ignore_permissions=True).name
         if doc.docstatus == 0:
             frappe.db.set_value(doctype, doc.name, {"device_type": device, "device_model": model}, update_modified=False)

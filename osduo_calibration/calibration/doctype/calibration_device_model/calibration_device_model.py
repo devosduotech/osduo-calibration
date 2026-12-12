@@ -5,5 +5,15 @@ from frappe.model.document import Document
 
 class CalibrationDeviceModel(Document):
     def validate(self):
-        if self.measuring_axes not in (1, 2):
-            frappe.throw(_("Enter one or two measuring axes."))
+        if not self.measuring_axes or self.measuring_axes < 1:
+            frappe.throw(_("Measuring Axes must be at least 1."))
+        previous = self.get_doc_before_save()
+        # Earlier model records had no per-axis settings. Let them remain
+        # unconfigured until a lab user can enter the missing information.
+        legacy_empty = not self.axis_configurations and (
+            self.flags.from_legacy_certificate or (previous and not previous.axis_configurations)
+        )
+        if not legacy_empty and len(self.axis_configurations) != self.measuring_axes:
+            frappe.throw(_("Enter exactly one axis configuration row per Measuring Axis ({0} required).").format(
+                self.measuring_axes
+            ))

@@ -60,6 +60,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         cls.device_model = frappe.get_doc(
             doctype="Calibration Device Model", model=f"HG {code}", device_type=cls.device_type.name,
             brand=cls.brand, measuring_range="10 mm", least_count="0.001 mm", measuring_axes=1,
+            axis_configurations=[dict(measurement_group="Height", measuring_range="10 mm",
+                                      least_count="0.001 mm", unit_system="Metric")],
         ).insert()
         cls.standard = frappe.get_doc(
             doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
@@ -641,6 +643,51 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.db.set_value("Calibration Device Model", self.device_model.name, "measuring_range", "50 mm")
         self.assertEqual(draft.reload().measuring_range, "10 mm")
 
+    def test_device_model_configures_ordered_axes_with_independent_units(self):
+        frappe.set_user(self.manager)
+        model = frappe.get_doc(
+            doctype="Calibration Device Model", model=frappe.generate_hash(length=12),
+            device_type=self.device_type.name, measuring_range="0–150 mm", measuring_axes=3,
+        )
+        for group, span, resolution, coefficient, system in (
+            ("External", "0–150 mm", "0.01 mm", "11.5 µm/m/°C", "Metric"),
+            ("Internal", "0–6 in", "0.0005 in", "6.4 µin/in/°F", "Inches"),
+            ("Depth", "0–140 mm", "0.01 mm", None, "Metric"),
+        ):
+            model.append("axis_configurations", {
+                "measurement_group": group, "measuring_range": span, "least_count": resolution,
+                "thermal_expansion": coefficient, "unit_system": system,
+            })
+        model.insert().reload()
+        rows = model.axis_configurations
+        self.assertEqual([(row.idx, row.measurement_group, row.unit_system) for row in rows],
+                         [(1, "External", "Metric"), (2, "Internal", "Inches"), (3, "Depth", "Metric")])
+        self.assertEqual((rows[1].measuring_range, rows[1].least_count, rows[1].thermal_expansion),
+                         ("0–6 in", "0.0005 in", "6.4 µin/in/°F"))
+
+    def test_device_model_requires_matching_axis_count_and_supported_units(self):
+        frappe.set_user(self.manager)
+        model = frappe.get_doc(
+            doctype="Calibration Device Model", model=frappe.generate_hash(length=12),
+            device_type=self.device_type.name, measuring_range="10 mm", measuring_axes=2,
+        )
+        with self.assertRaisesRegex(frappe.ValidationError, "2 required"):
+            model.insert()
+        model.measuring_axes = 0
+        with self.assertRaisesRegex(frappe.ValidationError, "must be at least 1"):
+            model.insert()
+        model.measuring_axes = 1
+        axis = model.append("axis_configurations", {
+            "measurement_group": "Height", "measuring_range": "10 mm", "unit_system": "Other",
+        })
+        with self.assertRaisesRegex(frappe.ValidationError, "Metric"):
+            model.insert()
+        axis.unit_system = "Metric"
+        model.insert().reload()
+        model.set("axis_configurations", [])
+        with self.assertRaisesRegex(frappe.ValidationError, "1 required"):
+            model.save()
+
     def test_device_catalog_migrates_open_links_without_rewriting_issued_rows(self):
         from osduo_calibration.patches.link_calibration_device_catalog import execute
 
@@ -659,6 +706,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         execute()
         self.assertEqual(draft.reload().device_model, model)
         self.assertEqual(frappe.db.get_value("Calibration Device Model", model, "measuring_range"), "50 mm")
+        migrated = frappe.get_doc("Calibration Device Model", model)
+        self.assertFalse(migrated.axis_configurations)
+        migrated.save()  # A legacy model remains usable until the lab configures it.
         self.assertFalse(issued.reload().device_model)
         self.assertEqual(issued.instrument_model, "Legacy model")
 
