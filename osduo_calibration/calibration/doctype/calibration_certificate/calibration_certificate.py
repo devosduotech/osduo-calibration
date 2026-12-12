@@ -26,6 +26,7 @@ READINGS_BY_AXIS = {1: "readings", 2: "axis_2_readings"}
 class CalibrationCertificate(Document):
     def validate(self):
         self.certificate_number = None
+        self.signed_deviation = 1
         self.validate_workflow_action()
         self.validate_certificate_series()
         order = self.validate_sales_order()
@@ -114,7 +115,6 @@ class CalibrationCertificate(Document):
 
     def calculate_readings(self, axis, group, unit_system):
         deviations = []
-        positions = set()
         for row in self.get(READINGS_BY_AXIS[axis]):
             try:
                 if row.measurement_group and row.measurement_group != group:
@@ -123,13 +123,10 @@ class CalibrationCertificate(Document):
                     )
                 if (self.is_new() and self.amended_from and row.self_error_length in (None, "")
                         and row.self_error_um not in (None, "")):
-                    row.self_error_length = legacy_self_error_in_length(row.self_error_um, group, unit_system)
-                position, average, deviation = reading_values(row, group, unit_system)
-                if position in positions:
-                    raise ValueError("Nominal positions must be unique within each axis.")
+                    row.self_error_length = legacy_self_error_in_length(row.self_error_um, unit_system)
+                _position, average, deviation = reading_values(row, group, unit_system)
             except ValueError as error:
                 frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
-            positions.add(position)
             deviations.append(deviation)
             row.average_mm = float(average) if average is not None else None
             row.deviation_um = float(deviation)

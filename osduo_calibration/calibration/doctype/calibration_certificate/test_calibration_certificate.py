@@ -383,7 +383,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 dict(axis_number=2, measurement_group="Height", unit_system="Metric", **quality),
                 dict(axis_number=1, measurement_group="X Axis", unit_system="Inches", **quality),
             ],
-            readings=[reading("1", "1.000004", "-0.000001"), reading("2", "2.000008", "-0.000001")],
+            readings=[reading("1", "1.000004", "0.000001"), reading("2", "2.000008", "0.000001")],
             axis_2_readings=[reading("10", "10.003")],
         )
         by_axis = {row.axis_number: row for row in doc.results}
@@ -401,18 +401,21 @@ class TestCalibrationCertificate(IntegrationTestCase):
                         series_1=series[0], series_2=series[1], series_3=series[2])
 
         rows = [
-            reading("0", "0", ["0.001", "0.001", "0.001"]),
-            reading("50", "-0.002", ["50.001", "50.001", "49.998"]),
-            reading("100", "0.003", ["100.002", "100.001", "99.999"]),
+            reading("300", "-0.0050", ["299.9990", "299.9990", "299.9990"]),
+            reading("300", "0.0050", ["300.0060", "300.0060", "300.0060"]),
+            reading("300", "0.0050", ["300.0010", "300.0010", "300.0010"]),
+            reading("300", "0.0050", ["299.9990", "300.0010", "300.0010"]),
         ]
         frappe.set_user(self.engineer)
         draft = self.make_certificate(readings=rows)
         draft.results[0].reference_standard = None
         draft.insert()
-        self.assertEqual([f"{row.average_mm:.3f}" for row in draft.readings], ["0.001", "50.000", "100.001"])
-        self.assertEqual([f"{row.deviation_length:.3f}" for row in draft.readings], ["0.001", "0.002", "0.004"])
+        self.assertEqual([f"{row.average_mm:.4f}" for row in draft.readings],
+                         ["299.9990", "300.0060", "300.0010", "300.0003"])
+        self.assertEqual([f"{row.deviation_length:.4f}" for row in draft.readings],
+                         ["0.0040", "0.0010", "-0.0040", "-0.0047"])
         summary = draft.results[0]
-        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (1, 3.67, 2.67))
+        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (-4.67, 4, 8.67))
         with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard for Axis 1"):
             self.action(draft, SEND, self.engineer)
         draft.reload().results[0].reference_standard = self.standard
@@ -421,6 +424,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.action(draft, ISSUE, self.manager)
         self.assertEqual(draft.results[0].reference_standard_name, self.standard)
         self.assertFalse(draft.traceability)
+        pdf = PdfReader(BytesIO(certificate_pdf(draft, "https://example.test/verify")))
+        self.assertIn("-0.0047", "\n".join(page.extract_text() for page in pdf.pages))
 
     def test_migrate_pending_reference_and_length_units(self):
         from osduo_calibration.patches.migrate_reading_length_units import execute
@@ -442,12 +447,37 @@ class TestCalibrationCertificate(IntegrationTestCase):
             frappe.db.set_value(result.doctype, result.name, {"reference_standard": None,
                                                             "reference_standard_name": None})
         execute()
-        self.assertEqual((draft.reload().workflow_state, draft.readings[0].self_error_length), (DRAFT, "0.002"))
+        self.assertEqual((draft.reload().workflow_state, draft.readings[0].self_error_length), (DRAFT, "-0.002"))
         self.assertAlmostEqual(draft.readings[0].deviation_length, .003)
         self.assertEqual(square.reload().readings[0].self_error_length, "-0.002")
         self.assertAlmostEqual(square.readings[0].deviation_length, .005)
         self.assertEqual((archived.reload().workflow_state, archived.readings[0].self_error_um), (ISSUED, "-2"))
         self.assertFalse(archived.readings[0].self_error_length)
+
+    def test_signed_upgrade_recalculates_pending_without_rewriting_issued(self):
+        from osduo_calibration.patches.recalculate_signed_deviations import execute
+
+        readings = [dict(nominal_mm="300", self_error_length="0.005", series_1="300.001",
+                         series_2="300.001", series_3="300.001")]
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(readings=readings).insert()
+        self.action(draft, SEND, self.engineer)
+        issued = self.issue(readings=readings)
+        frappe.set_user("Administrator")
+        for doc in (draft, issued):
+            frappe.db.set_value(doc.doctype, doc.name, "signed_deviation", 0)
+            row = doc.readings[0]
+            frappe.db.set_value(row.doctype, row.name, {"deviation_length": 0.006, "deviation_um": 6})
+            result = doc.results[0]
+            frappe.db.set_value(result.doctype, result.name, {"minimum_um": 6, "maximum_um": 6})
+
+        execute()
+        self.assertEqual((draft.reload().workflow_state, draft.readings[0].deviation_length), (DRAFT, -.004))
+        self.assertEqual((draft.results[0].minimum_um, draft.results[0].maximum_um, draft.results[0].span_um),
+                         (-4, -4, 0))
+        self.assertEqual(draft.readings[0].self_error_length, "0.005")
+        self.assertEqual((issued.reload().workflow_state, issued.readings[0].deviation_length), (ISSUED, .006))
+        self.assertFalse(issued.signed_deviation)
 
     def test_unit_changes_do_not_reinterpret_saved_readings(self):
         frappe.set_user(self.engineer)

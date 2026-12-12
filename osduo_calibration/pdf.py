@@ -261,7 +261,7 @@ def certificate_pdf(doc, verification_url):
         length_unit, error_unit, _ = UNITS[unit_system]
         length_readings = bool(result.reference_standard_name)
         reading_error_unit = length_unit if length_readings else error_unit
-        length_display_precision = 6 if unit_system == INCHES else 3
+        length_display_precision = 6 if unit_system == INCHES else (4 if doc.signed_deviation else 3)
 
         def self_error(row):
             return row.self_error_length if length_readings else row.self_error_um

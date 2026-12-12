@@ -101,6 +101,7 @@
   {
    "fieldname": "span_um",
     "label": "Maximum Error Measured",
+    "description": "Absolute difference between the maximum and minimum signed deviations, in the axis's error unit.",
    "fieldtype": "Float",
    "precision": "2",
    "read_only": 1,

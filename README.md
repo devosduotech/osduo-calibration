@@ -102,9 +102,12 @@ the smoke checks.
   Earlier readings are interpreted as Metric; archived makes and units are
   unchanged.
 - The Reference Standards update returns pending certificates without an axis
-  reference to Draft. It converts old draft self errors to mm or inches and
-  reverses the old length-correction sign to match the new addition formula.
+  reference to Draft. It converts old draft self errors to mm or inches.
   Issued certificates retain their original reference details and reading units.
+- The signed-deviation update recalculates drafts without editing the stored self
+  error inputs and returns affected pending certificates to Draft. Check the
+  self error sign against the source before resubmitting, especially if the draft
+  was converted by the earlier addition-based release.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -118,10 +121,12 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `|unrounded mean of three series − slip size + signed self error|`, shown in mm or inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively), before report rounding.
+- Per-row length deviation is `unrounded mean of three series − slip size − signed self error`. Positive and negative values are kept, and measurements may repeat a slip size. Rows display four decimal places in mm or six in inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively), before report rounding.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
-- The summary uses the minimum and maximum deviations rounded to two decimals,
-  then subtracts the minimum from the maximum to match the supplied reports.
+- The axis summary updates in Desk and is recalculated on save. It rounds the
+  signed minimum and maximum to two decimals. **Maximum Error Measured** is
+  the absolute difference between those extrema. For a maximum of `4.00 µm`
+  and a minimum of `−4.67 µm`, the maximum error is `8.67 µm`.
 - Expanded uncertainties, MPE and report notes are entered from approved lab
   data. The issuing Company's ULR and the calibrator's name are captured at
   issuance. PDFs display the approver's name and QR status link. Accreditation

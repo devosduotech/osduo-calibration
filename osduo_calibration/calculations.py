@@ -41,14 +41,13 @@ def reading_values(row, group, unit_system=METRIC):
     second = decimal_value(row.series_2, "Series 2")
     third = decimal_value(row.series_3, "Series 3")
     average = (first + second + third) / 3
-    deviation = abs(average - position + correction)
+    deviation = average - position - correction
     return position, average, deviation * UNITS[unit_system][2]
 
 
-def legacy_self_error_in_length(value, group, unit_system):
+def legacy_self_error_in_length(value, unit_system):
     correction = decimal_value(value, "Archived self error") / UNITS[unit_system][2]
-    # Length readings formerly subtracted the old field rather than adding it.
-    return format(correction if group == SQUARENESS else -correction, "f")
+    return format(correction, "f")
 
 
 def round_report(value):
@@ -58,7 +57,7 @@ def round_report(value):
 def summary(values):
     minimum = round_report(min(values))
     maximum = round_report(max(values))
-    return minimum, maximum, maximum - minimum
+    return minimum, maximum, abs(maximum - minimum)
 
 
 def mpe_values(row):

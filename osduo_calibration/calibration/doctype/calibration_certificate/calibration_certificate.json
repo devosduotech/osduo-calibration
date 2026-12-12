@@ -282,22 +282,28 @@
    "options": "Calibration Result"
   },
   {
-   "fieldname": "readings",
+    "fieldname": "readings",
     "label": "Axis 1 Readings",
     "fieldtype": "Table",
-    "description": "Units are set in Measurement Axes and Results.",
     "options": "Calibration Reading"
    },
    {
     "fieldname": "axis_2_readings",
     "label": "Axis 2 Readings",
     "fieldtype": "Table",
-    "description": "Units are set in Measurement Axes and Results.",
     "depends_on": "eval:doc.measuring_axes === 2 || (doc.axis_2_readings && doc.axis_2_readings.length)",
     "options": "Calibration Reading"
   },
-  {
-   "fieldname": "approval_section",
+   {
+    "fieldname": "signed_deviation",
+    "label": "Uses Signed Deviation",
+    "fieldtype": "Check",
+    "hidden": 1,
+    "read_only": 1,
+    "print_hide": 1
+   },
+   {
+    "fieldname": "approval_section",
    "label": "Approval",
    "fieldtype": "Section Break"
   },
@@ -464,6 +470,7 @@
   "readings",
   "axis_2_readings",
   "traceability",
+  "signed_deviation",
   "approval_section",
   "calibrated_by_user",
   "calibrated_by",

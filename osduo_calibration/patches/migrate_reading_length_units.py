@@ -20,7 +20,7 @@ def execute():
                     continue
                 units = (setup.unit_system if setup else None) or METRIC
                 try:
-                    row.self_error_length = legacy_self_error_in_length(row.self_error_um, group, units)
+                    row.self_error_length = legacy_self_error_in_length(row.self_error_um, units)
                 except ValueError:
                     continue
                 values = {"self_error_length": row.self_error_length}
