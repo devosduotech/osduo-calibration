@@ -73,16 +73,15 @@
   },
   {
    "fieldname": "customer_reference",
-   "label": "Customer DC / PO Number",
+   "label": "Customer PO Number",
    "fieldtype": "Data",
-   "description": "The customer's DC or PO reference."
+   "description": "Copied from the Sales Order when one is linked."
   },
   {
    "fieldname": "sales_order",
     "label": "Sales Order",
     "fieldtype": "Link",
     "options": "Sales Order",
-    "reqd": 1,
     "search_index": 1,
     "print_hide": 1
    },
@@ -91,7 +90,8 @@
     "label": "Issuing Company",
     "fieldtype": "Link",
     "options": "Company",
-    "read_only": 1,
+    "mandatory_depends_on": "eval:doc.docstatus === 0",
+    "description": "Must match the Sales Order when one is linked.",
     "print_hide": 1
    },
    {
@@ -274,11 +274,20 @@
    "fieldtype": "Section Break"
   },
   {
-   "fieldname": "calibrated_by",
+   "fieldname": "calibrated_by_user",
    "label": "Calibrated By",
+   "fieldtype": "Link",
+   "options": "User",
+   "mandatory_depends_on": "eval:doc.docstatus === 0",
+   "description": "Select an enabled user with the Calibration Engineer role."
+   },
+   {
+   "fieldname": "calibrated_by",
+   "label": "Calibrated By at Issue",
    "fieldtype": "Data",
-   "reqd": 1,
-   "description": "Name and designation as printed."
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0"
   },
   {
    "fieldname": "authorized_by",
@@ -299,7 +308,10 @@
   {
    "fieldname": "ulr_number",
    "label": "ULR Number",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "From the issuing Company."
   },
   {
    "fieldname": "verification_token",
@@ -422,6 +434,7 @@
   "results",
   "traceability",
   "approval_section",
+  "calibrated_by_user",
   "calibrated_by",
   "approval_column",
   "authorized_by",

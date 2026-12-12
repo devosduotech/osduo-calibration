@@ -196,7 +196,8 @@ def certificate_pdf(doc, verification_url):
             ("Issue Date", pdf_date(doc.issue_date)),
             ("Next Due On", pdf_date(doc.due_date)),
             ("Customer", f"{doc.customer_name}\n{doc.customer_address}"),
-            ("Customer DC / PO Number", doc.customer_reference),
+            ("Customer PO Number" if doc.calibrated_by_user else "Customer DC / PO Number",
+             doc.customer_reference),
         ]),
         *heading("Instrument and features"),
         details([

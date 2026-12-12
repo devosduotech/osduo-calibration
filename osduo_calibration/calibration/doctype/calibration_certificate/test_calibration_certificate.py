@@ -11,6 +11,7 @@ from erpnext.accounts.utils import get_fiscal_years
 from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
 from osduo_calibration.api import download_pdf
+from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.pdf import certificate_pdf, sticker_pdf
 from osduo_calibration.workflow import (
     CANCELLED, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
@@ -94,12 +95,13 @@ class TestCalibrationCertificate(IntegrationTestCase):
             links=[{"link_doctype": doctype, "link_name": name}],
         ).insert().name
 
-    def make_order(self, submit=True, customer=None):
+    def make_order(self, submit=True, customer=None, **values):
         order = frappe.get_doc(
             doctype="Sales Order", customer=customer or self.customer, company=self.company,
             delivery_date=add_days(nowdate(), 7), currency="INR", conversion_rate=1,
             selling_price_list=self.price_list, price_list_currency="INR", plc_conversion_rate=1,
             items=[{"item_code": self.item, "qty": 1, "rate": 100}],
+            **values,
         ).insert()
         return order.submit() if submit else order
 
@@ -111,7 +113,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             instrument_make="Example", instrument_model="HG", oem_serial="001", measuring_range="10 mm",
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             procedure_reference="LAB-01", reference_method="Comparison", temperature="20",
-            relative_humidity="40", calibrated_by="Engineer",
+            relative_humidity="40", calibrated_by_user=self.engineer,
             traceability=[dict(standard_name="Gauge block", standard_serial="STD-001",
                                reference_certificate="STD-CAL", provider="Lab", valid_until=add_days(nowdate(), 60))],
             results=[dict(measurement_group="Height", mpe_base_um="2", uncertainty_um="1",
@@ -140,6 +142,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertTrue(workspace.public)
         self.assertIn(ENGINEER, {row.role for row in workspace.roles})
         self.assertIn(MANAGER, {row.role for row in workspace.roles})
+        support_sequence = frappe.db.get_value("Workspace", "Support", "sequence_id")
+        if support_sequence is not None:
+            self.assertLess(workspace.sequence_id, support_sequence)
         shortcuts = {row.label: row for row in workspace.shortcuts}
         blocks = json.loads(workspace.content)
         self.assertEqual(set(shortcuts), {
@@ -173,13 +178,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         get_context(context)
         return context
 
-    def test_order_is_required_submitted_and_matches(self):
+    def test_optional_order_must_be_submitted_and_match(self):
         draft = self.make_order(submit=False)
         wrong = self.make_order(customer=self.other_customer)
         cancelled = self.make_order().cancel()
         frappe.set_user(self.engineer)
         for values, message in (
-            ({"sales_order": None}, "Sales Order is required"),
             ({"sales_order": draft.name}, "submitted Sales Order"),
             ({"sales_order": wrong.name}, "selected customer"),
             ({"company": self.other_company}, "issuing Company"),
@@ -189,6 +193,93 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 self.make_certificate(**values).insert()
         doc = self.make_certificate().insert()
         self.assertEqual(doc.company, self.company)
+
+    def test_order_supplies_customer_address_company_and_po(self):
+        order = self.make_order(customer_address=self.address, po_no="CUSTOMER-PO-42")
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate(
+            sales_order=order.name, customer=None, address=None, customer_reference="wrong",
+        ).insert()
+        self.assertEqual((doc.customer, doc.address, doc.company, doc.customer_reference),
+                         (self.customer, self.address, self.company, "CUSTOMER-PO-42"))
+
+    def test_certificate_without_order_and_manual_customer_address(self):
+        frappe.set_user("Administrator")
+        wrong_address = self.make_address(self.other_customer, "Customer", "Unrelated Address")
+        invoice = make_sales_invoice(self.order.name).insert().submit()
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "issuing Company"):
+            self.make_certificate(sales_order=None).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "active address linked"):
+            self.make_certificate(sales_order=None, company=self.company, address=wrong_address).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "Link a Sales Order before"):
+            self.make_certificate(sales_order=None, company=self.company, sales_invoice=invoice.name).insert()
+        doc = self.issue(sales_order=None, company=self.company, customer_reference="MANUAL-PO")
+        self.assertFalse(doc.sales_order)
+        self.assertEqual((doc.customer_reference, doc.company), ("MANUAL-PO", self.company))
+
+    def test_calibrator_link_and_issued_name(self):
+        from frappe.desk.search import search_widget
+        from frappe.utils import get_fullname
+
+        frappe.set_user(self.engineer)
+        query = (
+            "osduo_calibration.calibration.doctype.calibration_certificate."
+            "calibration_certificate.calibration_engineer_query"
+        )
+        self.assertEqual(search_widget("User", self.engineer, query=query)[0][0], self.engineer)
+        self.assertFalse(search_widget("User", self.manager, query=query))
+        with self.assertRaisesRegex(frappe.ValidationError, "enabled user with the Calibration Engineer"):
+            self.make_certificate(calibrated_by_user=self.manager).insert()
+        doc = self.issue()
+        self.assertEqual(doc.calibrated_by, get_fullname(self.engineer))
+
+    def test_company_ulr_validity_and_issued_snapshot(self):
+        frappe.db.savepoint("test_company_ulr")
+        try:
+            frappe.db.set_value("Company", self.company, {
+                ULR_FIELD: "ULR-42", ULR_VALID_TILL_FIELD: add_days(nowdate(), -1),
+            })
+            frappe.set_user(self.engineer)
+            doc = self.make_certificate(ulr_number="manual").insert()
+            self.assertEqual(doc.ulr_number, "ULR-42")
+            self.action(doc, SEND, self.engineer)
+            with self.assertRaisesRegex(frappe.ValidationError, "not valid on the certificate issue date"):
+                self.action(doc, ISSUE, self.manager)
+            frappe.db.set_value("Company", self.company, ULR_VALID_TILL_FIELD, nowdate())
+            self.action(doc.reload(), ISSUE, self.manager)
+            frappe.db.set_value("Company", self.company, ULR_FIELD, "NEW-ULR")
+            self.assertEqual(doc.reload().ulr_number, "ULR-42")
+        finally:
+            frappe.db.rollback(save_point="test_company_ulr")
+
+    def test_upgrade_returns_only_pending_without_calibrator_to_draft(self):
+        from osduo_calibration.patches.return_pending_without_calibrator import execute
+
+        frappe.set_user(self.engineer)
+        legacy = self.make_certificate().insert()
+        valid = self.make_certificate().insert()
+        self.action(legacy, SEND, self.engineer)
+        self.action(valid, SEND, self.engineer)
+        issued = self.issue()
+        token = issued.verification_token
+        frappe.set_user("Administrator")
+        for doc in (legacy, issued):
+            frappe.db.set_value(doc.doctype, doc.name, "calibrated_by_user", None)
+        execute()
+        self.assertEqual(legacy.reload().workflow_state, DRAFT)
+        self.assertFalse(frappe.db.exists(
+            "Workflow Action", {"reference_doctype": legacy.doctype, "reference_name": legacy.name,
+                                "workflow_state": PENDING, "status": "Open"},
+        ))
+        self.assertEqual(valid.reload().workflow_state, PENDING)
+        self.assertEqual((issued.reload().workflow_state, issued.verification_token), (ISSUED, token))
+        frappe.set_user(self.engineer)
+        legacy.calibrated_by_user = self.engineer
+        legacy.save()
+        self.action(legacy, SEND, self.engineer)
+        self.action(legacy, ISSUE, self.manager)
+        self.assertEqual(legacy.docstatus, 1)
 
     def test_workflow_permissions_and_issuance(self):
         frappe.set_user(self.engineer)
@@ -344,6 +435,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 self.assertIn(self.company, text)
                 self.assertIn("Issuer Address at Issue", text)
                 self.assertNotIn("Changed after issue", text)
+                if render is certificate_pdf:
+                    self.assertIn("Customer PO Number", text)
         finally:
             frappe.db.rollback(save_point="osduo_issuer_address")
         frappe.set_user("Guest")

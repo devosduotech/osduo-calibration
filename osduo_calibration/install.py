@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
@@ -7,6 +8,37 @@ from osduo_calibration.workflow import (
 
 
 WORKFLOW = "OSDuo Calibration Certificate"
+ULR_FIELD = "custom_calibration_ulr_number"
+ULR_VALID_TILL_FIELD = "custom_calibration_ulr_valid_till"
+
+
+def setup_calibration():
+    ensure_workflow()
+    create_custom_fields({
+        "Company": [
+            {"fieldname": ULR_FIELD, "label": "Calibration ULR Number",
+             "fieldtype": "Data", "insert_after": "abbr"},
+            {"fieldname": ULR_VALID_TILL_FIELD, "label": "Calibration ULR Valid Till",
+             "fieldtype": "Date", "insert_after": ULR_FIELD},
+        ],
+    }, update=False)
+    position_workspace()
+
+
+def position_workspace():
+    support = frappe.db.get_value("Workspace", {"name": "Support", "public": 1}, "sequence_id")
+    if support is None or not frappe.db.exists("Workspace", "Calibration"):
+        return
+    preceding = frappe.get_all(
+        "Workspace",
+        filters={"public": 1, "parent_page": ["in", ["", None]], "name": ["!=", "Calibration"],
+                 "sequence_id": ["<", support]},
+        order_by="sequence_id desc", pluck="sequence_id", limit=1,
+    )
+    position = (preceding[0] + support) / 2 if preceding else support - 1
+    if frappe.db.get_value("Workspace", "Calibration", "sequence_id") != position:
+        frappe.db.set_value("Workspace", "Calibration", "sequence_id", position, update_modified=False)
+        frappe.clear_document_cache("Workspace", "Calibration")
 
 
 def ensure_workflow():

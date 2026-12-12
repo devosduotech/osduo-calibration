@@ -2,3 +2,4 @@
 
 [post_model_sync]
 osduo_calibration.patches.preserve_legacy_issuer
+osduo_calibration.patches.return_pending_without_calibrator

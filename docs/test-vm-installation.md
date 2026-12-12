@@ -62,12 +62,16 @@ before migrating older calibration records.
 
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
    test users. Grant each the ERPNext read access they need for the customer,
-   address, and sales documents. Add an active primary address for the
-   issuing Company and an active address for the customer.
-2. Submit a Sales Order. As the engineer, verify a certificate cannot be
-   saved without that submitted order. Create a certificate against it, enter
-   a unique certificate number and measurement data, and select **Submit for
-   Approval**.
+   address, Company, and sales documents. Add an active primary address for
+   the issuing Company and an active address for the customer. If using a ULR,
+   enter its number and validity date on Company.
+2. Open the **Calibration** workspace above **Support**. As the engineer,
+   save a draft without a Sales Order using an issuing Company, a customer,
+   one of its linked addresses, and an eligible **Calibrated By** user. Also
+   try selecting a submitted Sales Order and verify it fills in the Company,
+   customer, address, and Customer PO Number when those values are on the
+   order. Enter a unique certificate number and measurement data, then select
+   **Submit for Approval**.
 3. As the manager, select **Approve & Issue**. Download the certificate and
    sticker. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.

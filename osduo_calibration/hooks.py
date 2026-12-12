@@ -3,8 +3,8 @@ app_title = "OSDuo Calibration"
 app_publisher = "OSDuo"
 app_description = "Create calibration certificates and stickers."
 
-after_install = "osduo_calibration.install.ensure_workflow"
-after_migrate = ["osduo_calibration.install.ensure_workflow"]
+after_install = "osduo_calibration.install.setup_calibration"
+after_migrate = ["osduo_calibration.install.setup_calibration"]
 
 required_apps = ["erpnext"]
 after_request = ["osduo_calibration.www.calibration_verification.prevent_caching"]

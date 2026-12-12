@@ -13,8 +13,9 @@ from frappe.utils.data import strip_html
 from osduo_calibration.calculations import (
     AXES, GROUPS, HEIGHT, SQUARENESS, decimal_value, mpe_values, reading_values, summary,
 )
+from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
-    CANCELLED, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
+    CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
     require_role, require_workflow_action,
 )
 
@@ -23,10 +24,20 @@ class CalibrationCertificate(Document):
     def validate(self):
         self.certificate_number = (self.certificate_number or "").strip() or None
         self.validate_workflow_action()
-        self.validate_sales_order()
+        order = self.validate_sales_order()
+        if order:
+            self.customer = self.customer or order.customer
+            self.company = self.company or order.company
+            self.address = self.address or order.customer_address
+            self.customer_reference = order.po_no
+        if not self.company:
+            frappe.throw(_("Select an issuing Company."))
+        self.validate_calibrator()
+        self.set_company_ulr()
         self.set_customer_snapshots()
         self.validate_sales_invoice()
         if self.docstatus == 0:
+            self.calibrated_by = None
             self.authorized_by = None
             self.authorized_user = None
             self.verification_token = None
@@ -100,18 +111,40 @@ class CalibrationCertificate(Document):
 
     def validate_sales_order(self):
         if not self.sales_order:
-            frappe.throw(_("A submitted Sales Order is required."))
+            return
         # Lock until the certificate is saved so a concurrent order cancellation
         # cannot leave a newly issued certificate attached to a cancelled order.
         order = frappe.get_doc("Sales Order", self.sales_order, for_update=True)
         order.check_permission("read")
         if order.docstatus != 1:
             frappe.throw(_("Select a submitted Sales Order."))
-        if self.customer != order.customer:
+        if self.customer and self.customer != order.customer:
             frappe.throw(_("The Sales Order must belong to the selected customer."))
         if not order.company or (self.company and self.company != order.company):
             frappe.throw(_("The issuing Company must match the Sales Order."))
-        self.company = order.company
+        return order
+
+    def validate_calibrator(self):
+        if not self.calibrated_by_user:
+            frappe.throw(_("Select a Calibration Engineer in Calibrated By."))
+        user = frappe.db.get_value(
+            "User", self.calibrated_by_user, ["enabled", "user_type"], as_dict=True,
+        )
+        if not user or not user.enabled or user.user_type != "System User" or not frappe.db.exists(
+            "Has Role", {"parenttype": "User", "parent": self.calibrated_by_user, "role": ENGINEER},
+        ):
+            frappe.throw(_("Calibrated By must be an enabled user with the Calibration Engineer role."))
+
+    def set_company_ulr(self):
+        company = frappe.get_doc("Company", self.company)
+        company.check_permission("read")
+        self.ulr_number = (company.get(ULR_FIELD) or "").strip() or None
+        valid_till = company.get(ULR_VALID_TILL_FIELD)
+        if self.docstatus == 1 and (self.ulr_number or valid_till):
+            if not self.ulr_number or not valid_till:
+                frappe.throw(_("Set both the Calibration ULR Number and its validity date on the issuing Company."))
+            if self.issue_date and getdate(valid_till) < getdate(self.issue_date):
+                frappe.throw(_("The issuing Company's ULR is not valid on the certificate issue date."))
 
     def set_customer_snapshots(self):
         if not self.customer or not self.address:
@@ -133,6 +166,8 @@ class CalibrationCertificate(Document):
     def validate_sales_invoice(self):
         if not self.sales_invoice:
             return
+        if not self.sales_order:
+            frappe.throw(_("Link a Sales Order before linking a Sales Invoice."))
         invoice = frappe.get_doc("Sales Invoice", self.sales_invoice, for_update=True)
         invoice.check_permission("read")
         if invoice.docstatus != 1:
@@ -140,7 +175,7 @@ class CalibrationCertificate(Document):
         if invoice.customer != self.customer or invoice.company != self.company:
             frappe.throw(_("The Sales Invoice must match the certificate's Customer and Company."))
         orders = {row.sales_order for row in invoice.items if row.sales_order}
-        if not self.sales_order or orders != {self.sales_order}:
+        if orders != {self.sales_order}:
             frappe.throw(_(
                 "The Sales Invoice must reference the certificate's Sales Order and no other Sales Order."
             ))
@@ -195,9 +230,33 @@ class CalibrationCertificate(Document):
         if not self.issuer_name or not self.issuer_address:
             frappe.throw(_("Set a legal name and an active address for the issuing Company before approval."))
 
+        self.calibrated_by = get_fullname(self.calibrated_by_user)
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)
         self.verification_token = token_urlsafe(24)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def calibration_engineer_query(doctype, txt, searchfield, start, page_len, filters):
+    """Return only names needed by the certificate's User link, not the User directory."""
+    frappe.has_permission(DOCTYPE, ptype="read", throw=True)
+    user = frappe.qb.DocType("User")
+    role = frappe.qb.DocType("Has Role")
+    engineers = frappe.qb.from_(role).select(role.parent).where(
+        (role.parenttype == "User") & (role.role == ENGINEER)
+    )
+    term = f"%{txt}%"
+    return (
+        frappe.qb.from_(user).select(user.name, user.full_name)
+        .where(
+            (user.enabled == 1) & (user.user_type == "System User") & user.name.isin(engineers)
+            & (user.name.like(term) | user.full_name.like(term))
+        )
+        .orderby(user.full_name, user.name)
+        .offset(max(0, start)).limit(min(100, max(1, page_len)))
+        .run()
+    )
 
 
 def business_values(doc, ignored=()):

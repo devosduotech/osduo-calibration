@@ -18,17 +18,20 @@ the smoke checks.
 1. Assign **Calibration Engineer** to staff who prepare drafts and
    **Calibration Manager** to staff who issue them and update invoice links.
    Grant the appropriate ERPNext read permissions for Customer, Address,
-   and the sales documents they need to work with. Set an active primary
-   address on the issuing ERPNext Company.
+   Company, and the sales documents they need to work with. Set an active
+   primary address on the issuing Company. If the Company uses a ULR, fill in
+   both **Calibration ULR Number** and **Calibration ULR Valid Till** on Company.
+   The ULR must be valid on the certificate's issue date.
 2. Open **Calibration Certificate** from the **Calibration** workspace. The
    workspace also has shortcuts for pending approvals and issued certificates.
-   Select a **submitted Sales Order**; the order determines the customer and
-   issuing Company.
-   Select an active customer address. Enter a unique certificate number before
+   Choose an **Issuing Company**, Customer, and an active address linked to
+   that customer. A Sales Order is optional. Selecting a submitted order
+   fills in the customer, issuing Company, customer address (when set on the
+   order), and **Customer PO Number**. Select an enabled Calibration Engineer
+   in **Calibrated By**. Enter a unique certificate number before
    sending for approval; it is separate from the Frappe record ID. Add the
    instrument, dates, calibration conditions, and traceability. Set the next due
-   date according to the customer's plan. The customer's DC/PO reference
-   has its own field.
+   date according to the customer's plan.
 3. Add one results row per measurement group with the approved expanded
    uncertainty, coverage factor and confidence level. Enter the MPE constant
    and an optional divisor for the formula `constant + L / divisor`, where
@@ -49,13 +52,13 @@ the smoke checks.
 6. The **Sales Invoice** link is optional and does not gate ERPNext invoice
    creation. A manager can update it after issuance. A linked invoice must be
    submitted, match the customer and Company, and reference the certificate's
-   Sales Order on at least one item and no other order on any item. All other
+   linked Sales Order on at least one item and no other order on any item. All other
    certificate fields stay fixed.
 7. To correct the certificate itself, cancel it and use Frappe's Amend action.
    Enter a new unique number for the amendment. A suffix such as `CAL-1042-R1`
    is allowed. The amendment gets a new QR link and the older QR reports cancelled.
-   An amendment after order cancellation needs a replacement submitted Sales
-   Order. Cancelling a linked Sales Order or Sales Invoice in ERPNext also
+   An amendment cannot reuse a cancelled Sales Order: clear the link or select
+   a replacement submitted order. Cancelling a linked Sales Order or Sales Invoice in ERPNext also
    cancels every issued certificate linked to that document. If any cancellation
    fails, the whole transaction fails.
 
@@ -68,8 +71,11 @@ the smoke checks.
 - Legacy issued and cancelled records keep their certificate numbers and QR
   tokens. A migration patch saves the original issuer name/address on those
   records. It does not invent missing sales links or rewrite old certificates
-  into the new workflow's business requirements. To change legacy records that
-  cannot meet the new rules, cancel and amend them against a valid Sales Order.
+   into the new workflow's business requirements. To change legacy records that
+   cannot meet the new rules, cancel and amend them against a valid Sales Order.
+- Older certificates awaiting approval without a linked **Calibrated By** user
+  return to Draft on migration. Select the engineer and submit them for approval
+  again. Issued and cancelled certificates keep the original printed calibrator.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -80,8 +86,9 @@ the smoke checks.
 - Squareness deviation in µm is `measured value − master self error`.
 - The summary uses the minimum and maximum deviations rounded to two decimals,
   then subtracts the minimum from the maximum to match the supplied reports.
-- Expanded uncertainties, MPE, ULR and report notes are entered from approved
-  lab data. PDFs display the approver's name and QR status link. Accreditation
+- Expanded uncertainties, MPE and report notes are entered from approved lab
+  data. The issuing Company's ULR and the calibrator's name are captured at
+  issuance. PDFs display the approver's name and QR status link. Accreditation
   marks, digital signatures, uncertainty budgets and conformity decisions are
   outside this release.
 - The XLSX is a report template with external Data Input references and some

@@ -1,14 +1,15 @@
 frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
-        frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
-        frm.set_query("address", () => ({
-            query: "frappe.contacts.doctype.address.address.address_query",
-            filters: frm.doc.customer
-                ? { link_doctype: "Customer", link_name: frm.doc.customer, disabled: 0 }
-                : { name: ["=", ""] },
+        frm.set_query("calibrated_by_user", () => ({
+            query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
+        frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+        frm.set_query("address", () => frm.doc.customer ? ({
+            query: "frappe.contacts.doctype.address.address.address_query",
+            filters: { link_doctype: "Customer", link_name: frm.doc.customer, disabled: 0 },
+        }) : { filters: { name: ["=", ""] } });
         frm.set_query("sales_invoice", () => ({
-            filters: frm.doc.company
+            filters: frm.doc.sales_order && frm.doc.company
                 ? { customer: frm.doc.customer, company: frm.doc.company, docstatus: 1 }
                 : { name: ["=", ""] },
         }));
@@ -16,15 +17,34 @@ frappe.ui.form.on("Calibration Certificate", {
 
     async sales_order(frm) {
         const order = frm.doc.sales_order;
-        const { message } = order
-            ? await frappe.db.get_value("Sales Order", order, ["customer", "company"])
-            : { message: null };
-        if (frm.doc.sales_order !== order) return;
-        await frm.set_value({
-            customer: message?.customer || null,
-            company: message?.company || null,
-        });
-        await frm.set_value("sales_invoice", null);
+        if (!order) return frm.set_value("sales_invoice", null);
+        const { message } = await frappe.db.get_value(
+            "Sales Order", order, ["customer", "company", "customer_address", "po_no"],
+        );
+        if (frm.doc.sales_order !== order || !message?.customer) return;
+        frm._applying_sales_order = true;
+        try {
+            await frm.set_value({
+                customer: message.customer,
+                company: message.company,
+                address: message.customer_address || null,
+                customer_reference: message.po_no || null,
+                sales_invoice: null,
+            });
+        } finally {
+            frm._applying_sales_order = false;
+        }
+    },
+
+    async company(frm) {
+        if (frm.doc.docstatus !== 0) return;
+        const company = frm.doc.company;
+        const { message } = company
+            ? await frappe.db.get_value("Company", company, "custom_calibration_ulr_number")
+            : {};
+        if (frm.doc.company === company) {
+            await frm.set_value("ulr_number", message?.custom_calibration_ulr_number || null);
+        }
     },
 
     onload(frm) {
@@ -51,12 +71,14 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     customer(frm) {
+        if (frm._applying_sales_order) return;
         return frm.set_value({
             address: null,
             customer_name: null,
             customer_address: null,
             sales_order: null,
             sales_invoice: null,
+            customer_reference: null,
         });
     },
 
