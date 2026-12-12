@@ -31,9 +31,11 @@ the smoke checks.
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series**; the app assigns the certificate number at issuance,
    separately from the Frappe record ID. Select the instrument's **Make (Brand)**
-   from ERPNext Brand records, then add the instrument, dates, calibration
-   conditions. Set the next due date according to the
-   customer's plan.
+   from ERPNext Brand records, then add the instrument and calibration
+   conditions. **Calibration Date** and **Issue Date** default to today.
+   **Next Due On** defaults to the day before the next calibration anniversary
+   (for example, 12 December 2026 → 11 December 2027). You can override it
+   for the customer's plan.
 3. Set **Measuring Axes** to 1 or 2. In **Measurement Axes, Reference and Results**, fill
    in one row for each axis. **Axis No.** is editable and matches the readings
    table of the same number; use each axis number once. Choose the measurement group that fits the

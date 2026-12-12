@@ -48,6 +48,7 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     async onload(frm) {
+        if (frm.doc.docstatus === 0) await set_due_date_default(frm, true);
         if (!frm.is_new()) return;
         if (frm.doc.amended_from && !frm._osduo_amendment_initialized) {
             frm._osduo_amendment_initialized = true;
@@ -67,6 +68,10 @@ frappe.ui.form.on("Calibration Certificate", {
             await frm.set_value("calibrated_by_user", frappe.session.user);
         }
         if (!frm.doc.results?.length && !frm.doc.readings?.length) sync_axis_rows(frm);
+    },
+
+    calibration_date(frm) {
+        return set_due_date_default(frm);
     },
 
     measuring_axes(frm) {
@@ -105,6 +110,18 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.add_custom_button(__("Sticker PDF"), () => openPdf("sticker"));
     },
 });
+
+function set_due_date_default(frm, initializing = false) {
+    const calibration = frm.doc.calibration_date;
+    if (!calibration || frm.doc.docstatus !== 0) return;
+    const previous = frm._osduo_default_due_date;
+    const anniversary = frappe.datetime.add_months(calibration, 12);
+    const suggested = frappe.datetime.add_days(anniversary, -1).slice(0, 10);
+    frm._osduo_default_due_date = suggested;
+    if (!frm.doc.due_date || (!initializing && frm.doc.due_date === previous)) {
+        return frm.set_value("due_date", suggested);
+    }
+}
 
 frappe.ui.form.on("Calibration Result", {
     async results_add(frm, cdt, cdn) {

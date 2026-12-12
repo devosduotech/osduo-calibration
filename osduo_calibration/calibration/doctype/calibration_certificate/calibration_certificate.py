@@ -7,7 +7,7 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
-from frappe.utils import get_fullname, getdate
+from frappe.utils import add_days, add_years, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
 
 from osduo_calibration.calculations import (
@@ -24,6 +24,23 @@ READINGS_BY_AXIS = {1: "readings", 2: "axis_2_readings"}
 
 
 class CalibrationCertificate(Document):
+    def before_validate(self):
+        if self.is_new():
+            today = nowdate()
+            self.calibration_date = self.calibration_date or today
+            self.issue_date = self.issue_date or today
+        if not self.calibration_date:
+            return
+
+        previous = self.get_doc_before_save()
+        followed_default = (
+            previous and previous.calibration_date and self.due_date
+            and getdate(previous.calibration_date) != getdate(self.calibration_date)
+            and getdate(self.due_date) == default_due_date(previous.calibration_date)
+        )
+        if not self.due_date or followed_default:
+            self.due_date = default_due_date(self.calibration_date)
+
     def validate(self):
         self.certificate_number = None
         self.signed_deviation = 1
@@ -280,6 +297,10 @@ class CalibrationCertificate(Document):
         self.certificate_number = make_autoname(self.naming_series, doc=self)
         if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
+
+
+def default_due_date(calibration_date):
+    return add_days(add_years(getdate(calibration_date), 1), -1)
 
 
 def map_legacy_axes(doc):

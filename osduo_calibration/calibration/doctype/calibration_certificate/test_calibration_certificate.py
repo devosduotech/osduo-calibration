@@ -163,6 +163,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
             ])
 
         meta = frappe.get_meta("Calibration Certificate")
+        order = [field.fieldname for field in meta.fields if not field.hidden]
+        details = order[order.index("certificate_details_section") + 1:order.index("customer_sales_section")]
+        self.assertEqual(details[:2], ["naming_series", "issue_date"])
+        start = details.index("certificate_dates_column") + 1
+        self.assertEqual(details[start:start + 2], ["calibration_date", "due_date"])
         columns = 1
         tables = set()
         for field in meta.fields:
@@ -204,6 +209,34 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 self.make_certificate(**values).insert()
         doc = self.make_certificate().insert()
         self.assertEqual(doc.company, self.company)
+
+    def test_certificate_dates_default_today_and_annual_due_date(self):
+        frappe.set_user(self.engineer)
+        today = getdate(nowdate())
+        doc = self.make_certificate(calibration_date=None, issue_date=None, due_date=None).insert().reload()
+        self.assertEqual((doc.calibration_date, doc.issue_date), (today, today))
+
+        doc = self.make_certificate(calibration_date="2026-12-12", issue_date="2026-12-12",
+                                    due_date=None).insert().reload()
+        self.assertEqual(doc.due_date, getdate("2027-12-11"))
+
+        doc = self.make_certificate(calibration_date="2028-02-29", issue_date="2028-02-29",
+                                    due_date=None).insert().reload()
+        self.assertEqual(doc.due_date, getdate("2029-02-27"))
+
+    def test_due_date_follows_calibration_date_unless_overridden(self):
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate(calibration_date="2026-12-12", issue_date="2026-12-12",
+                                    due_date=None).insert()
+        doc.calibration_date = "2026-12-10"
+        doc.save()
+        self.assertEqual(doc.reload().due_date, getdate("2027-12-09"))
+
+        doc.due_date = "2027-06-10"
+        doc.save()
+        doc.calibration_date = "2026-12-11"
+        doc.save()
+        self.assertEqual(doc.reload().due_date, getdate("2027-06-10"))
 
     def test_order_supplies_customer_address_company_and_po(self):
         order = self.make_order(customer_address=self.address, po_no="CUSTOMER-PO-42")

@@ -37,6 +37,7 @@
    "fieldname": "calibration_date",
    "label": "Calibration Date",
    "fieldtype": "Date",
+   "default": "Today",
    "reqd": 1,
    "in_list_view": 1
   },
@@ -44,6 +45,7 @@
    "fieldname": "issue_date",
    "label": "Issue Date",
    "fieldtype": "Date",
+   "default": "Today",
    "reqd": 1
   },
   {
@@ -423,14 +425,14 @@
  "field_order": [
   "certificate_details_section",
   "workflow_state",
-  "certificate_number",
   "naming_series",
-  "ulr_number",
+  "issue_date",
+  "certificate_number",
   "amended_from",
   "certificate_dates_column",
   "calibration_date",
-  "issue_date",
   "due_date",
+  "ulr_number",
   "customer_sales_section",
   "sales_order",
   "company",
