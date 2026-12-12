@@ -66,8 +66,8 @@
   },
   {
    "fieldname": "combination",
-   "label": "Slip Combination",
-   "fieldtype": "Data"
+   "label": "Combination",
+   "fieldtype": "Small Text"
   },
   {
     "fieldname": "average_mm",

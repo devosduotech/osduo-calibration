@@ -225,11 +225,13 @@ class TestCalibrationCertificate(IntegrationTestCase):
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
         self.assertFalse(axes_meta.get_field("calibration_range").read_only)
+        self.assertIsNone(axes_meta.get_field("load_master_readings"))
+        self.assertTrue(axes_meta.get_field("master_certificate_no_snapshot").hidden)
         self.assertTrue(axes_meta.editable_grid and readings_meta.editable_grid)
         model_meta = frappe.get_meta("Calibration Device Model")
         self.assertEqual([field.fieldname for field in model_meta.fields if not field.hidden], [
             "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
-            "measuring_axes", "axis_configuration_section", "axis_configurations",
+            "measuring_axes", "naming_series", "axis_configuration_section", "axis_configurations",
         ])
         for index in range(1, 4):
             field = readings_meta.get_field(f"series_{index}")
@@ -601,10 +603,74 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertNotIn("RENEWED-MASTER-CERT", text)
         self.assertEqual(draft.readings[0].self_error_length, "-0.00012345678901")
 
+    def test_catalogs_use_distinct_default_naming_series(self):
+        for name, prefix in (
+            (self.device_type.name, "CAL-DVT-"), (self.device_model.name, "CAL-MDL-"),
+            (self.discipline.name, "CAL-DIS-"), (self.category.name, "CAL-CAT-"),
+            (self.master, "CAL-MST-"), (self.procedure.name, "CAL-PRC-"),
+            (self.method_standard.name, "CAL-STD-"),
+        ):
+            self.assertRegex(name, rf"^{prefix}\d{{5,}}$")
+        master = frappe.get_doc("Calibration Master", self.master)
+        next_master = frappe.get_doc(doctype=master.doctype, master_name=frappe.generate_hash(length=12)).insert()
+        self.assertGreater(int(next_master.name.rsplit("-", 1)[1]), int(master.name.rsplit("-", 1)[1]))
+
+    def test_master_combinations_sum_direct_values_and_load_with_labels(self):
+        from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+
+        frappe.set_user(self.manager)
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+            certificate_number="COMBINATIONS", calibration_date=add_days(nowdate(), -1), next_due_date=nowdate(),
+            readings=[
+                dict(is_combination=1, component_sizes='["100.000", "50"]'),
+                dict(nominal_size="50.0", self_error="-0.00000000000003"),
+                dict(nominal_size="100", self_error="0.00000000000005"),
+                dict(nominal_size="200", self_error="-0.001"),
+                dict(nominal_size="500", self_error="0.0002"),
+                dict(is_combination=1, component_sizes='["500", "50", "200"]'),
+            ],
+        ).insert().reload()
+        self.assertEqual(
+            (master.readings[0].nominal_size, master.readings[0].self_error, master.readings[0].combination),
+            ("150", "0.00000000000002", "50 + 100"),
+        )
+        self.assertEqual(master.readings[-1].nominal_size, "750")
+        self.assertEqual(master.readings[-1].combination, "50 + 200 + 500")
+        master.readings[2].self_error = "0.002"
+        master.save().reload()
+        frappe.set_user(self.engineer)
+        template = get_axis_readings(master.name, "Metric")
+        self.assertEqual(template["certificate_number"], "COMBINATIONS")
+        self.assertEqual(template["readings"][0], dict(
+            nominal_mm="150", self_error_length="0.00199999999997", combination="50 + 100",
+            source_calibration_master=master.name,
+        ))
+        with self.assertRaisesRegex(frappe.ValidationError, "same unit system"):
+            get_axis_readings(master.name, "Inches")
+        frappe.set_user(self.sales_user)
+        with self.assertRaises(frappe.PermissionError):
+            get_axis_readings(master.name, "Metric")
+
+    def test_master_rejects_duplicate_nominals_and_non_direct_components(self):
+        direct = [dict(nominal_size=str(size), self_error="0") for size in (50, 100, 150)]
+        for extra, message in (
+            (dict(nominal_size="050.00", self_error="0"), "Nominal size 50 is duplicated"),
+            (dict(is_combination=1, component_sizes='["50","100"]'), "Nominal size 150 is duplicated"),
+            (dict(is_combination=1, component_sizes='["50","500"]'), "only existing direct"),
+            (dict(is_combination=1, component_sizes='["50","50.0"]'), "two distinct direct readings"),
+        ):
+            with self.subTest(extra=extra), self.assertRaisesRegex(frappe.ValidationError, message):
+                frappe.get_doc(
+                    doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+                    readings=[*direct, extra],
+                ).insert()
+
     def test_master_unit_cannot_reinterpret_saved_values_and_populated_master_needs_units(self):
         frappe.set_user(self.manager)
         master = frappe.get_doc(
             doctype="Calibration Master", master_name=f"Gauge {frappe.generate_hash(length=8)}", unit_system="Metric",
+            next_due_date=nowdate(),
             readings=[{"nominal_size": "100", "self_error": "-0.002"}],
         ).insert()
         master.unit_system = "Inches"
@@ -650,6 +716,35 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.action(draft.reload(), ISSUE, self.manager)
         self.assertEqual(getdate(draft.results[0].master_next_due_date_snapshot), today)
 
+    def test_master_usability_uses_todays_date_even_when_work_was_valid(self):
+        from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+
+        today = getdate()
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12), certificate_number="TEST-EXPIRY",
+            calibration_date=add_days(today, -10), next_due_date=today,
+        ).insert()
+        self.assertEqual(master.reload().as_dict()["enabled_for_calibration"], 1)
+        master.next_due_date = add_days(today, 1)
+        self.assertEqual(master.enabled_for_calibration, 1)
+        master.next_due_date = None
+        self.assertEqual(master.enabled_for_calibration, 0)
+        frappe.set_user(self.engineer)
+        pending = self.make_certificate(calibration_date=add_days(today, -4))
+        pending.results[0].calibration_master = master.name
+        pending.insert()
+        self.action(pending, SEND, self.engineer)
+        frappe.db.set_value("Calibration Master", master.name, "next_due_date", add_days(today, -1))
+        self.assertEqual(master.reload().as_dict()["enabled_for_calibration"], 0)
+        with self.assertRaisesRegex(frappe.ValidationError, "Next Due Date must be today or later"):
+            get_axis_readings(master.name, "Metric")
+        expired_draft = self.make_certificate(calibration_date=add_days(today, -4))
+        expired_draft.results[0].calibration_master = master.name
+        with self.assertRaisesRegex(frappe.ValidationError, "Next Due Date must be today or later"):
+            expired_draft.insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "Next Due Date must be today or later"):
+            self.action(pending, ISSUE, self.manager)
+
     def test_master_renewal_requires_reload_and_can_return_pending_to_draft(self):
         frappe.set_user(self.engineer)
         draft = self.make_certificate()
@@ -687,7 +782,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.action(draft, ISSUE, self.manager)
 
     def test_master_change_requires_clearing_saved_or_loaded_readings(self):
-        other = frappe.get_doc(doctype="Calibration Master", master_name=frappe.generate_hash(length=12)).insert()
+        other = frappe.get_doc(doctype="Calibration Master", master_name=frappe.generate_hash(length=12),
+                               next_due_date=nowdate()).insert()
         frappe.set_user(self.engineer)
         draft = self.make_certificate()
         draft.readings[0].source_calibration_master = self.master

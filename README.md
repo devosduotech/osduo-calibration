@@ -28,6 +28,12 @@ the **Calibration** workspace. Engineers select existing records on certificates
 | **Reference Standards** | Populate the certificate-level **Reference Standard**. This is separate from the reference instrument or artifact used on each axis. |
 | **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
+New catalog records use these default series followed by a five-digit counter:
+`CAL-DVT-` (Device Type), `CAL-MDL-` (Model), `CAL-DIS-` (Discipline),
+`CAL-CAT-` (Category), `CAL-PRC-` (Procedure), `CAL-STD-` (Reference Standard),
+and `CAL-MST-` (Calibration Master). Configure them in **Document Naming
+Settings** if needed. Existing IDs, links, and certificate numbering are unchanged.
+
 On a new **Device Model**, enter **Measuring Axes** and add one row per axis
 under **Measuring Axis Configuration**. Axis numbers must be unique and within
 the declared count; leaving a number blank uses the row position.
@@ -37,6 +43,16 @@ needs a Brand and one or two supported axes to be selected on a new certificate.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
 axis setup and A4 axis sections, not in the Instrument header.
+
+On a **Calibration Master**, **Enabled & Usable for Calibration** is read-only
+and checked when **Next Due Date** is today or later. A past or missing due
+date makes the master unavailable for certificates. To enter a combination,
+first enter the direct nominal sizes and signed self-errors. Add a row, check
+**Is Combination**, open the row, and use **Select Components** to choose at
+least two distinct direct readings. On save, the app sums the nominal sizes
+and signed self-errors. For example, `50 + 100` gives a nominal size of `150`.
+Use combinations only where the approved procedure permits signed addition.
+Each nominal size must be unique within the master, whether direct or combined.
 
 ## Issue a certificate
 
@@ -86,12 +102,14 @@ axis setup and A4 axis sections, not in the Instrument header.
    nominal size, self error, and all three length series in the axis's length
    unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
-   readings are never converted automatically. To copy nominal sizes and calibrated self-errors
-   from a master, expand the axis setup row and click **Load Master Readings**.
-   The axis must be empty and use the same unit system as the master. The
-   action copies only nominal sizes and self-errors, not measured series, and
-   records the master certificate number and calibration date used for the load.
-   Clear the axis readings before switching its selected master. In the
+    readings are never converted automatically. Selecting a **Calibration
+    Master** fills an empty axis automatically when the units match and the
+    master has valid traceability and usable dates. It copies nominal sizes,
+    signed self-errors, and combination labels, but not measured series.
+    Existing readings are never overwritten. Clear the axis readings before
+    switching masters, or clear and reselect the same master to reload it.
+    Master traceability is retained for the A4 PDF without extra fields in
+    the axis setup. In the
    master catalog itself, clear saved master readings before
    changing their unit system; the app never converts stored readings
    automatically. You can save an incomplete Draft and finish the measured
@@ -101,7 +119,8 @@ axis setup and A4 axis sections, not in the Instrument header.
    on save. Before **Submit for Approval** and again at **Approve & Issue**,
    each axis's master must have a certificate number, calibration date, and
    next due date. The certificate's **Calibration Date** must fall within
-   the master's date range, including both dates. If the master certificate
+    the master's date range, including both dates. The master must also still
+    be usable today. If the master certificate
    number or calibration date changed after the readings were loaded, clear
    and reload the readings and re-enter the measured series. A manager can
    use **Return to Draft** if the certificate is already pending. Issuance
@@ -157,9 +176,9 @@ axis setup and A4 axis sections, not in the Instrument header.
   was converted by the earlier addition-based release.
 - The catalogs update copies old axis references to Calibration Masters and
   converts existing procedure and method text into selectable records. Open
-  certificates are linked to those records. Legacy name-only masters can be
-  selected, but have no readings to load. Set a unit system before adding
-  master readings; neither readings nor units are inferred. Archived PDFs
+   certificates are linked to those records. Complete missing traceability and
+   units on legacy masters, and resolve duplicate nominal sizes before loading
+   them. Neither readings nor units are inferred. Archived PDFs
   keep their original labels and precision.
 - The device catalog update creates Device Types and Models from existing
   certificate data and links open certificates. Review duplicate model names

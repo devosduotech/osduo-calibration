@@ -125,7 +125,9 @@ class CalibrationCertificate(Document):
                     frappe.throw(_(
                         "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
                     ).format(axis))
-                if old_setup.calibration_master and old_setup.calibration_master != row.calibration_master:
+                saved_names = {reading.name for reading in previous.get(table)}
+                if (old_setup.calibration_master and old_setup.calibration_master != row.calibration_master
+                        and any(reading.name in saved_names for reading in self.get(table))):
                     frappe.throw(_("Clear the saved readings for Axis {0} before changing its Calibration Master.").format(axis))
                 saved_sources = {reading.name: reading.source_calibration_master for reading in previous.get(table)
                                  if reading.source_calibration_master}
@@ -173,6 +175,7 @@ class CalibrationCertificate(Document):
                     if self.docstatus == 1:
                         for field, master_field in MASTER_SNAPSHOT_FIELDS.items():
                             row.set(field, master.get(master_field))
+                master.require_usable_for_calibration()
             deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations, error_precision(row.unit_system))))

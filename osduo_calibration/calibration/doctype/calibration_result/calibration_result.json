@@ -45,12 +45,6 @@
     "columns": 2
    },
    {
-    "fieldname": "load_master_readings",
-    "label": "Load Master Readings",
-    "fieldtype": "Button",
-    "depends_on": "eval:doc.docstatus === 0 && !!doc.calibration_master && (!parent.workflow_state || parent.workflow_state === 'Draft')"
-   },
-   {
     "fieldname": "reference_standard",
     "label": "Archived Axis Reference (Migration Only)",
     "fieldtype": "Link",
@@ -110,7 +104,7 @@
    "fieldtype": "Data",
    "read_only": 1,
    "no_copy": 1,
-   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+   "hidden": 1
   },
   {
    "fieldname": "master_serial_no_snapshot",
@@ -118,7 +112,7 @@
    "fieldtype": "Data",
    "read_only": 1,
    "no_copy": 1,
-   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+   "hidden": 1
   },
   {
    "fieldname": "master_certificate_no_snapshot",
@@ -126,7 +120,7 @@
    "fieldtype": "Data",
    "read_only": 1,
    "no_copy": 1,
-   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+   "hidden": 1
   },
   {
    "fieldname": "master_calibration_date_snapshot",
@@ -134,7 +128,7 @@
    "fieldtype": "Date",
    "read_only": 1,
    "no_copy": 1,
-   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+   "hidden": 1
   },
   {
    "fieldname": "master_next_due_date_snapshot",
@@ -142,7 +136,7 @@
    "fieldtype": "Date",
    "read_only": 1,
    "no_copy": 1,
-   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+   "hidden": 1
   },
   {
    "fieldname": "mpe_base_um",
@@ -209,7 +203,6 @@
    "measurement_group",
    "unit_system",
    "calibration_master",
-   "load_master_readings",
    "reference_standard",
    "reference_standard_name",
    "measuring_range",

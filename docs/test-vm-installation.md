@@ -65,8 +65,10 @@ legacy data was complete, review any model names shared by records with differen
 specifications, and confirm that a known issued certificate still prints the
 original values and resolves at its original QR URL. Migrated name-only masters
 need a unit system, traceability details, and manually entered readings before
-**Load Master Readings** can copy values from them. Older loaded readings
-without a recorded master revision must be cleared and reloaded before approval.
+selecting them can fill an axis. Review duplicate nominal sizes on older
+masters; auto-fill rejects them. Older loaded readings without a recorded
+master revision must be cleared and reloaded before approval. Existing catalog
+IDs and document links should be unchanged.
 
 ## Configure and verify
 
@@ -83,13 +85,16 @@ without a recorded master revision must be cleared and reloaded before approval.
    Least Count, and Thermal Expansion Coefficient in the rows, not in the
    Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
-   axis number is rejected.
+   axis number is rejected. Check that newly created catalog records have
+   the default series IDs listed in the [README](../README.md#set-up-the-calibration-catalogs).
    Prepare two Calibration Masters with
    appropriate test values, one Metric and one Inches. Add nominal sizes and
    signed self-errors to their Master Readings. Set a certificate number,
-   calibration date, and next due date covering the test's calibration date.
-   For a populated master, verify the unit system cannot change while its
-   saved rows remain.
+   calibration date, and next due date covering both today and the test's
+   calibration date. Check **Enabled & Usable for Calibration** with a due date
+   of today, a past date, and no date. Add a combination row using two distinct
+   direct sizes; verify the two sums and that a duplicate nominal size is rejected.
+   Verify a populated master's unit system cannot change while its saved rows remain.
 3. As the engineer,
    save a draft without a Sales Order using an issuing Company, a customer,
    one of its linked addresses, and an eligible **Calibrated By** user. Also
@@ -105,10 +110,10 @@ without a recorded master revision must be cleared and reloaded before approval.
    Master for each numbered axis.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
-   Open an axis setup row and use **Load Master Readings** on the empty axis.
-   Verify a second load does not replace readings. Check that switching the
-   selected master with saved readings or using a populated master with
-   mismatched units is rejected. Save a draft with a missing measured series
+   Select a usable Calibration Master and verify the empty axis fills
+   automatically, including any combination labels. Confirm expired masters
+   are unavailable and switching a master with existing readings or selecting
+   one with mismatched units is rejected. Save a draft with a missing measured series
    and confirm the partial row stays out of results and blocks submission for
    approval. Complete the measured series and test mixed-unit axes. Confirm the
    display uses four decimals for mm, five for inches, two for µm, and three
@@ -117,8 +122,8 @@ without a recorded master revision must be cleared and reloaded before approval.
 4. To test renewal, change a disposable master's certificate number or
    calibration date after sending a certificate with loaded readings for
    approval. Confirm issuance is blocked. As the manager, use **Return to
-   Draft**, then have the engineer clear and reload the affected axis and
-   complete the readings before sending again.
+   Draft**, then have the engineer clear the affected axis and reselect the
+   master before completing the readings and sending again.
 5. As the manager, select **Approve & Issue**. Confirm the certificate number
    follows the series configured in **Document Naming Settings**. Download the
    certificate and sticker. Confirm the A4 PDF shows the issued master

@@ -5,10 +5,19 @@
  "engine": "InnoDB",
  "istable": 1,
  "editable_grid": 1,
- "field_order": ["nominal_size", "self_error"],
+ "field_order": ["nominal_size", "self_error", "is_combination", "combination", "select_components", "component_sizes"],
  "fields": [
-  {"fieldname": "nominal_size", "label": "Nominal Size", "fieldtype": "Data", "reqd": 1, "in_list_view": 1},
-  {"fieldname": "self_error", "label": "Calibrated Self-Error", "fieldtype": "Data", "reqd": 1, "in_list_view": 1}
+  {"fieldname": "nominal_size", "label": "Nominal Size", "fieldtype": "Data", "in_list_view": 1, "columns": 2,
+   "mandatory_depends_on": "eval:!doc.is_combination", "read_only_depends_on": "eval:!!doc.is_combination"},
+  {"fieldname": "self_error", "label": "Calibrated Self-Error", "fieldtype": "Data", "in_list_view": 1, "columns": 2,
+   "mandatory_depends_on": "eval:!doc.is_combination", "read_only_depends_on": "eval:!!doc.is_combination"},
+  {"fieldname": "is_combination", "label": "Is Combination", "fieldtype": "Check", "in_list_view": 1, "columns": 2},
+  {"fieldname": "combination", "label": "Combination", "fieldtype": "Small Text",
+   "read_only": 1, "in_list_view": 1, "columns": 4},
+  {"fieldname": "select_components", "label": "Select Components", "fieldtype": "Button",
+   "depends_on": "eval:!!doc.is_combination"},
+  {"fieldname": "component_sizes", "label": "Component Nominal Sizes", "fieldtype": "Small Text",
+   "hidden": 1, "read_only": 1}
  ],
  "permissions": []
 }

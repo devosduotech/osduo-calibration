@@ -4,6 +4,9 @@ frappe.ui.form.on("Calibration Certificate", {
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
         frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+        frm.set_query("calibration_master", "results", () => ({
+            filters: { next_due_date: [">=", frappe.datetime.get_today()] },
+        }));
         frm.set_query("device_model", () => frm.doc.device_type
             ? { filters: { device_type: frm.doc.device_type } } : {});
         frm.set_query("address", () => frm.doc.customer ? ({
@@ -146,6 +149,10 @@ frappe.ui.form.on("Calibration Certificate", {
 
     refresh(frm) {
         format_readings(frm);
+        const selections = frm._axis_master_selections ||= new WeakMap();
+        for (const row of frm.doc.results || []) {
+            if (!selections.has(row)) selections.set(row, row.calibration_master || null);
+        }
         const grid = frm.get_field("results").grid;
         grid.cannot_add_rows = true;
         grid.df.cannot_delete_rows = true;
@@ -177,39 +184,60 @@ function set_due_date_default(frm, initializing = false) {
 }
 
 frappe.ui.form.on("Calibration Result", {
-    async load_master_readings(frm, cdt, cdn) {
+    async calibration_master(frm, cdt, cdn) {
         const setup = locals[cdt]?.[cdn];
         const axis = Number(setup?.axis_number);
-        const masterName = setup?.calibration_master;
+        const masterName = setup?.calibration_master || null;
         const isDraft = () => frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft";
-        if (!isDraft() || !masterName) return;
+        if (!setup || !isDraft()) return;
         if (![1, 2].includes(axis) || axis > frm.doc.measuring_axes || axis_setup(frm, axis) !== setup) {
             return frappe.msgprint(__("Select a valid axis number before loading master readings."));
         }
+        const selections = frm._axis_master_selections ||= new WeakMap();
+        const previous = selections.get(setup) || null;
+        // Reverting a selection also triggers this form event.
+        if (masterName === previous) return;
         const field = axis === 2 ? "axis_2_readings" : "readings";
         const hasReadings = () => Boolean(frm.doc[field]?.length);
-        const showExisting = () => frappe.msgprint(__("Axis {0} already has readings. Nothing was replaced.", [axis]));
-        if (hasReadings()) return showExisting();
-        const doc = frm.doc;
-        const { message: master } = await frappe.call({
-            method: "frappe.client.get",
-            args: { doctype: "Calibration Master", name: masterName },
-        });
-        if (frm.doc !== doc || !isDraft()
-            || axis > doc.measuring_axes || axis_setup(frm, axis) !== setup
-            || setup.calibration_master !== masterName || !master) return;
-        if (hasReadings()) return showExisting();
-        if (!master.readings?.length) return frappe.msgprint(__("This Calibration Master has no readings to load."));
-        if (master.unit_system !== (setup.unit_system || "Metric")) {
-            return frappe.msgprint(__("The Calibration Master and Axis {0} must use the same unit system.", [axis]));
+        const keepExisting = async () => {
+            if (previous || frm.doc[field].some(row => row.source_calibration_master)) {
+                await frappe.model.set_value(cdt, cdn, "calibration_master", previous);
+                return frappe.msgprint(__("Clear the readings for Axis {0} before changing its Calibration Master.", [axis]));
+            }
+            selections.set(setup, masterName);
+            frappe.show_alert({ message: __("Existing readings for Axis {0} were kept.", [axis]), indicator: "orange" });
+        };
+        if (hasReadings()) return keepExisting();
+        if (!masterName) {
+            selections.set(setup, null);
+            return frappe.model.set_value(cdt, cdn, { loaded_master_cert_no: null, loaded_master_cal_date: null });
         }
-        if (!master.certificate_number?.trim() || !master.calibration_date || !master.next_due_date) {
-            return frappe.msgprint(__("Complete the master Certificate Number, Calibration Date, and Next Due Date before loading its readings."));
+        const doc = frm.doc;
+        const requests = frm._axis_master_requests ||= new WeakMap();
+        const token = {};
+        requests.set(setup, token);
+        const current = () => frm.doc === doc && isDraft() && axis <= doc.measuring_axes
+            && axis_setup(frm, axis) === setup && setup.calibration_master === masterName
+            && requests.get(setup) === token;
+        let master;
+        try {
+            ({ message: master } = await frappe.call({
+                method: "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings",
+                args: { master_name: masterName, unit_system: setup.unit_system || "Metric" },
+            }));
+        } catch (error) {
+            if (current()) await frappe.model.set_value(cdt, cdn, "calibration_master", previous);
+            throw error;
+        }
+        if (!current() || !master) return;
+        if (hasReadings()) return keepExisting();
+        selections.set(setup, masterName);
+        if (!master.readings.length) {
+            await frappe.model.set_value(cdt, cdn, { loaded_master_cert_no: null, loaded_master_cal_date: null });
+            return frappe.show_alert({ message: __("This Calibration Master has no saved readings to load."), indicator: "orange" });
         }
         for (const row of master.readings) {
-            frm.add_child(field, {
-                nominal_mm: row.nominal_size, self_error_length: row.self_error, source_calibration_master: masterName,
-            });
+            frm.add_child(field, row);
         }
         await frappe.model.set_value(cdt, cdn, {
             loaded_master_cert_no: master.certificate_number,
