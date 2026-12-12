@@ -20,8 +20,10 @@ the smoke checks.
    Grant the appropriate ERPNext read permissions for Customer, Address,
    and the sales documents they need to work with. Set an active primary
    address on the issuing ERPNext Company.
-2. Open **Calibration Certificate** from Desk search. Select a **submitted
-   Sales Order**; the order determines the customer and issuing Company.
+2. Open **Calibration Certificate** from the **Calibration** workspace. The
+   workspace also has shortcuts for pending approvals and issued certificates.
+   Select a **submitted Sales Order**; the order determines the customer and
+   issuing Company.
    Select an active customer address. Enter a unique certificate number before
    sending for approval; it is separate from the Frappe record ID. Add the
    instrument, dates, calibration conditions, and traceability. Set the next due

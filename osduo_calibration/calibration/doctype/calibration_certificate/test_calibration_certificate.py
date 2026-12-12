@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 from unittest.mock import patch
 
@@ -133,6 +134,38 @@ class TestCalibrationCertificate(IntegrationTestCase):
         doc = self.make_certificate(**overrides).insert()
         self.action(doc, SEND, self.engineer)
         return self.action(doc, ISSUE, self.manager)
+
+    def test_desk_workspace_and_full_width_child_tables(self):
+        workspace = frappe.get_doc("Workspace", "Calibration")
+        self.assertTrue(workspace.public)
+        self.assertIn(ENGINEER, {row.role for row in workspace.roles})
+        self.assertIn(MANAGER, {row.role for row in workspace.roles})
+        shortcuts = {row.label: row for row in workspace.shortcuts}
+        blocks = json.loads(workspace.content)
+        self.assertEqual(set(shortcuts), {
+            block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"
+        })
+        self.assertEqual(shortcuts["Calibration Certificate"].link_to, "Calibration Certificate")
+        for label, field, value in (
+            ("Pending Approval", "workflow_state", PENDING),
+            ("Issued Certificates", "docstatus", 1),
+        ):
+            self.assertEqual(json.loads(shortcuts[label].stats_filter), [
+                ["Calibration Certificate", field, "=", value],
+            ])
+
+        meta = frappe.get_meta("Calibration Certificate")
+        columns = 1
+        tables = set()
+        for field in meta.fields:
+            if field.fieldtype == "Section Break":
+                columns = 1
+            elif field.fieldtype == "Column Break":
+                columns += 1
+            elif field.fieldtype == "Table":
+                self.assertEqual(columns, 1, field.fieldname)
+                tables.add(field.fieldname)
+        self.assertEqual(tables, {"readings", "results", "traceability"})
 
     def verify(self, token):
         frappe.local.form_dict = frappe._dict(token=token)

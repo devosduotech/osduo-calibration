@@ -311,62 +311,128 @@
    "no_copy": 1
   },
   {
-   "fieldname": "amended_from",
+    "fieldname": "amended_from",
    "label": "Amended From",
    "fieldtype": "Link",
    "options": "Calibration Certificate",
    "read_only": 1,
    "no_copy": 1,
-   "print_hide": 1
-  }
+    "print_hide": 1
+   },
+   {
+    "fieldname": "certificate_details_section",
+    "fieldtype": "Section Break",
+    "label": "Certificate Details"
+   },
+   {
+    "fieldname": "certificate_dates_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "customer_sales_section",
+    "fieldtype": "Section Break",
+    "label": "Customer and Sales"
+   },
+   {
+    "fieldname": "customer_details_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "instrument_identity_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "instrument_specs_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "method_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "environment_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "notes_section",
+    "fieldtype": "Section Break",
+    "label": "Report Notes"
+   },
+   {
+    "fieldname": "approval_column",
+    "fieldtype": "Column Break"
+   },
+   {
+    "fieldname": "issue_snapshots_section",
+    "fieldtype": "Section Break",
+    "label": "Issued Details",
+    "depends_on": "eval:doc.docstatus > 0",
+    "collapsible": 1
+   },
+   {
+    "fieldname": "issuer_snapshot_column",
+    "fieldtype": "Column Break"
+   }
  ],
-  "field_order": [
-   "workflow_state",
+ "field_order": [
+  "certificate_details_section",
+  "workflow_state",
   "certificate_number",
+  "ulr_number",
+  "amended_from",
+  "certificate_dates_column",
   "calibration_date",
   "issue_date",
   "due_date",
-   "sales_order",
-   "company",
-   "customer",
+  "customer_sales_section",
+  "sales_order",
+  "company",
+  "sales_invoice",
+  "customer_details_column",
+  "customer",
   "address",
-  "customer_name",
-  "customer_address",
   "customer_reference",
-   "sales_invoice",
-   "issuer_name",
-   "issuer_address",
   "device_section",
   "instrument_type",
   "instrument_make",
   "instrument_model",
+  "instrument_identity_column",
   "oem_serial",
   "asset_tag",
+  "measuring_axes",
+  "instrument_specs_column",
   "measuring_range",
   "least_count",
-  "measuring_axes",
   "thermal_expansion",
   "conditions_section",
   "discipline",
   "category",
   "calibration_location",
   "receipt_condition",
+  "method_column",
   "procedure_reference",
   "reference_method",
+  "environment_column",
   "temperature",
   "relative_humidity",
+  "notes_section",
   "report_notes",
   "readings_section",
-  "traceability",
-  "results",
   "readings",
+  "results",
+  "traceability",
   "approval_section",
   "calibrated_by",
+  "approval_column",
   "authorized_by",
   "authorized_user",
-  "ulr_number",
   "verification_token",
-  "amended_from"
+  "issue_snapshots_section",
+  "customer_name",
+  "customer_address",
+  "issuer_snapshot_column",
+  "issuer_name",
+  "issuer_address"
  ],
  "permissions": [
   {

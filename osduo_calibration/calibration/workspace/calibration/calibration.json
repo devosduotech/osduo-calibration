@@ -1,0 +1,38 @@
+{
+ "doctype": "Workspace",
+ "name": "Calibration",
+ "label": "Calibration",
+ "title": "Calibration",
+ "module": "Calibration",
+ "icon": "quality",
+ "public": 1,
+ "is_hidden": 0,
+ "content": "[{\"id\":\"cal-title\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Calibration Certificates</b></span>\",\"col\":12}},{\"id\":\"cal-all\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Certificate\",\"col\":4}},{\"id\":\"cal-pending\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Pending Approval\",\"col\":4}},{\"id\":\"cal-issued\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Issued Certificates\",\"col\":4}},{\"id\":\"cal-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Open a certificate to enter measurements, review results and uncertainty, or maintain reference standards.\",\"col\":12}}]",
+ "roles": [
+  {"role": "Calibration Engineer"},
+  {"role": "Calibration Manager"},
+  {"role": "System Manager"}
+ ],
+ "shortcuts": [
+  {
+   "type": "DocType",
+   "label": "Calibration Certificate",
+   "link_to": "Calibration Certificate",
+   "doc_view": "List"
+  },
+  {
+   "type": "DocType",
+   "label": "Pending Approval",
+   "link_to": "Calibration Certificate",
+   "doc_view": "List",
+   "stats_filter": "[[\"Calibration Certificate\",\"workflow_state\",\"=\",\"Pending Approval\"]]"
+  },
+  {
+   "type": "DocType",
+   "label": "Issued Certificates",
+   "link_to": "Calibration Certificate",
+   "doc_view": "List",
+   "stats_filter": "[[\"Calibration Certificate\",\"docstatus\",\"=\",1]]"
+  }
+ ]
+}
