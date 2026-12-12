@@ -9,10 +9,11 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from frappe.utils import add_days, add_years, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
+from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import (
     GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
-    mpe_values, reading_values, summary,
+    mpe_values, reading_values, report_precision, summary,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
@@ -44,6 +45,7 @@ class CalibrationCertificate(Document):
     def validate(self):
         self.certificate_number = None
         self.signed_deviation = 1
+        self.report_precision_v2 = 1
         self.validate_workflow_action()
         self.validate_dates()
         self.validate_certificate_series()
@@ -71,6 +73,13 @@ class CalibrationCertificate(Document):
             self.issuer_address = None
         if self.is_new() and self.amended_from:
             map_legacy_axes(self)
+            self.link_archived_references()
+        self.procedure_reference = reference_label(
+            "Calibration Procedure", self.calibration_procedure, "procedure_name", _("Select a Procedure Reference.")
+        )
+        self.reference_method = reference_label(
+            "Reference Standard", self.reference_standard, "standard_name", _("Select a Reference Standard.")
+        )
         if self.measuring_axes not in (1, 2):
             frappe.throw(_("Enter one or two measuring axes."))
         if len(self.results) != self.measuring_axes:
@@ -109,16 +118,36 @@ class CalibrationCertificate(Document):
             except ValueError as error:
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
             row.reference_standard_name = None
-            if row.reference_standard:
-                standard = frappe.get_doc("Calibration Reference Standard", row.reference_standard)
-                standard.check_permission("read")
-                row.reference_standard_name = standard.standard_name
+            if row.calibration_master:
+                master = frappe.get_doc("Calibration Master", row.calibration_master)
+                master.check_permission("read")
+                if master.unit_system and master.unit_system != row.unit_system:
+                    frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
+                row.reference_standard_name = master.master_name
             deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
-                tuple(map(float, summary(deviations))) if deviations else (None, None, None)
+                tuple(map(float, summary(deviations, report_precision(row.unit_system))))
+                if deviations else (None, None, None)
             )
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
+
+    def link_archived_references(self):
+        if not self.calibration_procedure and self.procedure_reference:
+            self.calibration_procedure = frappe.db.get_value(
+                "Calibration Procedure", {"procedure_name": sanitize_html(self.procedure_reference)}, "name"
+            )
+        if not self.reference_standard and self.reference_method:
+            self.reference_standard = frappe.db.get_value(
+                "Reference Standard", {"standard_name": sanitize_html(self.reference_method)}, "name"
+            )
+        for row in self.results:
+            if not row.calibration_master and row.reference_standard:
+                label = frappe.db.get_value("Calibration Reference Standard", row.reference_standard, "standard_name")
+                if label:
+                    row.calibration_master = frappe.db.get_value(
+                        "Calibration Master", {"master_name": sanitize_html(label)}, "name"
+                    )
 
     def validate_dates(self):
         if not self.calibration_date:
@@ -285,8 +314,8 @@ class CalibrationCertificate(Document):
 
     def validate_issuance_details(self):
         for row in self.results:
-            if not row.reference_standard:
-                frappe.throw(_("Select a Reference Standard for Axis {0}.").format(row.axis_number))
+            if not row.calibration_master:
+                frappe.throw(_("Select a Calibration Master for Axis {0}.").format(row.axis_number))
             if not self.get(READINGS_BY_AXIS[row.axis_number]):
                 frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
             if row.measurement_group in (HEIGHT, SQUARENESS) and row.mpe_base_um in (None, ""):
@@ -307,6 +336,14 @@ class CalibrationCertificate(Document):
         self.certificate_number = make_autoname(self.naming_series, doc=self)
         if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
+
+
+def reference_label(doctype, name, fieldname, missing_message):
+    if not name:
+        frappe.throw(missing_message)
+    reference = frappe.get_doc(doctype, name)
+    reference.check_permission("read")
+    return reference.get(fieldname)
 
 
 def default_due_date(calibration_date):

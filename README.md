@@ -35,7 +35,9 @@ the smoke checks.
    from ERPNext Brand records, then record the instrument details and its
    condition on receipt. Use **Measuring Range** for the device's capability
    and **Calibration Range** for the range covered by this calibration, if
-   applicable. **Calibration Date** and **Issue Date** default to today.
+   applicable. Select a **Procedure Reference** for the device and a
+   **Reference Standard** for the calibration. **Calibration Date** and
+   **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
    (for example, 12 December 2026 → 11 December 2027). You can override it
@@ -44,8 +46,8 @@ the smoke checks.
    in one row for each axis. **Axis No.** is editable and matches the readings
    table of the same number; use each axis number once. Choose the measurement group that fits the
    instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
-   for each axis. Select one **Reference Standard** per axis. A Calibration
-   Manager can maintain the list from **Reference Standards** in the workspace.
+   for each axis. Select one **Calibration Master** per axis. Calibration
+   Managers maintain the three catalogs from the **Calibration** workspace.
    Enter the approved expanded uncertainty, coverage factor, and confidence
    level. Set **Unit System** for each axis before
    entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
@@ -60,8 +62,10 @@ the smoke checks.
    unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
    readings must be removed before changing an axis's units; values are not
-   converted automatically. Reference Standards currently store the name only;
-   enter the slip size and calibrated self error manually for now.
+   converted automatically. To copy nominal sizes and calibrated self-errors
+   from a master, expand the axis setup row and click **Load Master Readings**.
+   The axis must be empty and use the same unit system as the master.
+   Then enter the measured series. You can also enter readings manually.
 5. Average and deviation update while you enter readings and are recalculated
    on save. The engineer chooses **Submit for
    Approval**. The manager reviews the pending record and chooses **Approve &
@@ -114,6 +118,11 @@ the smoke checks.
   error inputs and returns affected pending certificates to Draft. Check the
   self error sign against the source before resubmitting, especially if the draft
   was converted by the earlier addition-based release.
+- The catalogs update copies old axis references to Calibration Masters and
+  converts existing procedure and method text into selectable records. Open
+  certificates are linked to those records. Review the migrated names and add
+  master readings as needed; no readings are inferred. Archived PDFs keep
+  their original labels and precision.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -127,12 +136,12 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − slip size − signed self error`. Positive and negative values are kept, and measurements may repeat a slip size. Rows display four decimal places in mm or six in inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively), before report rounding.
+- Per-row length deviation is `unrounded mean of three series − slip size − signed self error`. Positive and negative values are kept, and measurements may repeat a slip size. Averages and deviations display four decimal places for Metric or five for Inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively) before report rounding.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
-  signed minimum and maximum to two decimals. **Maximum Error Measured** is
-  the absolute difference between those extrema. For a maximum of `4.00 µm`
-  and a minimum of `−4.67 µm`, the maximum error is `8.67 µm`.
+  signed minimum and maximum to four decimals for Metric or five for Inches.
+  **Maximum Error Measured** is the absolute difference between those extrema.
+  For a maximum of `4.0000 µm` and a minimum of `−4.6667 µm`, the maximum error is `8.6667 µm`.
 - Expanded uncertainties, MPE and report notes are entered from approved lab
   data. The issuing Company's ULR and the calibrator's name are captured at
   issuance. PDFs display the approver's name and QR status link. Accreditation

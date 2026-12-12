@@ -59,6 +59,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         cls.standard = frappe.get_doc(
             doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
         ).insert().name
+        cls.master = frappe.get_doc(doctype="Calibration Master", master_name=cls.standard).insert().name
+        cls.procedure = frappe.get_doc(doctype="Calibration Procedure", procedure_name=f"LAB-01 {code}").insert()
+        cls.method_standard = frappe.get_doc(doctype="Reference Standard", standard_name=f"ISO {code}").insert()
         cls.engineer = cls.make_user(f"cal-engineer-{code}@example.test", ENGINEER, "Sales User", "Accounts User")
         cls.manager = cls.make_user(f"cal-manager-{code}@example.test", MANAGER, "Sales User", "Accounts User")
         cls.sales_user = cls.make_user(f"cal-sales-{code}@example.test", "Sales Manager")
@@ -116,10 +119,10 @@ class TestCalibrationCertificate(IntegrationTestCase):
             calibration_date=nowdate(), issue_date=nowdate(), due_date=add_days(nowdate(), 30),
             brand=self.brand, instrument_model="HG", oem_serial="001", measuring_range="10 mm",
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
-            procedure_reference="LAB-01", reference_method="Comparison", temperature="20",
+            calibration_procedure=self.procedure.name, reference_standard=self.method_standard.name, temperature="20",
             relative_humidity="40",
             results=[dict(measurement_group="Height", mpe_base_um="2", uncertainty_um="1",
-                          coverage_factor="2", confidence_percent="95", reference_standard=self.standard)],
+                          coverage_factor="2", confidence_percent="95", calibration_master=self.master)],
             readings=[dict(nominal_mm="10", self_error_length="0",
                            series_1="10.001", series_2="10.001", series_3="10.001")],
         )
@@ -153,7 +156,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
             block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"
         })
         self.assertEqual(shortcuts["Calibration Certificate"].link_to, "Calibration Certificate")
-        self.assertEqual(shortcuts["Reference Standards"].link_to, "Calibration Reference Standard")
+        self.assertEqual(shortcuts["Reference Standards"].link_to, "Reference Standard")
+        self.assertEqual(shortcuts["Calibration Masters"].link_to, "Calibration Master")
+        self.assertEqual(shortcuts["Calibration Procedures"].link_to, "Calibration Procedure")
         for label, field, value in (
             ("Pending Approval", "workflow_state", PENDING),
             ("Issued Certificates", "docstatus", 1),
@@ -456,7 +461,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
 
     def test_explicit_axis_numbers_and_mixed_units(self):
         quality = dict(mpe_base_um="20", uncertainty_um="1", coverage_factor="2", confidence_percent="95",
-                       reference_standard=self.standard)
+                       calibration_master=self.master)
 
         def reading(nominal, value, correction="0"):
             return dict(nominal_mm=nominal, self_error_length=correction,
@@ -477,7 +482,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.readings[0].average_mm, 1.000004)
         pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
-        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "3.00 µm", "0.000003", self.standard):
+        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00000 µin", "3.0000 µm", "1.00000", self.standard,
+                      "Calibration Master", self.procedure.procedure_name, self.method_standard.standard_name):
             self.assertIn(label, text)
 
     def test_sample_readings_and_axis_reference(self):
@@ -493,17 +499,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
         ]
         frappe.set_user(self.engineer)
         draft = self.make_certificate(readings=rows)
-        draft.results[0].reference_standard = None
+        draft.results[0].calibration_master = None
         draft.insert()
         self.assertEqual([f"{row.average_mm:.4f}" for row in draft.readings],
                          ["299.9990", "300.0060", "300.0010", "300.0003"])
         self.assertEqual([f"{row.deviation_length:.4f}" for row in draft.readings],
                          ["0.0040", "0.0010", "-0.0040", "-0.0047"])
         summary = draft.results[0]
-        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (-4.67, 4, 8.67))
-        with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard for Axis 1"):
+        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (-4.6667, 4, 8.6667))
+        with self.assertRaisesRegex(frappe.ValidationError, "Calibration Master for Axis 1"):
             self.action(draft, SEND, self.engineer)
-        draft.reload().results[0].reference_standard = self.standard
+        draft.reload().results[0].calibration_master = self.master
         draft.save()
         self.action(draft, SEND, self.engineer)
         self.action(draft, ISSUE, self.manager)
@@ -511,6 +517,78 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertFalse(draft.traceability)
         pdf = PdfReader(BytesIO(certificate_pdf(draft, "https://example.test/verify")))
         self.assertIn("-0.0047", "\n".join(page.extract_text() for page in pdf.pages))
+
+    def test_master_values_units_and_issued_catalog_snapshots(self):
+        frappe.set_user(self.manager)
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=f"Metric master {frappe.generate_hash(length=6)}",
+            unit_system="Metric", readings=[{"nominal_size": "10", "self_error": "-0.00012345678901"}],
+        ).insert()
+        self.assertEqual(master.reload().readings[0].self_error, "-0.00012345678901")
+        master.readings[0].nominal_size = "-10"
+        with self.assertRaisesRegex(frappe.ValidationError, "Nominal size must be zero or greater"):
+            master.save()
+
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        draft.results[0].calibration_master = master.name
+        draft.results[0].unit_system = "Inches"
+        with self.assertRaisesRegex(frappe.ValidationError, "must use the same unit system"):
+            draft.insert()
+        draft.results[0].unit_system = "Metric"
+        draft.readings[0].self_error_length = master.reload().readings[0].self_error
+        draft.insert()
+        self.action(draft, SEND, self.engineer)
+        self.action(draft, ISSUE, self.manager)
+        previous = (master.master_name, self.procedure.procedure_name, self.method_standard.standard_name)
+
+        for catalog, field in ((master, "master_name"), (self.procedure, "procedure_name"),
+                               (self.method_standard, "standard_name")):
+            frappe.db.set_value(catalog.doctype, catalog.name, field, frappe.generate_hash(length=12))
+        draft.reload()
+        pdf = PdfReader(BytesIO(certificate_pdf(draft, "https://example.test/verify")))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        for label in previous:
+            self.assertIn(label, text)
+        self.assertEqual(draft.readings[0].self_error_length, "-0.00012345678901")
+
+    def test_catalog_migration_links_open_certificates_without_rewriting_archives(self):
+        from osduo_calibration.patches.link_calibration_catalogs import execute
+
+        issued = self.issue()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        self.action(draft, SEND, self.engineer)
+        frappe.set_user("Administrator")
+        for doc in (draft, issued):
+            frappe.db.set_value(doc.doctype, doc.name, {
+                "calibration_procedure": None, "reference_standard": None, "report_precision_v2": 0,
+                "procedure_reference": "LAB <legacy> / 01", "reference_method": "Legacy comparison method",
+            })
+            frappe.db.set_value("Calibration Result", doc.results[0].name, {
+                "calibration_master": None, "reference_standard": self.standard,
+            })
+
+        execute()
+        execute()  # The patch is safe to rerun.
+        draft.reload()
+        self.assertEqual(draft.workflow_state, PENDING)
+        self.assertEqual(draft.results[0].calibration_master, self.master)
+        self.assertEqual(frappe.db.get_value("Calibration Procedure", draft.calibration_procedure, "procedure_name"),
+                         "LAB &lt;legacy&gt; / 01")
+        self.assertEqual(frappe.db.get_value("Reference Standard", draft.reference_standard, "standard_name"),
+                         "Legacy comparison method")
+
+        issued.reload()
+        self.assertFalse(issued.calibration_procedure)
+        self.assertFalse(issued.reference_standard)
+        self.assertFalse(issued.results[0].calibration_master)
+        self.assertFalse(issued.report_precision_v2)
+        pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        self.assertIn("Procedure / Reference Method", text)
+        self.assertIn("1.00", text.split())
+        self.assertNotIn("1.0000", text.split())
 
     def test_migrate_pending_reference_and_length_units(self):
         from osduo_calibration.patches.migrate_reading_length_units import execute
@@ -616,7 +694,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.set_user(self.engineer)
         doc = self.make_certificate(measuring_axes=2, results=[
             dict(measurement_group=group, mpe_base_um="2", uncertainty_um="1",
-                 coverage_factor="2", confidence_percent="95", reference_standard=self.standard)
+                 coverage_factor="2", confidence_percent="95", calibration_master=self.master)
             for group in ("Height", "Frontal Squareness")
         ], axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="3")]).insert()
         self.action(doc, SEND, self.engineer)

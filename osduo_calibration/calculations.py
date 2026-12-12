@@ -50,13 +50,14 @@ def legacy_self_error_in_length(value, unit_system):
     return format(correction, "f")
 
 
-def round_report(value):
-    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+def report_precision(unit_system):
+    return 5 if unit_system == INCHES else 4
 
 
-def summary(values):
-    minimum = round_report(min(values))
-    maximum = round_report(max(values))
+def summary(values, precision=2):
+    quantum = Decimal(1).scaleb(-precision)
+    minimum = min(values).quantize(quantum, rounding=ROUND_HALF_UP)
+    maximum = max(values).quantize(quantum, rounding=ROUND_HALF_UP)
     return minimum, maximum, abs(maximum - minimum)
 
 

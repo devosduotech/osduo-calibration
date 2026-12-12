@@ -125,6 +125,38 @@ function set_due_date_default(frm, initializing = false) {
 }
 
 frappe.ui.form.on("Calibration Result", {
+    async load_master_readings(frm, cdt, cdn) {
+        const setup = locals[cdt]?.[cdn];
+        const axis = Number(setup?.axis_number);
+        const masterName = setup?.calibration_master;
+        const isDraft = () => frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft";
+        if (!isDraft() || !masterName) return;
+        if (![1, 2].includes(axis) || axis > frm.doc.measuring_axes || axis_setup(frm, axis) !== setup) {
+            return frappe.msgprint(__("Select a valid axis number before loading master readings."));
+        }
+        const field = axis === 2 ? "axis_2_readings" : "readings";
+        const hasReadings = () => Boolean(frm.doc[field]?.length);
+        const showExisting = () => frappe.msgprint(__("Axis {0} already has readings. Nothing was replaced.", [axis]));
+        if (hasReadings()) return showExisting();
+        const doc = frm.doc;
+        const { message: master } = await frappe.call({
+            method: "frappe.client.get",
+            args: { doctype: "Calibration Master", name: masterName },
+        });
+        if (frm.doc !== doc || !isDraft()
+            || axis > doc.measuring_axes || axis_setup(frm, axis) !== setup
+            || setup.calibration_master !== masterName || !master) return;
+        if (hasReadings()) return showExisting();
+        if (!master.readings?.length) return frappe.msgprint(__("This Calibration Master has no readings to load."));
+        if (master.unit_system !== (setup.unit_system || "Metric")) {
+            return frappe.msgprint(__("The Calibration Master and Axis {0} must use the same unit system.", [axis]));
+        }
+        for (const row of master.readings) {
+            frm.add_child(field, { nominal_mm: row.nominal_size, self_error_length: row.self_error });
+        }
+        frm.refresh_field(field);
+        frm.dirty();
+    },
     async results_add(frm, cdt, cdn) {
         const row = locals[cdt][cdn];
         const used = new Set(frm.doc.results.filter(item => item.name !== cdn)
@@ -210,7 +242,8 @@ function preview_axis_summary(frm, axis) {
     const deviations = rows.map(row => reading_preview(row, setup).deviation_length)
         .filter(value => value != null)
         .map(value => value * error_unit_factor(setup));
-    const round = value => Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-8) / 100;
+    const scale = 10 ** report_precision(setup);
+    const round = value => Math.sign(value) * Math.round(Math.abs(value) * scale + 1e-8) / scale;
     const min = deviations.length ? round(Math.min(...deviations)) : null;
     const max = deviations.length ? round(Math.max(...deviations)) : null;
     return frappe.model.set_value(setup.doctype, setup.name, {
@@ -220,18 +253,25 @@ function preview_axis_summary(frm, axis) {
     });
 }
 
+function report_precision(result) {
+    return result?.unit_system === "Inches" ? 5 : 4;
+}
+
 function format_readings(frm) {
-    for (const field of ["readings", "axis_2_readings"]) {
+    const current = frm.doc.docstatus === 0 || frm.doc.report_precision_v2;
+    for (const field of ["readings", "axis_2_readings", "results"]) {
         const grid = frm.get_field(field)?.grid;
-        for (const column of ["average_mm", "deviation_length"]) {
+        const isResult = field === "results";
+        const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm", "deviation_length"];
+        for (const column of columns) {
             const docfield = grid?.get_docfield(column);
             if (docfield) {
                 docfield.formatter = (value, df, options, row) => {
                     const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
-                    const result = axis_setup(frm, axisNo);
+                    const result = isResult ? row : axis_setup(frm, axisNo);
                     if (column === "average_mm" && result?.measurement_group === "Frontal Squareness") return "";
-                    const precision = result?.unit_system === "Inches" ? 6
-                        : (frm.doc.docstatus === 0 || frm.doc.signed_deviation ? 4 : 3);
+                    const precision = current ? report_precision(result) : isResult ? 2
+                        : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);
                     return frappe.form.formatters.Float(value, { ...df, precision },
                         { ...options, always_show_decimals: true }, row);
                 };
@@ -245,7 +285,7 @@ function sync_axis_rows(frm) {
     if (frm.doc.docstatus !== 0 || ![1, 2].includes(count)) return;
     if (count === 1 && !frm.doc.axis_2_readings?.length) {
         const second = (frm.doc.results || []).find(row => row.axis_number === 2);
-        if (second && !second.measurement_group && !second.reference_standard && !second.uncertainty_um
+        if (second && !second.measurement_group && !second.calibration_master && !second.uncertainty_um
             && !second.mpe_base_um && !second.mpe_divisor) {
             frappe.model.clear_doc(second.doctype, second.name);
         }

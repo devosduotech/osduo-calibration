@@ -7,3 +7,4 @@ osduo_calibration.patches.migrate_measurement_axes_and_series
 osduo_calibration.patches.link_draft_brands
 osduo_calibration.patches.migrate_reading_length_units
 osduo_calibration.patches.recalculate_signed_deviations
+osduo_calibration.patches.link_calibration_catalogs

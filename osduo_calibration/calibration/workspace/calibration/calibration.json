@@ -8,7 +8,7 @@
  "public": 1,
  "sequence_id": 11.9,
  "is_hidden": 0,
- "content": "[{\"id\":\"cal-title\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Calibration Certificates</b></span>\",\"col\":12}},{\"id\":\"cal-all\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Certificate\",\"col\":3}},{\"id\":\"cal-pending\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Pending Approval\",\"col\":3}},{\"id\":\"cal-issued\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Issued Certificates\",\"col\":3}},{\"id\":\"cal-standards\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Reference Standards\",\"col\":3}},{\"id\":\"cal-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Open a certificate to enter measurements and review results and uncertainty. Maintain the selectable standards in Reference Standards.\",\"col\":12}}]",
+ "content": "[{\"id\":\"cal-title\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Calibration Certificates</b></span>\",\"col\":12}},{\"id\":\"cal-all\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Certificate\",\"col\":4}},{\"id\":\"cal-pending\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Pending Approval\",\"col\":4}},{\"id\":\"cal-issued\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Issued Certificates\",\"col\":4}},{\"id\":\"cal-masters\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Masters\",\"col\":4}},{\"id\":\"cal-procedures\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Procedures\",\"col\":4}},{\"id\":\"cal-standards\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Reference Standards\",\"col\":4}},{\"id\":\"cal-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Open a certificate to enter measurements and review results and uncertainty. Maintain masters, procedures, and standards in their separate lists.\",\"col\":12}}]",
  "roles": [
   {"role": "Calibration Engineer"},
   {"role": "Calibration Manager"},
@@ -37,8 +37,20 @@
   },
   {
    "type": "DocType",
+   "label": "Calibration Masters",
+   "link_to": "Calibration Master",
+   "doc_view": "List"
+  },
+  {
+   "type": "DocType",
+   "label": "Calibration Procedures",
+   "link_to": "Calibration Procedure",
+   "doc_view": "List"
+  },
+  {
+   "type": "DocType",
    "label": "Reference Standards",
-   "link_to": "Calibration Reference Standard",
+   "link_to": "Reference Standard",
    "doc_view": "List"
   }
  ]

@@ -17,7 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from osduo_calibration.calculations import GROUPS, INCHES, METRIC, SQUARENESS, UNITS, mpe_values
+from osduo_calibration.calculations import GROUPS, INCHES, METRIC, SQUARENESS, UNITS, mpe_values, report_precision
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR = "DejaVuSans"
@@ -147,22 +147,25 @@ def axis_label(result):
     return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
 
 
-def result_text(result, show_row_unit=False):
-    _, error_unit, _ = UNITS[result.unit_system or METRIC]
+def result_text(result, show_row_unit=False, current_format=False):
+    units = result.unit_system or METRIC
+    _, error_unit, _ = UNITS[units]
+    precision = report_precision(units) if current_format else 2
     base, divisor = mpe_values(result)
     limit = f"{base:g} {error_unit}" if base is not None else "—"
     if divisor:
         limit = f"{base:g} + L / {divisor:g} {error_unit}"
     unit_suffix = f" {error_unit}" if show_row_unit else ""
     return [
-        axis_label(result), limit, f"{result.minimum_um:.2f}{unit_suffix}", f"{result.maximum_um:.2f}{unit_suffix}",
-        f"{result.span_um:.2f}{unit_suffix}",
+        axis_label(result), limit, f"{result.minimum_um:.{precision}f}{unit_suffix}",
+        f"{result.maximum_um:.{precision}f}{unit_suffix}", f"{result.span_um:.{precision}f}{unit_suffix}",
         f"±{result.uncertainty_um} {error_unit}, k={result.coverage_factor}, {result.confidence_percent}%",
     ]
 
 
 def certificate_pdf(doc, verification_url):
     issuer = doc.issuer_name or ""
+    current_format = bool(doc.report_precision_v2)
     out = BytesIO()
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36,
@@ -201,7 +204,8 @@ def certificate_pdf(doc, verification_url):
         for row in sorted(doc.results, key=lambda row: row.axis_number) if row.reference_standard_name
     ]
     reference_table = (
-        table(["Measurement Axis", "Reference Standard"], standards, [WIDTH * .44, WIDTH * .56])
+        table(["Measurement Axis", "Calibration Master" if current_format else "Reference Standard"],
+              standards, [WIDTH * .44, WIDTH * .56])
         if standards else
         table(["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
               [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
@@ -233,7 +237,11 @@ def certificate_pdf(doc, verification_url):
         *heading("Calibration details and environmental conditions"),
         details([
             ("Location / Receipt Condition", f"{doc.calibration_location} / {doc.receipt_condition}"),
-            ("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}"),
+            *(
+                [("Procedure Reference", doc.procedure_reference), ("Reference Standard", doc.reference_method)]
+                if current_format else
+                [("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}")]
+            ),
             ("Temperature / Relative Humidity", f"{doc.temperature} °C / {doc.relative_humidity} %"),
         ]),
         Spacer(1, 10),
@@ -241,7 +249,7 @@ def certificate_pdf(doc, verification_url):
               colWidths=[70, WIDTH - 70], hAlign="LEFT",
               style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]),
         PageBreak(),
-        *heading("Reference standards and traceability"),
+        *heading("Calibration masters and traceability" if current_format else "Reference standards and traceability"),
         reference_table,
         *heading("Calibration results and expanded uncertainty"),
     ]
@@ -252,7 +260,7 @@ def certificate_pdf(doc, verification_url):
     story.append(table(
         ["Measurement", "MPE", f"Min.{summary_unit}", f"Max.{summary_unit}",
          f"Max. Error{summary_unit}", "Uncertainty"],
-        [result_text(row, mixed_units) for row in results],
+        [result_text(row, mixed_units, current_format) for row in results],
         [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
     ))
     if doc.report_notes:
@@ -262,7 +270,10 @@ def certificate_pdf(doc, verification_url):
         length_unit, error_unit, _ = UNITS[unit_system]
         length_readings = bool(result.reference_standard_name)
         reading_error_unit = length_unit if length_readings else error_unit
-        length_display_precision = 6 if unit_system == INCHES else (4 if doc.signed_deviation else 3)
+        length_display_precision = (
+            report_precision(unit_system) if current_format else
+            (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
+        )
 
         def self_error(row):
             return row.self_error_length if length_readings else row.self_error_um

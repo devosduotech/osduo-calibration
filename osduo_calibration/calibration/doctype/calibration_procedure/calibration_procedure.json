@@ -1,0 +1,19 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Procedure",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "title_field": "procedure_name",
+ "search_fields": "procedure_name",
+ "show_title_field_in_link": 1,
+ "field_order": ["procedure_name", "procedure"],
+ "fields": [
+  {"fieldname": "procedure_name", "label": "Procedure Reference", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "procedure", "label": "Calibration Procedure", "fieldtype": "Small Text"}
+ ],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "System Manager", "read": 1, "create": 1, "write": 1}
+ ]
+}

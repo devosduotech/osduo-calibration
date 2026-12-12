@@ -72,9 +72,12 @@ before migrating older calibration records.
    Company, and fills in the customer, address, and Customer PO Number when
    present. Select an ERPNext Brand for the instrument's Make and enter a
    Calibration Range if applicable. Set the number
-   of measuring axes. Choose a group, unit system, and reference standard for
-   each numbered axis. Enter slip size, self error and the series in the
-   corresponding readings table and confirm average and deviation update.
+   of measuring axes and select a Procedure Reference and Reference Standard.
+   Choose a group, unit system, and Calibration Master for each numbered axis.
+   Open an axis setup row, use **Load Master Readings** on the empty axis, and
+   enter the measured series. Verify a second load does not replace readings.
+   Confirm average, deviation, and the summary display four decimals for
+   Metric and five for Inches.
    The signed-in engineer should
    be selected by default. Choose a naming series, then select **Submit for Approval**.
 3. As the manager, select **Approve & Issue**. Confirm the certificate number
