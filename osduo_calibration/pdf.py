@@ -185,6 +185,29 @@ def result_text(result, show_row_unit=False, current_format=False, metrology=Fal
     ]
 
 
+def reference_table(doc, current_format, build_table=table):
+    results = sorted(doc.results, key=lambda row: row.axis_number)
+    if any(row.master_name_snapshot for row in results):
+        return build_table(
+            ["Measurement Axis", "Calibration Master", "Certificate No.", "Master Validity"],
+            [(axis_label(row),
+              (row.master_name_snapshot or "") + (f"\nSerial No.: {row.master_serial_no_snapshot}" if row.master_serial_no_snapshot else ""),
+              row.master_certificate_no_snapshot,
+              f"Calibrated: {pdf_date(row.master_calibration_date_snapshot)}\nNext Due: {pdf_date(row.master_next_due_date_snapshot)}")
+             for row in results],
+            [WIDTH * x for x in (.19, .28, .26, .27)],
+        )
+    standards = [(axis_label(row), row.reference_standard_name) for row in results if row.reference_standard_name]
+    if standards:
+        return build_table(["Measurement Axis", "Calibration Master" if current_format else "Reference Standard"],
+                           standards, [WIDTH * .44, WIDTH * .56])
+    return build_table(
+        ["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
+        [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
+         for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)],
+    )
+
+
 def certificate_pdf(doc, verification_url):
     issuer = doc.issuer_name or ""
     current_format = bool(doc.report_precision_v2)
@@ -234,28 +257,6 @@ def certificate_pdf(doc, verification_url):
         c.setFont(REGULAR, 7.5)
         c.drawRightString(width - 42, 19, f"Page {c.getPageNumber()}")
 
-    standards = [
-        (axis_label(row), row.reference_standard_name)
-        for row in sorted(doc.results, key=lambda row: row.axis_number) if row.reference_standard_name
-    ]
-    reference_table = (
-        table(["Measurement Axis", "Calibration Master" if current_format else "Reference Standard"],
-              standards, [WIDTH * .44, WIDTH * .56])
-        if standards else
-        table(["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
-              [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
-               for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)])
-    )
-    if any(row.master_name_snapshot for row in doc.results):
-        reference_table = table(
-            ["Measurement Axis", "Calibration Master", "Certificate No.", "Master Validity"],
-            [(axis_label(row),
-              (row.master_name_snapshot or "") + (f"\nSerial No.: {row.master_serial_no_snapshot}" if row.master_serial_no_snapshot else ""),
-              row.master_certificate_no_snapshot,
-              f"Calibrated: {pdf_date(row.master_calibration_date_snapshot)}\nNext Due: {pdf_date(row.master_next_due_date_snapshot)}")
-             for row in sorted(doc.results, key=lambda row: row.axis_number)],
-            [WIDTH * x for x in (.19, .28, .26, .27)],
-        )
     story = [
         details([
             ("Issuing Company", f"{issuer}\n{doc.issuer_address or ''}"),
@@ -297,7 +298,7 @@ def certificate_pdf(doc, verification_url):
               style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]),
         PageBreak(),
         *heading("Calibration masters and traceability" if current_format else "Reference standards and traceability"),
-        reference_table,
+        reference_table(doc, current_format),
         *heading("Calibration results and expanded uncertainty"),
     ]
     results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
@@ -313,71 +314,77 @@ def certificate_pdf(doc, verification_url):
     if doc.report_notes:
         story.extend([*heading("Report notes"), p(doc.report_notes)])
     for result in results:
-        unit_system = result.unit_system or METRIC
-        length_unit, error_unit, _ = UNITS[unit_system]
-        length_readings = bool(result.master_name_snapshot or result.reference_standard_name)
-        reading_error_unit = length_unit if length_readings else error_unit
-        length_display_precision = (
-            report_precision(unit_system) if current_format else
-            (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
-        )
-
-        def self_error(row):
-            value = row.self_error_length if length_readings else row.self_error_um
-            return shown(value, length_display_precision if length_readings else error_precision(unit_system))
-
-        def shown(value, precision=length_display_precision):
-            return fixed(value, precision) if metrology else value
-
-        def deviation(row):
-            if length_readings:
-                return (fixed(row.deviation_length, length_display_precision) if metrology
-                        else f"{row.deviation_length:.{length_display_precision}f}")
-            return f"{row.deviation_um:.2f}"
-
-        if result.axis_number:
-            readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
-        else:
-            readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
-        readings = sorted(readings, key=lambda row: float(row.nominal_mm))
         story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}")])
-        specifications = [
-            (label, value) for label, value in (
-                ("Axis Measuring Range", axis_length_spec(result.measuring_range, length_unit)),
-                ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
-                ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
-                ("Axis Thermal Expansion Coefficient", result.thermal_expansion),
-            ) if value
-        ]
-        if specifications:
-            story.extend([details(specifications), Spacer(1, 6)])
-        story.append(DeviationPlot(readings, result, metrology))
-        if result.mpe_base_um not in (None, ""):
-            story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
-        if result.measurement_group == SQUARENESS:
-            story.append(table(
-                [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
-                 f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
-                [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_precision(unit_system)),
-                  deviation(r)) for r in readings],
-                [WIDTH / 4] * 4,
-            ))
-        else:
-            average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
-            combination_width = WIDTH * .14 if metrology else WIDTH / 8
-            story.append(table(
-                [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
-                 f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
-                 f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-                 f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination"],
-                [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
-                  fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
-                  deviation(r), r.combination) for r in readings],
-                [(WIDTH - combination_width) / 7] * 7 + [combination_width],
-            ))
+        story.extend(axis_measurement_elements(doc, result, current_format, metrology))
 
     report.build(story, onFirstPage=frame, onLaterPages=frame)
     return out.getvalue()
+
+
+def axis_measurement_elements(doc, result, current_format, metrology, build_table=table, build_details=details):
+    unit_system = result.unit_system or METRIC
+    length_unit, error_unit, _ = UNITS[unit_system]
+    length_readings = bool(result.master_name_snapshot or result.reference_standard_name)
+    reading_error_unit = length_unit if length_readings else error_unit
+    length_display_precision = (
+        report_precision(unit_system) if current_format else
+        (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
+    )
+
+    def self_error(row):
+        value = row.self_error_length if length_readings else row.self_error_um
+        return shown(value, length_display_precision if length_readings else error_precision(unit_system))
+
+    def shown(value, precision=length_display_precision):
+        return fixed(value, precision) if metrology else value
+
+    def deviation(row):
+        if length_readings:
+            return (fixed(row.deviation_length, length_display_precision) if metrology
+                    else f"{row.deviation_length:.{length_display_precision}f}")
+        return f"{row.deviation_um:.2f}"
+
+    if result.axis_number:
+        readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
+    else:
+        readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
+    readings = sorted(readings, key=lambda row: float(row.nominal_mm))
+    elements = []
+    specifications = [
+        (label, value) for label, value in (
+            ("Axis Measuring Range", axis_length_spec(result.measuring_range, length_unit)),
+            ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
+            ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
+            ("Axis Thermal Expansion Coefficient", result.thermal_expansion),
+        ) if value
+    ]
+    if specifications:
+        elements.extend([build_details(specifications), Spacer(1, 6)])
+    elements.append(DeviationPlot(readings, result, metrology))
+    if result.mpe_base_um not in (None, ""):
+        elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
+    if result.measurement_group == SQUARENESS:
+        elements.append(build_table(
+            [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
+             f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
+            [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_precision(unit_system)),
+              deviation(r)) for r in readings],
+            [WIDTH / 4] * 4,
+        ))
+    else:
+        average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
+        combination_width = WIDTH * .14 if metrology else WIDTH / 8
+        elements.append(build_table(
+            [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
+             f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
+             f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
+             f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination"],
+            [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
+              fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
+              deviation(r), r.combination) for r in readings],
+            [(WIDTH - combination_width) / 7] * 7 + [combination_width],
+        ))
+    return elements
 
 
 def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK):

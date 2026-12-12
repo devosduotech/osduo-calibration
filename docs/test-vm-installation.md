@@ -140,6 +140,9 @@ IDs and document links should be unchanged.
    record after issue and verify the issued PDF still shows the original
    header. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
+   Compare **Certificate PDF** with **Certificate PDF (Reference Preview)**.
+   Check that both report the same results and QR, that the preview has a boxed
+   cover and page totals, and that the default PDF and sticker are unchanged.
 6. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the
    original QR URL now shows **Cancelled**. Use disposable records for this

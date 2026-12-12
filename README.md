@@ -218,6 +218,15 @@ Series changes apply to new document IDs, not numbers already allocated.
 Use **Update Series Counter** if a pattern overlaps existing certificate
 numbers. The app rejects an already-used number rather than overwriting it.
 
+## Compare certificate layouts
+
+On an issued certificate, choose **Certificate PDF** for the current format or
+**Certificate PDF (Reference Preview)** for the alternate A4 design. The preview
+uses the same issued snapshots, readings, and verification QR. Its boxed cover,
+traceability and results sections, and separate axis pages follow the supplied
+sample's organization. The preview is marked on every page and does not change
+the default PDF or calibration sticker.
+
 ## Calculation and document scope
 
 - Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Calculated length results display four decimal places in mm or five in inches. Error summaries display two in µm or three in µin. Raw reading inputs retain their entered precision.

@@ -1,0 +1,204 @@
+"""A second, reference-inspired certificate layout for comparison."""
+
+from base64 import b64decode
+from functools import partial
+from io import BytesIO
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.platypus import KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from osduo_calibration.calculations import GROUPS
+from osduo_calibration.pdf import (
+    BOLD, INK, REGULAR, WIDTH, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
+    qr_widget, reference_table, result_text,
+)
+
+
+GREEN = colors.HexColor("#326E59")
+RULE = colors.HexColor("#8CAD9E")
+TINT = colors.HexColor("#E6F0EB")
+
+
+def grid(headers, rows, widths, size=8.5, label_columns=()):
+    cells = [[p(value, size, True, GREEN) for value in headers]] if headers else []
+    cells.extend([[p(value, size, column in label_columns) for column, value in enumerate(row)] for row in rows])
+    table = Table(cells, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
+    style = [
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), .4, RULE),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]
+    if headers:
+        style.append(("BACKGROUND", (0, 0), (-1, 0), TINT))
+    for column in label_columns:
+        style.append(("BACKGROUND", (column, 0), (column, -1), TINT))
+    table.setStyle(TableStyle(style))
+    return table
+
+
+def facts(rows, width=WIDTH):
+    return grid(None, rows, [width * .38, width * .62], label_columns=(0,))
+
+
+def band(title):
+    panel = grid([title.upper()], [], [WIDTH], size=9)
+    panel.keepWithNext = True
+    return panel
+
+
+def side_by_side(left, right, left_fraction=.5):
+    panel = Table([[left, right]], colWidths=[WIDTH * left_fraction, WIDTH * (1 - left_fraction)], hAlign="LEFT")
+    panel.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), .4, RULE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return panel
+
+
+def reference_certificate_pdf(doc, verification_url):
+    """Render the comparison design; reuse the normal certificate's frozen data."""
+    out = BytesIO()
+    current = bool(doc.report_precision_v2)
+    metrology = bool(doc.metrology_precision)
+    image = ImageReader(BytesIO(b64decode(doc.letter_head_image_snapshot))) if doc.letter_head_image_snapshot else None
+    branded = bool(image or doc.letter_head_text)
+    report = SimpleDocTemplate(
+        out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=127 if branded else 97, bottomMargin=108,
+        title=f"Calibration Certificate {doc.certificate_number} — Reference Preview", author=doc.issuer_name or "",
+    )
+
+    def cover_header(c, _):
+        page_width, page_height = A4
+        left = (page_width - WIDTH) / 2
+        title_y = page_height - (91 if branded else 62)
+        if image:
+            iw, ih = image.getSize()
+            scale = min(WIDTH / iw, 43 / ih)
+            w, h = iw * scale, ih * scale
+            shift = {"Center": (WIDTH - w) / 2, "Right": WIDTH - w}.get(doc.letter_head_image_align, 0)
+            c.drawImage(image, left + shift, page_height - 18 - h, width=w, height=h, mask="auto")
+        else:
+            branded_text, used = fitted_text(doc.letter_head_text or doc.issuer_name, WIDTH, 11, 44 if branded else 23,
+                                            bold=True, color=GREEN)
+            branded_text.drawOn(c, left, page_height - 22 - used)
+        c.setFillColor(INK)
+        c.setFont(BOLD, 18)
+        c.drawCentredString(page_width / 2, title_y, "CALIBRATION CERTIFICATE")
+        c.setFont(REGULAR, 9)
+        c.drawString(left, title_y - 16, f"Certificate No. {doc.certificate_number}")
+        if doc.ulr_number:
+            c.drawRightString(left + WIDTH, title_y - 16, f"ULR {doc.ulr_number}")
+        c.setStrokeColor(RULE)
+        c.setLineWidth(.65)
+        c.line(left, title_y - 22, left + WIDTH, title_y - 22)
+
+    class NumberedCanvas(Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_pages = []
+
+        def showPage(self):
+            self._saved_pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            pages = self._saved_pages
+            for state in pages:
+                self.__dict__.update(state)
+                draw_footer(self, self.getPageNumber(), len(pages))
+                super().showPage()
+            super().save()
+
+    def draw_footer(c, page, total):
+        left = (A4[0] - WIDTH) / 2
+        signoffs = grid(
+            ["Calibrated by", "Authorized by"],
+            [(doc.calibrated_by, doc.authorized_by)],
+            [WIDTH / 2] * 2,
+        )
+        _, height = signoffs.wrap(WIDTH, 54)
+        signoffs.drawOn(c, left, 98 - height)
+        address = " · ".join(part for line in (doc.issuer_address or "").splitlines()
+                             if (part := line.strip().rstrip(", \t")))
+        caption, used = fitted_text(address, WIDTH, 7, 21)
+        caption.style.alignment = TA_CENTER
+        caption.drawOn(c, left, 48 - used)
+        c.setStrokeColor(RULE)
+        c.line(left, 22, left + WIDTH, 22)
+        c.setFillColor(GREEN)
+        c.setFont(BOLD, 7)
+        c.drawString(left, 11, "REFERENCE FORMAT PREVIEW")
+        c.setFillColor(INK)
+        c.setFont(REGULAR, 7)
+        c.drawRightString(left + WIDTH, 11, f"Page {page} of {total}")
+
+    facts_width = WIDTH * .73
+    qr_copy = p("Scan to verify certificate status", 7.5)
+    qr_copy.style.alignment = TA_CENTER
+    qr_panel = Table([[qr_widget(verification_url, 72)], [qr_copy]], colWidths=[WIDTH - facts_width],
+                     style=TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER")]))
+    instrument = [
+        ("Device Under Calibration", doc.instrument_type), ("Make (Brand)", doc.instrument_make),
+        ("Model", doc.instrument_model), ("OEM Serial Number", doc.oem_serial),
+        ("Customer Asset Tag / ID", doc.asset_tag), ("Measuring Axes", doc.measuring_axes),
+    ]
+    if not doc.model_axes_v2:
+        instrument.extend((label, value) for label, value in (
+            ("Measuring Range", doc.measuring_range), ("Calibration Range", doc.calibration_range),
+            ("Least Count", doc.least_count), ("Thermal Expansion Coefficient", doc.thermal_expansion),
+        ) if value)
+    method = (
+        [("Procedure Reference", doc.procedure_reference), ("Reference Standard", doc.reference_method)]
+        if current else [("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}")]
+    )
+    story = [
+        band("Certificate identification"),
+        grid(None, [
+            ("Discipline", doc.discipline, "Category", doc.category),
+            ("Certificate No.", doc.certificate_number, "Calibration Date", pdf_date(doc.calibration_date)),
+            ("Issue Date", pdf_date(doc.issue_date), "Next Due On", pdf_date(doc.due_date)),
+        ], [WIDTH * f for f in (.19, .31, .19, .31)], label_columns=(0, 2)),
+        Spacer(1, 8), band("Issuer and customer"),
+        facts([
+            ("Issuing Company", doc.issuer_name), ("Customer", f"{doc.customer_name}\n{doc.customer_address or ''}"),
+            ("Customer PO Number" if doc.calibrated_by_user else "Customer DC / PO Number", doc.customer_reference),
+        ]),
+        Spacer(1, 8), band("Features of the calibrated instrument"),
+        side_by_side(facts(instrument, facts_width), qr_panel, .73),
+        Spacer(1, 8), band("Calibration details and environmental conditions"),
+        side_by_side(
+            facts([("Location", doc.calibration_location), ("Condition on Receipt", doc.receipt_condition), *method], WIDTH / 2),
+            facts([("Temperature (°C)", doc.temperature), ("Relative Humidity (%)", doc.relative_humidity)], WIDTH / 2),
+        ),
+        PageBreak(), band("Calibration masters and traceability" if current else "Reference standards and traceability"),
+        reference_table(doc, current, build_table=grid),
+    ]
+    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
+    for result in results:
+        _, mpe, minimum, maximum, span, uncertainty = result_text(result, True, current, metrology)
+        story.append(KeepTogether([
+            Spacer(1, 9), band(f"{axis_label(result)} — calibration results"),
+            grid(None, [
+                ("Maximum Permissible Error", mpe, "Maximum Error Measured", span),
+                ("Minimum Deviation", minimum, "Maximum Deviation", maximum),
+                ("Expanded Uncertainty", uncertainty, "Detailed Readings", "See axis measurement pages"),
+            ], [WIDTH * f for f in (.26, .24, .26, .24)], label_columns=(0, 2)),
+        ]))
+    if doc.report_notes:
+        story.extend([Spacer(1, 8), band("Report notes"), grid(None, [(doc.report_notes,)], [WIDTH])])
+    for result in results:
+        story.extend([PageBreak(), band(f"Freedom from bias · {axis_label(result)}"), Spacer(1, 6)])
+        story.extend(axis_measurement_elements(
+            doc, result, current, metrology, build_table=partial(grid, size=8), build_details=facts,
+        ))
+    report.build(story, onFirstPage=cover_header, onLaterPages=cover_header, canvasmaker=NumberedCanvas)
+    return out.getvalue()

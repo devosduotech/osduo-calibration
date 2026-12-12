@@ -112,10 +112,11 @@ For those rows, the axis summary shall show **−4.67 µm minimum**, **4.00 µm 
 | Printed and public output | The manager downloads both PDFs. The A4 certificate uses the default or overridden Letter Head saved at issuance; later Letter Head changes do not affect it. The original QR works in a signed-out browser without showing private details. |
 | Sales and cancellation | The invoice is optional; an unrelated invoice is rejected. Cancelling a linked document updates the QR to Cancelled. A simulated failure rolls back both records. |
 
-The current baseline passed **53 automated integration tests** on the stated v15 versions. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
+The current baseline passed **54 automated integration tests** on the stated v15 versions. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
 
 ## 7. Deferred and excluded
 
+- The reference-inspired A4 format is an optional preview for layout review. The current A4 format remains the default. Both use the same issued certificate data, QR link, and download permissions. Final layout selection remains open.
 - Selecting a usable Calibration Master fills an empty axis but never replaces existing readings. Model-level assignment of per-axis masters is not implemented.
 - Do not require an issued certificate to create an ERPNext invoice in Phase 1.
 - Direct XLSX import, accreditation marks, digital signatures, calculated uncertainty budgets, and pass/fail or conformity decisions are outside this baseline.

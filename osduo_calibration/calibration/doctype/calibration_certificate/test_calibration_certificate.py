@@ -13,7 +13,7 @@ from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
 from osduo_calibration.api import download_pdf
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
-from osduo_calibration.pdf import DeviationPlot, certificate_pdf, sticker_pdf
+from osduo_calibration.pdf import DeviationPlot, certificate_pdf, qr_widget, sticker_pdf
 from osduo_calibration.workflow import (
     CANCELLED, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
 )
@@ -625,6 +625,42 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertIn(label, text)
         for invalid in ("0–20 in in", "0.00001 in in", "1.2 + L / 300 mm", "Slip Combi"):
             self.assertNotIn(invalid, text)
+
+    def test_reference_preview_is_a_separate_issued_pdf_with_the_same_data(self):
+        from osduo_calibration.pdf_reference import reference_certificate_pdf
+
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "Only issued certificates"):
+            download_pdf(draft.name, kind="certificate-reference")
+        self.action(draft, SEND, self.engineer)
+        doc = self.action(draft, ISSUE, self.manager)
+
+        url = "https://example.test/verify"
+        classic = PdfReader(BytesIO(certificate_pdf(doc, url)))
+        reference = PdfReader(BytesIO(reference_certificate_pdf(doc, url)))
+        self.assertEqual(len(reference.pages), 3)
+        self.assertAlmostEqual(float(reference.pages[0].mediabox.width), 210 * 72 / 25.4, places=3)
+        for number, page in enumerate(reference.pages, 1):
+            self.assertIn("REFERENCE FORMAT PREVIEW", page.extract_text())
+            self.assertIn(f"Page {number} of 3", page.extract_text())
+        classic_text = " ".join(" ".join(page.extract_text().split()) for page in classic.pages)
+        reference_text = " ".join(" ".join(page.extract_text().split()) for page in reference.pages)
+        self.assertNotIn("REFERENCE FORMAT PREVIEW", classic_text)
+        self.assertIn("FEATURES OF THE CALIBRATED INSTRUMENT", reference_text)
+        self.assertIn("FREEDOM FROM BIAS · AXIS 1 · HEIGHT", reference_text)
+        for text in (classic_text, reference_text):
+            for value in (doc.certificate_number, doc.customer_name, doc.results[0].master_certificate_no_snapshot,
+                          "0.0010", "Combination"):
+                self.assertIn(value, text)
+
+        with patch("osduo_calibration.pdf_reference.qr_widget", wraps=qr_widget) as qr:
+            download_pdf(doc.name, kind="certificate-reference")
+        self.assertEqual(frappe.local.response.filename, f"{doc.certificate_number}-certificate-reference.pdf")
+        self.assertIn(doc.verification_token, qr.call_args.args[0])
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            download_pdf(doc.name, kind="certificate-reference")
 
     def test_sample_readings_and_axis_reference(self):
         def reading(slip, error, series):

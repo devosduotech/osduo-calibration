@@ -177,6 +177,7 @@ frappe.ui.form.on("Calibration Certificate", {
             window.open(`${method}?${params}`, "_blank", "noopener");
         };
         frm.add_custom_button(__("Certificate PDF"), () => openPdf("certificate"));
+        frm.add_custom_button(__("Certificate PDF (Reference Preview)"), () => openPdf("certificate-reference"));
         frm.add_custom_button(__("Sticker PDF"), () => openPdf("sticker"));
     },
 });
