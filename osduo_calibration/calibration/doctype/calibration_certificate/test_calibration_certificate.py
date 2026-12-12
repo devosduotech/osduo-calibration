@@ -218,32 +218,56 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.company, self.company)
 
     def test_certificate_dates_default_today_and_annual_due_date(self):
+        from osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate import (
+            default_due_date,
+        )
+
         frappe.set_user(self.engineer)
         today = getdate(nowdate())
         doc = self.make_certificate(calibration_date=None, issue_date=None, due_date=None).insert().reload()
         self.assertEqual((doc.calibration_date, doc.issue_date), (today, today))
+        self.assertEqual(doc.due_date, default_due_date(today))
 
-        doc = self.make_certificate(calibration_date="2026-12-12", issue_date="2026-12-12",
-                                    due_date=None).insert().reload()
-        self.assertEqual(doc.due_date, getdate("2027-12-11"))
-
-        doc = self.make_certificate(calibration_date="2028-02-29", issue_date="2028-02-29",
-                                    due_date=None).insert().reload()
-        self.assertEqual(doc.due_date, getdate("2029-02-27"))
+        self.assertEqual(default_due_date("2026-12-12"), getdate("2027-12-11"))
+        self.assertEqual(default_due_date("2028-02-29"), getdate("2029-02-27"))
 
     def test_due_date_follows_calibration_date_unless_overridden(self):
-        frappe.set_user(self.engineer)
-        doc = self.make_certificate(calibration_date="2026-12-12", issue_date="2026-12-12",
-                                    due_date=None).insert()
-        doc.calibration_date = "2026-12-10"
-        doc.save()
-        self.assertEqual(doc.reload().due_date, getdate("2027-12-09"))
+        from osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate import (
+            default_due_date,
+        )
 
-        doc.due_date = "2027-06-10"
+        frappe.set_user(self.engineer)
+        today = getdate(nowdate())
+        doc = self.make_certificate(calibration_date=today, issue_date=today, due_date=None).insert()
+        doc.calibration_date = add_days(today, -2)
         doc.save()
-        doc.calibration_date = "2026-12-11"
+        self.assertEqual(doc.reload().due_date, default_due_date(add_days(today, -2)))
+
+        manual_due_date = add_days(today, 30)
+        doc.due_date = manual_due_date
         doc.save()
-        self.assertEqual(doc.reload().due_date, getdate("2027-06-10"))
+        doc.calibration_date = add_days(today, -1)
+        doc.save()
+        self.assertEqual(doc.reload().due_date, manual_due_date)
+
+    def test_calibration_and_issue_date_validation(self):
+        frappe.set_user(self.engineer)
+        today = getdate(nowdate())
+        tomorrow = add_days(today, 1)
+        yesterday = add_days(today, -1)
+        with self.assertRaisesRegex(frappe.ValidationError, "Calibration date cannot be in the future"):
+            self.make_certificate(calibration_date=tomorrow, issue_date=tomorrow).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "Issue date must be on or after the calibration date"):
+            self.make_certificate(calibration_date=today, issue_date=yesterday).insert()
+
+        doc = self.make_certificate(calibration_date=today, issue_date=today).insert()
+        doc.issue_date = yesterday
+        with self.assertRaisesRegex(frappe.ValidationError, "Issue date must be on or after the calibration date"):
+            doc.save()
+        doc.reload()
+        doc.calibration_date = doc.issue_date = tomorrow
+        with self.assertRaisesRegex(frappe.ValidationError, "Calibration date cannot be in the future"):
+            doc.save()
 
     def test_order_supplies_customer_address_company_and_po(self):
         order = self.make_order(customer_address=self.address, po_no="CUSTOMER-PO-42")

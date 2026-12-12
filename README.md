@@ -36,6 +36,7 @@ the smoke checks.
    condition on receipt. Use **Measuring Range** for the device's capability
    and **Calibration Range** for the range covered by this calibration, if
    applicable. **Calibration Date** and **Issue Date** default to today.
+   Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
    (for example, 12 December 2026 → 11 December 2027). You can override it
    for the customer's plan.

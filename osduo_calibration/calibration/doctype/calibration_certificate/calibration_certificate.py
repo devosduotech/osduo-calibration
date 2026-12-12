@@ -45,6 +45,7 @@ class CalibrationCertificate(Document):
         self.certificate_number = None
         self.signed_deviation = 1
         self.validate_workflow_action()
+        self.validate_dates()
         self.validate_certificate_series()
         order = self.validate_sales_order()
         if order:
@@ -68,10 +69,6 @@ class CalibrationCertificate(Document):
             self.verification_token = None
             self.issuer_name = None
             self.issuer_address = None
-        if self.calibration_date and self.issue_date and getdate(self.issue_date) < getdate(self.calibration_date):
-            frappe.throw(_("Issue date must be on or after the calibration date."))
-        if self.calibration_date and self.due_date and getdate(self.due_date) <= getdate(self.calibration_date):
-            frappe.throw(_("The next due date must be after the calibration date."))
         if self.is_new() and self.amended_from:
             map_legacy_axes(self)
         if self.measuring_axes not in (1, 2):
@@ -122,6 +119,17 @@ class CalibrationCertificate(Document):
             )
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
+
+    def validate_dates(self):
+        if not self.calibration_date:
+            return
+        calibration_date = getdate(self.calibration_date)
+        if calibration_date > getdate(nowdate()):
+            frappe.throw(_("Calibration date cannot be in the future."))
+        if self.issue_date and getdate(self.issue_date) < calibration_date:
+            frappe.throw(_("Issue date must be on or after the calibration date."))
+        if self.due_date and getdate(self.due_date) <= calibration_date:
+            frappe.throw(_("The next due date must be after the calibration date."))
 
     def validate_certificate_series(self):
         if not self.naming_series:
