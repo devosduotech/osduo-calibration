@@ -15,13 +15,22 @@ from osduo_calibration.calculations import (
     GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
     error_precision, mpe_values, reading_values, summary,
 )
+from osduo_calibration.device_catalog import find_legacy_model, model_range_summary
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
-    CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
+    CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
     require_role, require_workflow_action,
 )
 
 READINGS_BY_AXIS = {1: "readings", 2: "axis_2_readings"}
+AXIS_SPEC_FIELDS = ("measuring_range", "least_count", "thermal_expansion")
+MASTER_SNAPSHOT_FIELDS = {
+    "master_name_snapshot": "master_name",
+    "master_serial_no_snapshot": "serial_number",
+    "master_certificate_no_snapshot": "certificate_number",
+    "master_calibration_date_snapshot": "calibration_date",
+    "master_next_due_date_snapshot": "next_due_date",
+}
 
 
 class CalibrationCertificate(Document):
@@ -43,11 +52,16 @@ class CalibrationCertificate(Document):
             self.due_date = default_due_date(self.calibration_date)
 
     def validate(self):
+        self.validate_workflow_action()
+        previous = self.get_doc_before_save()
+        if previous and previous.workflow_state == PENDING and self.workflow_state == DRAFT:
+            # Desk reloads the saved document for this transition. Allow the
+            # manager to return records that now fail a master validation.
+            return
         self.certificate_number = None
         self.signed_deviation = 1
         self.report_precision_v2 = 1
         self.metrology_precision = 1
-        self.validate_workflow_action()
         self.validate_dates()
         self.validate_certificate_series()
         order = self.validate_sales_order()
@@ -89,7 +103,7 @@ class CalibrationCertificate(Document):
         if self.measuring_axes == 1 and self.axis_2_readings:
             frappe.throw(_("Remove or move the Axis 2 readings before reducing the number of axes."))
         axes = set()
-        previous = self.get_doc_before_save()
+        approving = self.docstatus == 1 or self.workflow_state == PENDING
         previous_setup = {row.axis_number or row.idx: row for row in previous.results} if previous else {}
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
@@ -110,9 +124,26 @@ class CalibrationCertificate(Document):
                     ).format(axis))
                 if old_setup.calibration_master and old_setup.calibration_master != row.calibration_master:
                     frappe.throw(_("Clear the saved readings for Axis {0} before changing its Calibration Master.").format(axis))
+                saved_sources = {reading.name: reading.source_calibration_master for reading in previous.get(table)
+                                 if reading.source_calibration_master}
+                if any(reading.name in saved_sources and reading.source_calibration_master != saved_sources[reading.name]
+                       for reading in self.get(table)):
+                    frappe.throw(_("Clear the saved readings for Axis {0} before changing their master source.").format(axis))
             if any(reading.source_calibration_master and reading.source_calibration_master != row.calibration_master
                    for reading in self.get(table)):
                 frappe.throw(_("Axis {0} has readings loaded from another Calibration Master. Clear them before changing the master.").format(axis))
+            loaded = any(reading.source_calibration_master for reading in self.get(table))
+            if not loaded:
+                row.loaded_master_cert_no = row.loaded_master_cal_date = None
+            if old_setup and (
+                old_setup.loaded_master_cert_no != row.loaded_master_cert_no
+                or str(old_setup.loaded_master_cal_date or "") != str(row.loaded_master_cal_date or "")
+            ):
+                saved_loaded = {reading.name for reading in previous.get(table) if reading.source_calibration_master}
+                if saved_loaded.intersection(reading.name for reading in self.get(table)):
+                    frappe.throw(_("Clear and reload the readings for Axis {0} before changing the recorded master revision.").format(axis))
+            for field in MASTER_SNAPSHOT_FIELDS:
+                row.set(field, None)
             try:
                 if group not in GROUPS:
                     raise ValueError("Choose a valid measurement group.")
@@ -127,13 +158,18 @@ class CalibrationCertificate(Document):
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
             row.reference_standard_name = None
             if row.calibration_master:
-                master = frappe.get_doc("Calibration Master", row.calibration_master)
+                master = frappe.get_doc("Calibration Master", row.calibration_master, for_update=approving)
                 master.check_permission("read")
                 if master.readings and master.unit_system not in UNITS:
                     frappe.throw(_("The Calibration Master for Axis {0} has readings but no valid unit system.").format(axis))
                 if master.unit_system and master.unit_system != row.unit_system:
                     frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
                 row.reference_standard_name = master.master_name
+                if approving:
+                    self.validate_master_traceability(row, master, loaded)
+                    if self.docstatus == 1:
+                        for field, master_field in MASTER_SNAPSHOT_FIELDS.items():
+                            row.set(field, master.get(master_field))
             deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations, error_precision(row.unit_system))))
@@ -142,9 +178,27 @@ class CalibrationCertificate(Document):
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
 
-    def set_device_snapshots(self):
-        from osduo_calibration.device_catalog import find_legacy_model
+    def validate_master_traceability(self, row, master, loaded):
+        if not ((master.certificate_number or "").strip() and master.calibration_date and master.next_due_date):
+            frappe.throw(_(
+                "Calibration Master {0} for Axis {1} requires Certificate Number, Calibration Date, and Next Due Date."
+            ).format(master.master_name, row.axis_number))
+        master_date = getdate(master.calibration_date)
+        if loaded and (
+            not row.loaded_master_cal_date or row.loaded_master_cert_no != master.certificate_number
+            or getdate(row.loaded_master_cal_date) != master_date
+        ):
+            frappe.throw(_(
+                "The loaded Calibration Master revision for Axis {0} has changed or was not recorded. "
+                "Clear and reload the readings in Draft."
+            ).format(row.axis_number))
+        if not master_date <= getdate(self.calibration_date) <= getdate(master.next_due_date):
+            frappe.throw(_(
+                "Calibration Master {0} for Axis {1} must be valid on the certificate Calibration Date "
+                "(from the master Calibration Date through its Next Due Date, inclusive)."
+            ).format(master.master_name, row.axis_number))
 
+    def set_device_snapshots(self):
         if self.is_new() and self.amended_from and not self.device_model:
             self.device_model = find_legacy_model(self)
         if not self.device_model:
@@ -161,8 +215,41 @@ class CalibrationCertificate(Document):
         self.measuring_range = (
             previous.measuring_range
             if previous and previous.device_model == self.device_model and previous.measuring_range
-            else model.measuring_range
+            else model_range_summary(model)
         )
+        if (self.docstatus == 0 and (self.workflow_state or DRAFT) == DRAFT
+                and (not previous or previous.device_model != self.device_model)):
+            self.apply_model_axis_defaults(model)
+
+    def apply_model_axis_defaults(self, model):
+        configurations = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
+        if (not configurations or model.measuring_axes not in READINGS_BY_AXIS
+                or len(configurations) != model.measuring_axes
+                or any(row.measurement_group not in GROUPS or row.unit_system not in UNITS for row in configurations)
+                or self.readings or self.axis_2_readings
+                or any(
+                    any(row.get(field) for field in (
+                        "measurement_group", "calibration_master", "uncertainty_um", "mpe_base_um", "mpe_divisor",
+                        *AXIS_SPEC_FIELDS,
+                    ))
+                    or (row.unit_system or METRIC) != METRIC
+                    or str(row.coverage_factor or "2") != "2"
+                    or str(row.confidence_percent or "95") != "95"
+                    for row in self.results
+                )):
+            return
+        self.measuring_axes = model.measuring_axes
+        self.set("results", [])
+        for row in configurations:
+            self.append("results", dict(
+                axis_number=row.axis_no or row.idx, measurement_group=row.measurement_group, unit_system=row.unit_system,
+                coverage_factor="2", confidence_percent="95",
+                **{field: row.get(field) for field in AXIS_SPEC_FIELDS},
+            ))
+        if len(configurations) == 1:
+            for field in ("least_count", "thermal_expansion"):
+                if not self.get(field):
+                    self.set(field, configurations[0].get(field))
 
     def link_archived_references(self):
         if not self.calibration_procedure and self.procedure_reference:
@@ -243,6 +330,9 @@ class CalibrationCertificate(Document):
             if previous and state == PENDING:
                 require_workflow_action(self.name, SEND, ENGINEER)
                 return
+        elif previous_state == PENDING and state == DRAFT:
+            require_workflow_action(self.name, RETURN, MANAGER)
+            return
 
         frappe.throw(_("Use the permitted Calibration Certificate workflow actions."), frappe.PermissionError)
 

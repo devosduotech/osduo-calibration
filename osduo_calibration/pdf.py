@@ -223,6 +223,16 @@ def certificate_pdf(doc, verification_url):
               [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
                for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)])
     )
+    if any(row.master_name_snapshot for row in doc.results):
+        reference_table = table(
+            ["Measurement Axis", "Calibration Master", "Certificate No.", "Master Validity"],
+            [(axis_label(row),
+              (row.master_name_snapshot or "") + (f"\nSerial No.: {row.master_serial_no_snapshot}" if row.master_serial_no_snapshot else ""),
+              row.master_certificate_no_snapshot,
+              f"Calibrated: {pdf_date(row.master_calibration_date_snapshot)}\nNext Due: {pdf_date(row.master_next_due_date_snapshot)}")
+             for row in sorted(doc.results, key=lambda row: row.axis_number)],
+            [WIDTH * x for x in (.19, .28, .26, .27)],
+        )
     story = [
         details([
             ("Issuing Company", f"{issuer}\n{doc.issuer_address or ''}"),
@@ -280,7 +290,7 @@ def certificate_pdf(doc, verification_url):
     for result in results:
         unit_system = result.unit_system or METRIC
         length_unit, error_unit, _ = UNITS[unit_system]
-        length_readings = bool(result.reference_standard_name)
+        length_readings = bool(result.master_name_snapshot or result.reference_standard_name)
         reading_error_unit = length_unit if length_readings else error_unit
         length_display_precision = (
             report_precision(unit_system) if current_format else
@@ -305,8 +315,17 @@ def certificate_pdf(doc, verification_url):
         else:
             readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
         readings = sorted(readings, key=lambda row: float(row.nominal_mm))
-        story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}"),
-                      DeviationPlot(readings, result, metrology)])
+        story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}")])
+        specifications = [
+            (label, value) for label, value in (
+                ("Axis Measuring Range", result.measuring_range),
+                ("Axis Least Count", result.least_count),
+                ("Axis Thermal Expansion Coefficient", result.thermal_expansion),
+            ) if value
+        ]
+        if specifications:
+            story.extend([details(specifications), Spacer(1, 6)])
+        story.append(DeviationPlot(readings, result, metrology))
         if result.mpe_base_um not in (None, ""):
             story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
         if result.measurement_group == SQUARENESS:

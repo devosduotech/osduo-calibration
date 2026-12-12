@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
 
@@ -22,3 +23,14 @@ def find_legacy_model(doc):
     device = frappe.db.get_value("Calibration Device Type", {"device_type": sanitize_html(doc.instrument_type)}, "name")
     if device:
         return frappe.db.get_value("Calibration Device Model", legacy_model_values(doc, device), "name")
+
+
+def model_range_summary(model):
+    axes = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
+    if not axes:
+        return model.measuring_range
+    if len(axes) == 1:
+        return axes[0].measuring_range
+    summary = "; ".join(_("Axis {0}: {1}").format(row.axis_no or row.idx, row.measuring_range) for row in axes)
+    # Certificate Measuring Range is a Frappe Data field (140 characters).
+    return summary if len(summary) <= 140 else _("See Device Model axis ranges")

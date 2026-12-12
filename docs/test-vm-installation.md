@@ -1,7 +1,7 @@
 # Install OSDuo Calibration on the test VM
 
-Use a dedicated Frappe/ERPNext v15 Bench. Phase 1 was tested with Frappe
-**15.129.0** and ERPNext **15.128.0**. Complete ERPNext site setup and confirm
+Use a dedicated Frappe/ERPNext v15 Bench. Phase 1 master traceability and model
+defaults were tested with Frappe **15.129.0** and ERPNext **15.128.0**. Complete ERPNext site setup and confirm
 that you can sign in to Desk before installing the add-on. Run the commands
 as the Bench owner from the Bench root. Replace `calibration.test.example`
 and its HTTPS URL with the actual test site name and URL.
@@ -58,6 +58,16 @@ Restart the Bench processes again. If the app is already installed, do not
 run `install-app` again. Review the [existing-site notes](../README.md#moving-an-existing-site-to-phase-1)
 before migrating older calibration records.
 
+After migrating an existing site, review Device Types, Device Models,
+Calibration Procedures, Reference Standards and Calibration Masters in the
+**Calibration** workspace. Check that open certificates got links where the
+legacy data was complete, review any model names shared by records with different
+specifications, and confirm that a known issued certificate still prints the
+original values and resolves at its original QR URL. Migrated name-only masters
+need a unit system, traceability details, and manually entered readings before
+**Load Master Readings** can copy values from them. Older loaded readings
+without a recorded master revision must be cleared and reloaded before approval.
+
 ## Configure and verify
 
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
@@ -65,28 +75,54 @@ before migrating older calibration records.
    address, Company, and sales documents. Add an active primary address for
    the issuing Company and an active address for the customer. If using a ULR,
    enter its number and validity date on Company.
-2. Open the **Calibration** workspace above **Support**. As the engineer,
+2. As the manager, open the **Calibration** workspace above **Support** and
+   create or select a Device Type, a Model, a Calibration Procedure, and a
+   Reference Standard. For a new Model, set **Measuring Axes** and add the same
+   number of **Measuring Axis Configuration** rows. Enter Measuring Range,
+   Least Count, and Thermal Expansion Coefficient in the rows, not in the
+   Model header. Try Metric
+   and Inches on different rows and verify a row-count mismatch or duplicate
+   axis number is rejected.
+   Prepare two Calibration Masters with
+   appropriate test values, one Metric and one Inches. Add nominal sizes and
+   signed self-errors to their Master Readings. Set a certificate number,
+   calibration date, and next due date covering the test's calibration date.
+   For a populated master, verify the unit system cannot change while its
+   saved rows remain.
+3. As the engineer,
    save a draft without a Sales Order using an issuing Company, a customer,
    one of its linked addresses, and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it replaces and locks the
    Company, and fills in the customer, address, and Customer PO Number when
    present. Select the Device Under Calibration and a Model and confirm the
-   Model fills Measuring Range. Select an ERPNext Brand for the instrument's
+   Model fills Measuring Range and defaults the setup on an empty draft.
+   Change model after entering readings and verify the differences alert
+   leaves the existing axes and readings intact. Select an ERPNext Brand for the instrument's
    Make and enter a Calibration Range if applicable. Set the number
    of measuring axes and select a Procedure Reference and Reference Standard.
    Choose a group, unit system, and Calibration Master for each numbered axis.
-   Open an axis setup row, use **Load Master Readings** on the empty axis, and
-   enter the measured series. Verify a second load does not replace readings.
-   Save a draft with a missing measured series and confirm it is excluded
-   from the results and blocks submission for approval. Confirm the display
-   uses four decimals for mm, five for inches, two for µm, and three for µin.
-   The signed-in engineer should
-   be selected by default. Choose a naming series, then select **Submit for Approval**.
-3. As the manager, select **Approve & Issue**. Confirm the certificate number
+   Verify that a future Calibration Date and an Issue Date before Calibration
+   Date are rejected, and that same-day issuance is allowed.
+   Open an axis setup row and use **Load Master Readings** on the empty axis.
+   Verify a second load does not replace readings. Check that switching the
+   selected master with saved readings or using a populated master with
+   mismatched units is rejected. Save a draft with a missing measured series
+   and confirm the partial row stays out of results and blocks submission for
+   approval. Complete the measured series and test mixed-unit axes. Confirm the
+   display uses four decimals for mm, five for inches, two for µm, and three
+   for µin. Verify the signed-in engineer is selected by default and choose a
+   naming series, then select **Submit for Approval**.
+4. To test renewal, change a disposable master's certificate number or
+   calibration date after sending a certificate with loaded readings for
+   approval. Confirm issuance is blocked. As the manager, use **Return to
+   Draft**, then have the engineer clear and reload the affected axis and
+   complete the readings before sending again.
+5. As the manager, select **Approve & Issue**. Confirm the certificate number
    follows the series configured in **Document Naming Settings**. Download the
-   certificate and sticker. Open the QR URL in a signed-out browser and confirm it shows
+   certificate and sticker. Confirm the A4 PDF shows the issued master
+   details and any saved per-axis specs. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
-4. Optionally link a submitted Sales Invoice for the same customer, Company,
+6. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the
    original QR URL now shows **Cancelled**. Use disposable records for this
    check.
@@ -100,4 +136,5 @@ bench --site "$SITE" set-config allow_tests false
 ```
 
 Disable `allow_tests` after the run, even if a test fails. For the measurement
-workflow and supported outputs, see [Issue a certificate](../README.md#issue-a-certificate).
+workflow and supported outputs, see [Issue a certificate](../README.md#issue-a-certificate)
+and the [SRS acceptance checklist](OSDuo-Calibration-SRS.md#6-acceptance-checklist).

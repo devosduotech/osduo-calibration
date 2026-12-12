@@ -11,7 +11,35 @@ VM. **`main`** is reserved for reviewed releases.
 
 Follow the [test VM guide](docs/test-vm-installation.md) to install or update
 the app on an ERPNext v15 Bench, configure QR verification and roles, and run
-the smoke checks.
+the smoke checks. See the [Software Requirements Specification](docs/OSDuo-Calibration-SRS.md)
+for the current Phase 1 requirements, calculation examples, and acceptance criteria.
+
+## Set up the calibration catalogs
+
+A **Calibration Manager** or **System Manager** can maintain these records from
+the **Calibration** workspace. Engineers select existing records on certificates.
+
+| Catalog | Use |
+|---|---|
+| **Device Types** | Populate the **Device Under Calibration** selector. |
+| **Device Models** | Store model identity, classification, and one configuration row per axis. Measuring Range, Least Count, and Thermal Expansion Coefficient are entered only in the axis table. The certificate's read-only Measuring Range summarizes the selected model's axis ranges. |
+| **Calibration Procedures** | Populate the certificate's **Procedure Reference**. |
+| **Reference Standards** | Populate the certificate-level **Reference Standard**. This is separate from the reference instrument or artifact used on each axis. |
+| **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
+
+On a new **Device Model**, enter **Measuring Axes** and add one row per axis
+under **Measuring Axis Configuration**. Axis numbers must be unique and within
+the declared count; leaving a number blank uses the row position.
+Enter the measurement group and range, select **Metric** or **Inches**, and
+record least count and thermal expansion coefficient where applicable. Existing
+models can remain unconfigured until these details are known; their previously
+recorded model range is used as a fallback. On an empty
+certificate draft, a compatible model fills the axis count, measurement groups,
+units, and per-axis specifications. If setup or readings already exist, Desk
+shows differences without overwriting them. Certificate headers retain summary
+specifications; the A4 PDF shows recorded per-axis specifications where entered.
+Models with more than two axes or unsupported groups can be maintained in the
+catalog but cannot default their axis setup onto a certificate.
 
 ## Issue a certificate
 
@@ -47,10 +75,7 @@ the smoke checks.
    in one row for each axis. **Axis No.** is editable and matches the readings
    table of the same number; use each axis number once. Choose the measurement group that fits the
    instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
-   for each axis. Select one **Calibration Master** per axis. Calibration
-   Managers maintain the catalogs from the **Calibration** workspace. A master
-   can also record its serial number, certificate number, calibration and due
-   dates, and the calibration provider or person.
+   for each axis. Select one **Calibration Master** per axis.
    Enter the approved expanded uncertainty, coverage factor, and confidence
    level. Set **Unit System** for each axis before
    entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
@@ -67,15 +92,25 @@ the smoke checks.
    readings must be removed before changing an axis's units; values are not
    converted automatically. To copy nominal sizes and calibrated self-errors
    from a master, expand the axis setup row and click **Load Master Readings**.
-   The axis must be empty and use the same unit system as the master. Clear
-   affected readings before changing a saved master or its units. You can
-   save an incomplete Draft and finish the measured series later; only complete
-   rows contribute to results, and every row must be complete to send or issue.
+   The axis must be empty and use the same unit system as the master. The
+   action copies only nominal sizes and self-errors, not measured series, and
+   records the master certificate number and calibration date used for the load.
+   Clear the axis readings before switching its selected master or unit
+   system. In the master catalog itself, clear saved master readings before
+   changing their unit system; the app never converts stored readings
+   automatically. You can save an incomplete Draft and finish the measured
+   series later. Only complete rows contribute to results, and every row
+   must be complete to submit for approval or issue.
 5. Average and deviation update while you enter readings and are recalculated
-   on save. The engineer chooses **Submit for
-   Approval**. The manager reviews the pending record and chooses **Approve &
-   Issue**. This records the approving account and freezes the customer and
-   issuer details. Use
+   on save. Before **Submit for Approval** and again at **Approve & Issue**,
+   each axis's master must have a certificate number, calibration date, and
+   next due date. The certificate's **Calibration Date** must fall within
+   the master's date range, including both dates. If the master certificate
+   number or calibration date changed after the readings were loaded, clear
+   and reload the readings and re-enter the measured series. A manager can
+   use **Return to Draft** if the certificate is already pending. Issuance
+   freezes the master's name, serial number if present, certificate number,
+   calibration date, and next due date per axis. Use
    **Certificate PDF** and **Sticker PDF** on the submitted form. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
@@ -101,9 +136,10 @@ the smoke checks.
   explicitly; old Calibration Approver assignments are not promoted.
 - Legacy issued and cancelled records keep their certificate numbers and QR
   tokens. A migration patch saves the original issuer name/address on those
-  records. It does not invent missing sales links or rewrite old certificates
-   into the new workflow's business requirements. To change legacy records that
-   cannot meet the new rules, cancel and amend them against a valid Sales Order.
+   records. It does not invent missing sales links or rewrite old certificates
+   to satisfy new workflow requirements. To correct an issued legacy record,
+   cancel and amend it. If the amendment needs a Sales Order, select a valid
+   submitted order.
 - Older certificates awaiting approval without a linked **Calibrated By** user
   return to Draft on migration. Select the engineer and submit them for approval
   again. Issued and cancelled certificates keep the original printed calibrator.
@@ -125,13 +161,19 @@ the smoke checks.
   was converted by the earlier addition-based release.
 - The catalogs update copies old axis references to Calibration Masters and
   converts existing procedure and method text into selectable records. Open
-  certificates are linked to those records. Review the migrated names and add
-  master readings as needed; no readings are inferred. Archived PDFs keep
-  their original labels and precision.
+  certificates are linked to those records. Legacy name-only masters can be
+  selected, but have no readings to load. Set a unit system before adding
+  master readings; neither readings nor units are inferred. Archived PDFs
+  keep their original labels and precision.
 - The device catalog update creates Device Types and Models from existing
   certificate data and links open certificates. Review duplicate model names
   if prior certificates recorded different ranges or specifications. Issued
   and cancelled records retain their original values and PDF format.
+- The master traceability update adds **Return to Draft** to the active app
+  workflow without replacing existing transitions. It numbers older model
+  axis rows from their row positions. Complete missing master traceability
+  before approval, and clear/reload previously copied readings that have no
+  recorded master revision. Archived certificates are not backfilled.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -145,7 +187,7 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Calculated values display four decimal places in mm, five in inches, two in µm, and three in µin. Raw readings retain their entered precision.
+- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Calculated length results display four decimal places in mm or five in inches. Error summaries display two in µm or three in µin. Raw reading inputs retain their entered precision.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
@@ -163,5 +205,6 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 - The XLSX is a report template with external Data Input references and some
   broken references. The app implements the calculations from raw readings.
   Historical records can be entered manually. There is no direct XLSX import.
-- Customer, instrument and reference-standard details are stored with each
-  certificate so subsequent records cannot change the details on issued PDFs.
+- Customer, issuer, instrument, procedure, reference standard, and per-axis
+  master names and other printed snapshots are stored with each certificate.
+  Later edits to catalog or ERPNext records do not change issued PDFs.

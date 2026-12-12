@@ -32,14 +32,16 @@ frappe.ui.form.on("Calibration Certificate", {
         const doc = frm.doc;
         const model = doc.device_model;
         if (!model) return frm.set_value("measuring_range", null);
-        const { message } = await frappe.db.get_value(
-            "Calibration Device Model", model, ["device_type", "measuring_range"],
-        );
+        const { message } = await frappe.call({
+            method: "frappe.client.get",
+            args: { doctype: "Calibration Device Model", name: model },
+        });
         if (frm.doc !== doc || doc.device_model !== model || !message?.device_type) return;
         if (doc.device_type && doc.device_type !== message.device_type) {
             return frm.set_value("device_model", null);
         }
-        return frm.set_value({ device_type: message.device_type, measuring_range: message.measuring_range });
+        await frm.set_value({ device_type: message.device_type, measuring_range: model_range_summary(message) });
+        if (frm.doc === doc && doc.device_model === model) await apply_model_axes(frm, message);
     },
 
     async sales_order(frm) {
@@ -103,7 +105,7 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     measuring_axes(frm) {
-        sync_axis_rows(frm);
+        if (!frm._applying_model_axes) sync_axis_rows(frm);
     },
 
     customer(frm) {
@@ -178,11 +180,18 @@ frappe.ui.form.on("Calibration Result", {
         if (master.unit_system !== (setup.unit_system || "Metric")) {
             return frappe.msgprint(__("The Calibration Master and Axis {0} must use the same unit system.", [axis]));
         }
+        if (!master.certificate_number?.trim() || !master.calibration_date || !master.next_due_date) {
+            return frappe.msgprint(__("Complete the master Certificate Number, Calibration Date, and Next Due Date before loading its readings."));
+        }
         for (const row of master.readings) {
             frm.add_child(field, {
                 nominal_mm: row.nominal_size, self_error_length: row.self_error, source_calibration_master: masterName,
             });
         }
+        await frappe.model.set_value(cdt, cdn, {
+            loaded_master_cert_no: master.certificate_number,
+            loaded_master_cal_date: master.calibration_date,
+        });
         frm.refresh_field(field);
         frm.dirty();
     },
@@ -199,6 +208,82 @@ frappe.ui.form.on("Calibration Result", {
     measurement_group: refresh_measurements,
     results_remove: refresh_measurements,
 });
+
+const MODEL_AXIS_FIELDS = {
+    measurement_group: __("Measurement Group"),
+    unit_system: __("Unit System"),
+    measuring_range: __("Measuring Range"),
+    least_count: __("Least Count"),
+    thermal_expansion: __("Thermal Expansion Coefficient"),
+};
+
+function model_range_summary(model) {
+    const axes = [...(model.axis_configurations || [])].sort((a, b) => (a.axis_no || a.idx) - (b.axis_no || b.idx));
+    if (!axes.length) return model.measuring_range;
+    if (axes.length === 1) return axes[0].measuring_range;
+    const summary = axes.map(row => __("Axis {0}: {1}", [row.axis_no || row.idx, row.measuring_range])).join("; ");
+    return Array.from(summary).length <= 140 ? summary : __("See Device Model axis ranges");
+}
+
+function is_axis_placeholder(row) {
+    return !["measurement_group", "calibration_master", "uncertainty_um", "mpe_base_um", "mpe_divisor",
+        "measuring_range", "least_count", "thermal_expansion"].some(field => row[field])
+        && (row.unit_system || "Metric") === "Metric"
+        && String(row.coverage_factor || "2") === "2"
+        && String(row.confidence_percent || "95") === "95";
+}
+
+async function apply_model_axes(frm, model) {
+    const count = Number(model.measuring_axes);
+    const rows = model.axis_configurations || [];
+    if (!rows.length || (frm.doc.workflow_state || "Draft") !== "Draft") return;
+    const alert = message => frappe.show_alert({ message, indicator: "orange" }, 10);
+    if (![1, 2].includes(count) || rows.length !== count) {
+        return alert(__("This model's axis setup cannot be copied. Certificates support one or two configured axes."));
+    }
+    const grid = frm.get_field("results").grid;
+    if (rows.some(row => ["measurement_group", "unit_system"].some(field =>
+        !grid.get_docfield(field).options.split("\n").includes(row[field])
+    ))) {
+        return alert(__("This model uses a measurement group or unit system not supported by certificates. Axis setup was not copied."));
+    }
+    const axes = rows.map(row => ({
+        axis_number: Number(row.axis_no || row.idx),
+        ...Object.fromEntries(Object.keys(MODEL_AXIS_FIELDS).map(field => [field, row[field]])),
+    })).sort((a, b) => a.axis_number - b.axis_number);
+    if (frm.doc.readings?.length || frm.doc.axis_2_readings?.length
+        || (frm.doc.results || []).some(row => !is_axis_placeholder(row))) {
+        const differences = Number(frm.doc.measuring_axes) === count ? [] : [__("Measuring Axes")];
+        for (const axis of axes) {
+            const existing = axis_setup(frm, axis.axis_number);
+            const fields = Object.entries(MODEL_AXIS_FIELDS)
+                .filter(([field]) => (existing?.[field] || "") !== (axis[field] || ""))
+                .map(([, label]) => label);
+            if (fields.length) differences.push(__("Axis {0}: {1}", [axis.axis_number, fields.join(", ")]));
+        }
+        if (differences.length) {
+            alert(__("Existing axis setup was kept. Model differences: {0}", [differences.join("; ")]));
+        }
+        return;
+    }
+    frm._applying_model_axes = true;
+    try {
+        await frm.set_value("measuring_axes", count);
+        frm.clear_table("results");
+        for (const axis of axes) frm.add_child("results", axis);
+        if (count === 1) {
+            const fields = {};
+            for (const field of ["least_count", "thermal_expansion"]) {
+                if (!frm.doc[field] && axes[0][field]) fields[field] = axes[0][field];
+            }
+            await frm.set_value(fields);
+        }
+        frm.refresh_field("results");
+        frm.dirty();
+    } finally {
+        frm._applying_model_axes = false;
+    }
+}
 
 frappe.ui.form.on("Calibration Reading", {
     nominal_mm: preview_reading,
@@ -321,8 +406,7 @@ function sync_axis_rows(frm) {
     if (frm.doc.docstatus !== 0 || ![1, 2].includes(count)) return;
     if (count === 1 && !frm.doc.axis_2_readings?.length) {
         const second = (frm.doc.results || []).find(row => row.axis_number === 2);
-        if (second && !second.measurement_group && !second.calibration_master && !second.uncertainty_um
-            && !second.mpe_base_um && !second.mpe_divisor) {
+        if (second && is_axis_placeholder(second)) {
             frappe.model.clear_doc(second.doctype, second.name);
         }
     }

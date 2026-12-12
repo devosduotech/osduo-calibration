@@ -3,13 +3,15 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from osduo_calibration.workflow import (
-    CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
+    CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
 )
 
 
 WORKFLOW = "OSDuo Calibration Certificate"
 ULR_FIELD = "custom_calibration_ulr_number"
 ULR_VALID_TILL_FIELD = "custom_calibration_ulr_valid_till"
+RETURN_TRANSITION = {"state": PENDING, "action": RETURN, "next_state": DRAFT, "allowed": MANAGER,
+                     "allow_self_approval": 1}
 
 
 def setup_calibration():
@@ -67,7 +69,7 @@ def ensure_workflow():
             frappe.get_doc(doctype="Workflow State", workflow_state_name=state, style=style).insert(
                 ignore_permissions=True
             )
-    for action in (SEND, ISSUE):
+    for action in (SEND, ISSUE, RETURN):
         if not frappe.db.exists("Workflow Action Master", action):
             frappe.get_doc(doctype="Workflow Action Master", workflow_action_name=action).insert(
                 ignore_permissions=True
@@ -90,5 +92,18 @@ def ensure_workflow():
              "allow_self_approval": 1},
             {"state": PENDING, "action": ISSUE, "next_state": ISSUED, "allowed": MANAGER,
              "allow_self_approval": 0},
+            RETURN_TRANSITION,
         ],
     ).insert(ignore_permissions=True)
+
+
+def add_return_transition():
+    if not frappe.db.exists("Workflow", WORKFLOW):
+        return
+    workflow = frappe.get_doc("Workflow", WORKFLOW)
+    if not workflow.is_active or any(row.state == PENDING and row.action == RETURN for row in workflow.transitions):
+        return
+    if not frappe.db.exists("Workflow Action Master", RETURN):
+        frappe.get_doc(doctype="Workflow Action Master", workflow_action_name=RETURN).insert(ignore_permissions=True)
+    workflow.append("transitions", RETURN_TRANSITION)
+    workflow.save(ignore_permissions=True)

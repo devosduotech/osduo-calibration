@@ -14,6 +14,7 @@ ISSUED = "Issued"
 CANCELLED = "Cancelled"
 SEND = "Submit for Approval"
 ISSUE = "Approve & Issue"
+RETURN = "Return to Draft"
 
 _action = ContextVar("osduo_calibration_workflow_action", default=None)
 

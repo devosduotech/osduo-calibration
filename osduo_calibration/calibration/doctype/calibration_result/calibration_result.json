@@ -64,6 +64,75 @@
     "no_copy": 1
    },
   {
+   "fieldname": "measuring_range",
+   "label": "Axis Measuring Range",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "least_count",
+   "label": "Axis Least Count",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "thermal_expansion",
+   "label": "Axis Thermal Expansion Coefficient",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "loaded_master_cert_no",
+   "label": "Loaded Master Certificate Number",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "loaded_master_cal_date",
+   "label": "Loaded Master Calibration Date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "master_name_snapshot",
+   "label": "Issued Master Name",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+  },
+  {
+   "fieldname": "master_serial_no_snapshot",
+   "label": "Issued Master Serial Number",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+  },
+  {
+   "fieldname": "master_certificate_no_snapshot",
+   "label": "Issued Master Certificate Number",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+  },
+  {
+   "fieldname": "master_calibration_date_snapshot",
+   "label": "Issued Master Calibration Date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+  },
+  {
+   "fieldname": "master_next_due_date_snapshot",
+   "label": "Issued Master Next Due Date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !!doc.master_name_snapshot"
+  },
+  {
    "fieldname": "mpe_base_um",
     "label": "MPE Constant",
    "fieldtype": "Data",
@@ -131,6 +200,16 @@
    "load_master_readings",
    "reference_standard",
    "reference_standard_name",
+   "measuring_range",
+   "least_count",
+   "thermal_expansion",
+   "loaded_master_cert_no",
+   "loaded_master_cal_date",
+   "master_name_snapshot",
+   "master_serial_no_snapshot",
+   "master_certificate_no_snapshot",
+   "master_calibration_date_snapshot",
+   "master_next_due_date_snapshot",
   "mpe_base_um",
   "mpe_divisor",
   "uncertainty_um",
