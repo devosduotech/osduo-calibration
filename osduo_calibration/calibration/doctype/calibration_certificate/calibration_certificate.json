@@ -137,11 +137,18 @@
    "fieldtype": "Section Break"
   },
   {
+   "fieldname": "device_type",
+   "label": "Device Under Calibration",
+   "fieldtype": "Link",
+   "options": "Calibration Device Type",
+   "depends_on": "eval:doc.docstatus === 0 || !!doc.device_type"
+  },
+  {
    "fieldname": "instrument_type",
    "label": "Device Under Calibration",
    "fieldtype": "Data",
-   "reqd": 1,
-   "default": "Electronic Height Gauge"
+   "read_only": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !doc.device_type"
   },
    {
     "fieldname": "brand",
@@ -158,10 +165,18 @@
    "depends_on": "eval:!doc.brand && doc.instrument_make"
   },
   {
+   "fieldname": "device_model",
+   "label": "Model",
+   "fieldtype": "Link",
+   "options": "Calibration Device Model",
+   "depends_on": "eval:doc.docstatus === 0 || !!doc.device_model"
+  },
+  {
    "fieldname": "instrument_model",
    "label": "Model",
    "fieldtype": "Data",
-   "reqd": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.docstatus > 0 && !doc.device_model"
   },
   {
    "fieldname": "oem_serial",
@@ -178,8 +193,8 @@
    "fieldname": "measuring_range",
    "label": "Measuring Range",
    "fieldtype": "Data",
-   "reqd": 1,
-   "description": "Include units and identify each axis when applicable."
+   "read_only": 1,
+   "description": "Filled from the selected Model."
   },
   {
    "fieldname": "calibration_range",
@@ -336,6 +351,14 @@
    "print_hide": 1
   },
   {
+   "fieldname": "metrology_precision",
+   "label": "Uses Unit-Specific Metrology Precision",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "print_hide": 1
+  },
+  {
     "fieldname": "approval_section",
    "label": "Approval",
    "fieldtype": "Section Break"
@@ -473,8 +496,10 @@
   "address",
   "customer_reference",
   "device_section",
+  "device_type",
   "instrument_type",
   "brand",
+  "device_model",
   "instrument_model",
   "measuring_range",
   "instrument_make",
@@ -508,6 +533,7 @@
   "traceability",
   "signed_deviation",
   "report_precision_v2",
+  "metrology_precision",
   "approval_section",
   "calibrated_by_user",
   "calibrated_by",

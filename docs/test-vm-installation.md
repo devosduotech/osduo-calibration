@@ -70,14 +70,16 @@ before migrating older calibration records.
    one of its linked addresses, and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it replaces and locks the
    Company, and fills in the customer, address, and Customer PO Number when
-   present. Select an ERPNext Brand for the instrument's Make and enter a
-   Calibration Range if applicable. Set the number
+   present. Select the Device Under Calibration and a Model and confirm the
+   Model fills Measuring Range. Select an ERPNext Brand for the instrument's
+   Make and enter a Calibration Range if applicable. Set the number
    of measuring axes and select a Procedure Reference and Reference Standard.
    Choose a group, unit system, and Calibration Master for each numbered axis.
    Open an axis setup row, use **Load Master Readings** on the empty axis, and
    enter the measured series. Verify a second load does not replace readings.
-   Confirm average, deviation, and the summary display four decimals for
-   Metric and five for Inches.
+   Save a draft with a missing measured series and confirm it is excluded
+   from the results and blocks submission for approval. Confirm the display
+   uses four decimals for mm, five for inches, two for µm, and three for µin.
    The signed-in engineer should
    be selected by default. Choose a naming series, then select **Submit for Approval**.
 3. As the manager, select **Approve & Issue**. Confirm the certificate number

@@ -4,6 +4,8 @@ frappe.ui.form.on("Calibration Certificate", {
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
         frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+        frm.set_query("device_model", () => frm.doc.device_type
+            ? { filters: { device_type: frm.doc.device_type } } : {});
         frm.set_query("address", () => frm.doc.customer ? ({
             query: "frappe.contacts.doctype.address.address.address_query",
             filters: { link_doctype: "Customer", link_name: frm.doc.customer, disabled: 0 },
@@ -13,6 +15,31 @@ frappe.ui.form.on("Calibration Certificate", {
                 ? { customer: frm.doc.customer, company: frm.doc.company, docstatus: 1 }
                 : { name: ["=", ""] },
         }));
+    },
+
+    async device_type(frm) {
+        const { device_type, device_model } = frm.doc;
+        if (frm.doc.docstatus !== 0 || !device_type || !device_model) return;
+        const { message } = await frappe.db.get_value("Calibration Device Model", device_model, "device_type");
+        if (frm.doc.device_type === device_type && frm.doc.device_model === device_model
+            && message?.device_type && message.device_type !== device_type) {
+            await frm.set_value("device_model", null);
+        }
+    },
+
+    async device_model(frm) {
+        if (frm.doc.docstatus !== 0) return;
+        const doc = frm.doc;
+        const model = doc.device_model;
+        if (!model) return frm.set_value("measuring_range", null);
+        const { message } = await frappe.db.get_value(
+            "Calibration Device Model", model, ["device_type", "measuring_range"],
+        );
+        if (frm.doc !== doc || doc.device_model !== model || !message?.device_type) return;
+        if (doc.device_type && doc.device_type !== message.device_type) {
+            return frm.set_value("device_model", null);
+        }
+        return frm.set_value({ device_type: message.device_type, measuring_range: message.measuring_range });
     },
 
     async sales_order(frm) {
@@ -152,7 +179,9 @@ frappe.ui.form.on("Calibration Result", {
             return frappe.msgprint(__("The Calibration Master and Axis {0} must use the same unit system.", [axis]));
         }
         for (const row of master.readings) {
-            frm.add_child(field, { nominal_mm: row.nominal_size, self_error_length: row.self_error });
+            frm.add_child(field, {
+                nominal_mm: row.nominal_size, self_error_length: row.self_error, source_calibration_master: masterName,
+            });
         }
         frm.refresh_field(field);
         frm.dirty();
@@ -242,7 +271,7 @@ function preview_axis_summary(frm, axis) {
     const deviations = rows.map(row => reading_preview(row, setup).deviation_length)
         .filter(value => value != null)
         .map(value => value * error_unit_factor(setup));
-    const scale = 10 ** report_precision(setup);
+    const scale = 10 ** error_precision(setup);
     const round = value => Math.sign(value) * Math.round(Math.abs(value) * scale + 1e-8) / scale;
     const min = deviations.length ? round(Math.min(...deviations)) : null;
     const max = deviations.length ? round(Math.max(...deviations)) : null;
@@ -255,6 +284,10 @@ function preview_axis_summary(frm, axis) {
 
 function report_precision(result) {
     return result?.unit_system === "Inches" ? 5 : 4;
+}
+
+function error_precision(result) {
+    return result?.unit_system === "Inches" ? 3 : 2;
 }
 
 function format_readings(frm) {
@@ -270,8 +303,11 @@ function format_readings(frm) {
                     const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
                     const result = isResult ? row : axis_setup(frm, axisNo);
                     if (column === "average_mm" && result?.measurement_group === "Frontal Squareness") return "";
-                    const precision = current ? report_precision(result) : isResult ? 2
-                        : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);
+                    const precision = isResult
+                        ? (frm.doc.docstatus === 0 || frm.doc.metrology_precision ? error_precision(result)
+                            : current ? report_precision(result) : 2)
+                        : current ? report_precision(result)
+                            : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);
                     return frappe.form.formatters.Float(value, { ...df, precision },
                         { ...options, always_show_decimals: true }, row);
                 };

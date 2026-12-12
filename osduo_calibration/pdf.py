@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 from math import ceil, floor
 from pathlib import Path
@@ -17,7 +18,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from osduo_calibration.calculations import GROUPS, INCHES, METRIC, SQUARENESS, UNITS, mpe_values, report_precision
+from osduo_calibration.calculations import (
+    GROUPS, INCHES, METRIC, SQUARENESS, UNITS, error_precision, mpe_values, report_precision,
+)
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR = "DejaVuSans"
@@ -79,12 +82,13 @@ def qr_widget(url, size):
 
 
 class DeviationPlot(Flowable):
-    def __init__(self, readings, result):
+    def __init__(self, readings, result, metrology=False):
         super().__init__()
         self.width = WIDTH
         self.height = 155
         self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
         self.unit_system = result.unit_system or METRIC
+        self.metrology = metrology
         base, divisor = mpe_values(result)
         self.bounds = None if base is None else [
             (position, float(base) + (position / float(divisor) if divisor else 0))
@@ -118,9 +122,11 @@ class DeviationPlot(Flowable):
             value = low + (high - low) * i / 5
             c.setStrokeColor(BORDER)
             c.line(left, y(value), right, y(value))
-            c.drawRightString(left - 4, y(value) - 2, f"{value:.3g}")
+            c.drawRightString(left - 4, y(value) - 2,
+                              fixed(value, error_precision(self.unit_system)) if self.metrology else f"{value:.3g}")
             position = xmax * i / 5
-            c.drawCentredString(x(position), bottom - 10, f"{position:.5g}")
+            c.drawCentredString(x(position), bottom - 10,
+                                fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}")
         c.drawString(0, top + 4, error_unit)
         c.drawCentredString((left + right) / 2, 4, f"Nominal position ({length_unit})")
         c.setStrokeColor(BORDER)
@@ -147,10 +153,15 @@ def axis_label(result):
     return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
 
 
-def result_text(result, show_row_unit=False, current_format=False):
+def fixed(value, precision):
+    rounded = Decimal(str(value)).quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+    return format(rounded or abs(rounded), f".{precision}f")
+
+
+def result_text(result, show_row_unit=False, current_format=False, metrology=False):
     units = result.unit_system or METRIC
     _, error_unit, _ = UNITS[units]
-    precision = report_precision(units) if current_format else 2
+    precision = error_precision(units) if metrology else report_precision(units) if current_format else 2
     base, divisor = mpe_values(result)
     limit = f"{base:g} {error_unit}" if base is not None else "—"
     if divisor:
@@ -166,6 +177,7 @@ def result_text(result, show_row_unit=False, current_format=False):
 def certificate_pdf(doc, verification_url):
     issuer = doc.issuer_name or ""
     current_format = bool(doc.report_precision_v2)
+    metrology = bool(doc.metrology_precision)
     out = BytesIO()
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36,
@@ -260,7 +272,7 @@ def certificate_pdf(doc, verification_url):
     story.append(table(
         ["Measurement", "MPE", f"Min.{summary_unit}", f"Max.{summary_unit}",
          f"Max. Error{summary_unit}", "Uncertainty"],
-        [result_text(row, mixed_units, current_format) for row in results],
+        [result_text(row, mixed_units, current_format, metrology) for row in results],
         [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
     ))
     if doc.report_notes:
@@ -276,11 +288,16 @@ def certificate_pdf(doc, verification_url):
         )
 
         def self_error(row):
-            return row.self_error_length if length_readings else row.self_error_um
+            value = row.self_error_length if length_readings else row.self_error_um
+            return shown(value, length_display_precision if length_readings else error_precision(unit_system))
+
+        def shown(value, precision=length_display_precision):
+            return fixed(value, precision) if metrology else value
 
         def deviation(row):
             if length_readings:
-                return f"{row.deviation_length:.{length_display_precision}f}"
+                return (fixed(row.deviation_length, length_display_precision) if metrology
+                        else f"{row.deviation_length:.{length_display_precision}f}")
             return f"{row.deviation_um:.2f}"
 
         if result.axis_number:
@@ -289,24 +306,27 @@ def certificate_pdf(doc, verification_url):
             readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
         readings = sorted(readings, key=lambda row: float(row.nominal_mm))
         story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}"),
-                      DeviationPlot(readings, result)])
+                      DeviationPlot(readings, result, metrology)])
         if result.mpe_base_um not in (None, ""):
             story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
         if result.measurement_group == SQUARENESS:
             story.append(table(
                 [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
                  f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
-                [(r.nominal_mm, self_error(r), r.series_1, deviation(r)) for r in readings],
+                [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_precision(unit_system)),
+                  deviation(r)) for r in readings],
                 [WIDTH / 4] * 4,
             ))
         else:
             average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
             story.append(table(
-                [f"Nominal ({length_unit})", f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
+                [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
+                 f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
                  f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
                  f"Deviation ({reading_error_unit})", "Slip Combination"],
-                [(r.nominal_mm, self_error(r), r.series_1, r.series_2, r.series_3,
-                  f"{r.average_mm:.{average_precision}f}", deviation(r), r.combination) for r in readings],
+                [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
+                  fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
+                  deviation(r), r.combination) for r in readings],
                 [WIDTH / 8] * 8,
             ))
 

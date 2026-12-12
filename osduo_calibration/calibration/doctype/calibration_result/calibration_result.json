@@ -49,10 +49,10 @@
    },
    {
     "fieldname": "reference_standard",
-    "label": "Legacy Axis Reference Standard",
+    "label": "Archived Axis Reference (Migration Only)",
     "fieldtype": "Link",
     "options": "Calibration Reference Standard",
-    "depends_on": "eval:doc.docstatus > 0 && !doc.calibration_master && !!doc.reference_standard",
+    "hidden": 1,
     "read_only": 1
    },
    {

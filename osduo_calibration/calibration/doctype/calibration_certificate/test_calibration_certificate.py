@@ -56,6 +56,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Price List", price_list_name=f"OSDuo Selling {code}", selling=1, currency="INR",
         ).insert().name
         cls.brand = frappe.get_doc(doctype="Brand", brand=f"OSDuo Brand {code}").insert().name
+        cls.device_type = frappe.get_doc(doctype="Calibration Device Type", device_type=f"Height Gauge {code}").insert()
+        cls.device_model = frappe.get_doc(
+            doctype="Calibration Device Model", model=f"HG {code}", device_type=cls.device_type.name,
+            brand=cls.brand, measuring_range="10 mm", least_count="0.001 mm", measuring_axes=1,
+        ).insert()
         cls.standard = frappe.get_doc(
             doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
         ).insert().name
@@ -117,7 +122,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Calibration Certificate", sales_order=self.order.name, customer=self.customer,
             address=self.address,
             calibration_date=nowdate(), issue_date=nowdate(), due_date=add_days(nowdate(), 30),
-            brand=self.brand, instrument_model="HG", oem_serial="001", measuring_range="10 mm",
+            brand=self.brand, device_type=self.device_type.name, device_model=self.device_model.name, oem_serial="001",
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             calibration_procedure=self.procedure.name, reference_standard=self.method_standard.name, temperature="20",
             relative_humidity="40",
@@ -175,7 +180,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(details[start:start + 2], ["calibration_date", "due_date"])
         instrument = order[order.index("device_section") + 1:order.index("conditions_section")]
         self.assertEqual(instrument, [
-            "instrument_type", "brand", "instrument_model", "measuring_range", "instrument_make",
+            "device_type", "instrument_type", "brand", "device_model", "instrument_model", "measuring_range",
+            "instrument_make",
             "instrument_identity_column", "oem_serial", "asset_tag", "measuring_axes", "calibration_range",
             "instrument_specs_column", "least_count", "thermal_expansion", "receipt_condition",
         ])
@@ -482,7 +488,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.readings[0].average_mm, 1.000004)
         pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
-        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00000 µin", "3.0000 µm", "1.00000", self.standard,
+        for label in ("Series 3 (in)", "Series 3 (mm)", "3.000 µin", "3.00 µm", "1.00000", self.standard,
                       "Calibration Master", self.procedure.procedure_name, self.method_standard.standard_name):
             self.assertIn(label, text)
 
@@ -506,7 +512,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual([f"{row.deviation_length:.4f}" for row in draft.readings],
                          ["0.0040", "0.0010", "-0.0040", "-0.0047"])
         summary = draft.results[0]
-        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (-4.6667, 4, 8.6667))
+        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (-4.67, 4, 8.67))
         with self.assertRaisesRegex(frappe.ValidationError, "Calibration Master for Axis 1"):
             self.action(draft, SEND, self.engineer)
         draft.reload().results[0].calibration_master = self.master
@@ -552,6 +558,110 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertIn(label, text)
         self.assertEqual(draft.readings[0].self_error_length, "-0.00012345678901")
 
+    def test_master_unit_cannot_reinterpret_saved_values_and_populated_master_needs_units(self):
+        frappe.set_user(self.manager)
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=f"Gauge {frappe.generate_hash(length=8)}", unit_system="Metric",
+            readings=[{"nominal_size": "100", "self_error": "-0.002"}],
+        ).insert()
+        master.unit_system = "Inches"
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear the saved master readings"):
+            master.save()
+        self.assertEqual(master.reload().unit_system, "Metric")
+
+        # Simulate pre-existing bad master data; the certificate must reject it too.
+        frappe.db.set_value(master.doctype, master.name, "unit_system", "")
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        draft.results[0].calibration_master = master.name
+        with self.assertRaisesRegex(frappe.ValidationError, "has readings but no valid unit system"):
+            draft.insert()
+
+        frappe.set_user(self.manager)
+        master.reload().set("readings", [])
+        master.unit_system = "Inches"
+        master.save()
+        self.assertEqual(master.reload().unit_system, "Inches")
+
+    def test_master_change_requires_clearing_saved_or_loaded_readings(self):
+        other = frappe.get_doc(doctype="Calibration Master", master_name=frappe.generate_hash(length=12)).insert()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        draft.readings[0].source_calibration_master = self.master
+        draft.results[0].calibration_master = other.name
+        with self.assertRaisesRegex(frappe.ValidationError, "loaded from another Calibration Master"):
+            draft.insert()
+        draft.results[0].calibration_master = self.master
+        draft.insert()
+        draft.results[0].calibration_master = other.name
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear the saved readings for Axis 1"):
+            draft.save()
+        draft.reload().results[0].calibration_master = other.name
+        draft.set("readings", [])
+        draft.save()
+        self.assertEqual(draft.reload().results[0].calibration_master, other.name)
+
+    def test_incomplete_draft_rows_are_excluded_and_block_both_workflow_steps(self):
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        partial = draft.append("readings", {"nominal_mm": "200", "self_error_length": "-0.002",
+                                           "source_calibration_master": self.master})
+        draft.insert().reload()
+        self.assertEqual(draft.results[0].maximum_um, 1)
+        self.assertFalse(draft.readings[1].average_mm)
+        self.assertFalse(draft.readings[1].deviation_length)
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 1, reading row 2.*Series 1"):
+            self.action(draft, SEND, self.engineer)
+        draft.reload()
+        draft.readings[1].series_2 = "bad"
+        with self.assertRaisesRegex(frappe.ValidationError, "Series 2 must be a finite number"):
+            draft.save()
+        draft.reload()
+        draft.readings[1].series_1 = draft.readings[1].series_2 = draft.readings[1].series_3 = "200"
+        draft.save()
+        self.action(draft, SEND, self.engineer)
+        frappe.db.set_value("Calibration Reading", partial.name, "series_3", None)
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 1, reading row 2.*Series 3"):
+            self.action(draft.reload(), ISSUE, self.manager)
+        self.assertEqual(draft.reload().workflow_state, PENDING)
+
+    def test_device_model_supplies_range_and_issued_pdf_keeps_snapshot(self):
+        other_type = frappe.get_doc(doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12)).insert()
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "does not belong to the Device"):
+            self.make_certificate(device_type=other_type.name).insert()
+        draft = self.make_certificate(device_type=None, measuring_range="wrong").insert()
+        self.assertEqual((draft.device_type, draft.instrument_type, draft.instrument_model, draft.measuring_range),
+                         (self.device_type.name, self.device_type.device_type, self.device_model.model, "10 mm"))
+        draft.measuring_range = "tampered"
+        draft.save()
+        self.assertEqual(draft.reload().measuring_range, "10 mm")
+        self.action(draft, SEND, self.engineer)
+        self.action(draft, ISSUE, self.manager)
+        frappe.db.set_value("Calibration Device Model", self.device_model.name, "measuring_range", "50 mm")
+        self.assertEqual(draft.reload().measuring_range, "10 mm")
+
+    def test_device_catalog_migrates_open_links_without_rewriting_issued_rows(self):
+        from osduo_calibration.patches.link_calibration_device_catalog import execute
+
+        issued = self.issue()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        frappe.set_user("Administrator")
+        for doc in (draft, issued):
+            frappe.db.set_value(doc.doctype, doc.name, {
+                "device_type": None, "device_model": None, "instrument_model": "Legacy model",
+                "measuring_range": "50 mm", "thermal_expansion": None,
+            })
+        execute()
+        model = draft.reload().device_model
+        self.assertTrue(model)
+        execute()
+        self.assertEqual(draft.reload().device_model, model)
+        self.assertEqual(frappe.db.get_value("Calibration Device Model", model, "measuring_range"), "50 mm")
+        self.assertFalse(issued.reload().device_model)
+        self.assertEqual(issued.instrument_model, "Legacy model")
+
     def test_catalog_migration_links_open_certificates_without_rewriting_archives(self):
         from osduo_calibration.patches.link_calibration_catalogs import execute
 
@@ -562,7 +672,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.set_user("Administrator")
         for doc in (draft, issued):
             frappe.db.set_value(doc.doctype, doc.name, {
-                "calibration_procedure": None, "reference_standard": None, "report_precision_v2": 0,
+                "calibration_procedure": None, "reference_standard": None, "report_precision_v2": 0, "metrology_precision": 0,
                 "procedure_reference": "LAB <legacy> / 01", "reference_method": "Legacy comparison method",
             })
             frappe.db.set_value("Calibration Result", doc.results[0].name, {

@@ -7,6 +7,9 @@ from osduo_calibration.calculations import UNITS, decimal_value
 
 class CalibrationMaster(Document):
     def validate(self):
+        previous = self.get_doc_before_save()
+        if previous and previous.readings and self.readings and previous.unit_system != self.unit_system:
+            frappe.throw(_("Clear the saved master readings before changing the unit system."))
         if self.readings and self.unit_system not in UNITS:
             frappe.throw(_("Select a unit system before entering master readings."))
         for row in self.readings:

@@ -13,7 +13,7 @@ from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import (
     GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
-    mpe_values, reading_values, report_precision, summary,
+    error_precision, mpe_values, reading_values, summary,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
@@ -46,6 +46,7 @@ class CalibrationCertificate(Document):
         self.certificate_number = None
         self.signed_deviation = 1
         self.report_precision_v2 = 1
+        self.metrology_precision = 1
         self.validate_workflow_action()
         self.validate_dates()
         self.validate_certificate_series()
@@ -74,6 +75,7 @@ class CalibrationCertificate(Document):
         if self.is_new() and self.amended_from:
             map_legacy_axes(self)
             self.link_archived_references()
+        self.set_device_snapshots()
         self.procedure_reference = reference_label(
             "Calibration Procedure", self.calibration_procedure, "procedure_name", _("Select a Procedure Reference.")
         )
@@ -88,7 +90,7 @@ class CalibrationCertificate(Document):
             frappe.throw(_("Remove or move the Axis 2 readings before reducing the number of axes."))
         axes = set()
         previous = self.get_doc_before_save()
-        previous_units = {row.axis_number: row.unit_system or METRIC for row in previous.results} if previous else {}
+        previous_setup = {row.axis_number or row.idx: row for row in previous.results} if previous else {}
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
             if axis in axes or not 1 <= axis <= self.measuring_axes:
@@ -100,11 +102,17 @@ class CalibrationCertificate(Document):
             if row.unit_system not in UNITS:
                 frappe.throw(_("Select Metric or Inches for Axis {0}.").format(axis))
             table = READINGS_BY_AXIS[axis]
-            if (previous and previous_units.get(axis, METRIC) != row.unit_system
-                    and previous.get(table) and self.get(table)):
-                frappe.throw(_(
-                    "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
-                ).format(axis))
+            old_setup = previous_setup.get(axis)
+            if old_setup and previous.get(table) and self.get(table):
+                if (old_setup.unit_system or METRIC) != row.unit_system:
+                    frappe.throw(_(
+                        "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
+                    ).format(axis))
+                if old_setup.calibration_master and old_setup.calibration_master != row.calibration_master:
+                    frappe.throw(_("Clear the saved readings for Axis {0} before changing its Calibration Master.").format(axis))
+            if any(reading.source_calibration_master and reading.source_calibration_master != row.calibration_master
+                   for reading in self.get(table)):
+                frappe.throw(_("Axis {0} has readings loaded from another Calibration Master. Clear them before changing the master.").format(axis))
             try:
                 if group not in GROUPS:
                     raise ValueError("Choose a valid measurement group.")
@@ -121,16 +129,40 @@ class CalibrationCertificate(Document):
             if row.calibration_master:
                 master = frappe.get_doc("Calibration Master", row.calibration_master)
                 master.check_permission("read")
+                if master.readings and master.unit_system not in UNITS:
+                    frappe.throw(_("The Calibration Master for Axis {0} has readings but no valid unit system.").format(axis))
                 if master.unit_system and master.unit_system != row.unit_system:
                     frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
                 row.reference_standard_name = master.master_name
             deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
-                tuple(map(float, summary(deviations, report_precision(row.unit_system))))
+                tuple(map(float, summary(deviations, error_precision(row.unit_system))))
                 if deviations else (None, None, None)
             )
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
+
+    def set_device_snapshots(self):
+        from osduo_calibration.device_catalog import find_legacy_model
+
+        if self.is_new() and self.amended_from and not self.device_model:
+            self.device_model = find_legacy_model(self)
+        if not self.device_model:
+            frappe.throw(_("Select a Model."))
+        model = frappe.get_doc("Calibration Device Model", self.device_model)
+        model.check_permission("read")
+        self.device_type = self.device_type or model.device_type
+        if self.device_type != model.device_type:
+            frappe.throw(_("The selected Model does not belong to the Device Under Calibration."))
+        self.instrument_type = reference_label("Calibration Device Type", self.device_type, "device_type",
+                                               _("Select a Device Under Calibration."))
+        self.instrument_model = model.model
+        previous = self.get_doc_before_save()
+        self.measuring_range = (
+            previous.measuring_range
+            if previous and previous.device_model == self.device_model and previous.measuring_range
+            else model.measuring_range
+        )
 
     def link_archived_references(self):
         if not self.calibration_procedure and self.procedure_reference:
@@ -169,6 +201,7 @@ class CalibrationCertificate(Document):
 
     def calculate_readings(self, axis, group, unit_system):
         deviations = []
+        allow_incomplete = self.docstatus == 0 and self.workflow_state == DRAFT
         for row in self.get(READINGS_BY_AXIS[axis]):
             try:
                 if row.measurement_group and row.measurement_group != group:
@@ -178,9 +211,13 @@ class CalibrationCertificate(Document):
                 if (self.is_new() and self.amended_from and row.self_error_length in (None, "")
                         and row.self_error_um not in (None, "")):
                     row.self_error_length = legacy_self_error_in_length(row.self_error_um, unit_system)
-                _position, average, deviation = reading_values(row, group, unit_system)
+                values = reading_values(row, group, unit_system, allow_incomplete=allow_incomplete)
             except ValueError as error:
                 frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
+            if values is None:
+                row.average_mm = row.deviation_um = row.deviation_length = None
+                continue
+            _position, average, deviation = values
             deviations.append(deviation)
             row.average_mm = float(average) if average is not None else None
             row.deviation_um = float(deviation)

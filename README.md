@@ -31,10 +31,11 @@ the smoke checks.
    without an order the Company is selectable. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series**; the app assigns the certificate number at issuance,
-   separately from the Frappe record ID. Select the instrument's **Make (Brand)**
-   from ERPNext Brand records, then record the instrument details and its
-   condition on receipt. Use **Measuring Range** for the device's capability
-   and **Calibration Range** for the range covered by this calibration, if
+   separately from the Frappe record ID. Select **Device Under Calibration**
+   and **Model** from the device catalogs. The model fills **Measuring Range**.
+   Select the instrument's **Make (Brand)** from ERPNext Brand records, then
+   record the instrument details and its condition on receipt. Use
+   **Calibration Range** for the range covered by this calibration, if
    applicable. Select a **Procedure Reference** for the device and a
    **Reference Standard** for the calibration. **Calibration Date** and
    **Issue Date** default to today.
@@ -47,7 +48,9 @@ the smoke checks.
    table of the same number; use each axis number once. Choose the measurement group that fits the
    instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
    for each axis. Select one **Calibration Master** per axis. Calibration
-   Managers maintain the three catalogs from the **Calibration** workspace.
+   Managers maintain the catalogs from the **Calibration** workspace. A master
+   can also record its serial number, certificate number, calibration and due
+   dates, and the calibration provider or person.
    Enter the approved expanded uncertainty, coverage factor, and confidence
    level. Set **Unit System** for each axis before
    entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
@@ -58,14 +61,16 @@ the smoke checks.
 4. Enter one or more nominal readings in **Axis 1 Readings**, and in
    **Axis 2 Readings** if the device has two axes. The table's axis determines
    the measurement group; do not set it on individual readings. Enter the
-   slip size, self error, and all three length series in the axis's length
+   nominal size, self error, and all three length series in the axis's length
    unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
    readings must be removed before changing an axis's units; values are not
    converted automatically. To copy nominal sizes and calibrated self-errors
    from a master, expand the axis setup row and click **Load Master Readings**.
-   The axis must be empty and use the same unit system as the master.
-   Then enter the measured series. You can also enter readings manually.
+   The axis must be empty and use the same unit system as the master. Clear
+   affected readings before changing a saved master or its units. You can
+   save an incomplete Draft and finish the measured series later; only complete
+   rows contribute to results, and every row must be complete to send or issue.
 5. Average and deviation update while you enter readings and are recalculated
    on save. The engineer chooses **Submit for
    Approval**. The manager reviews the pending record and chooses **Approve &
@@ -123,6 +128,10 @@ the smoke checks.
   certificates are linked to those records. Review the migrated names and add
   master readings as needed; no readings are inferred. Archived PDFs keep
   their original labels and precision.
+- The device catalog update creates Device Types and Models from existing
+  certificate data and links open certificates. Review duplicate model names
+  if prior certificates recorded different ranges or specifications. Issued
+  and cancelled records retain their original values and PDF format.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -136,12 +145,12 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − slip size − signed self error`. Positive and negative values are kept, and measurements may repeat a slip size. Averages and deviations display four decimal places for Metric or five for Inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively) before report rounding.
+- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Calculated values display four decimal places in mm, five in inches, two in µm, and three in µin. Raw readings retain their entered precision.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
-  signed minimum and maximum to four decimals for Metric or five for Inches.
+  signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.
-  For a maximum of `4.0000 µm` and a minimum of `−4.6667 µm`, the maximum error is `8.6667 µm`.
+  For a maximum of `4.00 µm` and a minimum of `−4.67 µm`, the maximum error is `8.67 µm`.
 - Expanded uncertainties, MPE and report notes are entered from approved lab
   data. The issuing Company's ULR and the calibrator's name are captured at
   issuance. PDFs display the approver's name and QR status link. Accreditation

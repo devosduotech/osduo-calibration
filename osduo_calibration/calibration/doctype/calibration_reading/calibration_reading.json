@@ -14,9 +14,8 @@
   },
   {
    "fieldname": "nominal_mm",
-    "label": "Slip Size",
+    "label": "Nominal Size",
    "fieldtype": "Data",
-   "reqd": 1,
     "in_list_view": 1,
     "columns": 2
   },
@@ -39,7 +38,6 @@
    "fieldname": "series_1",
     "label": "Series 1",
    "fieldtype": "Data",
-   "reqd": 1,
     "in_list_view": 1,
     "columns": 1,
     "description": "For Frontal Squareness, enter measured squareness here and leave Series 2 and 3 blank."
@@ -57,6 +55,14 @@
     "fieldtype": "Data",
     "in_list_view": 1,
     "columns": 1
+  },
+  {
+   "fieldname": "source_calibration_master",
+   "label": "Loaded From Calibration Master",
+   "fieldtype": "Link",
+   "options": "Calibration Master",
+   "hidden": 1,
+   "read_only": 1
   },
   {
    "fieldname": "combination",
@@ -99,6 +105,7 @@
   "series_1",
   "series_2",
   "series_3",
+  "source_calibration_master",
   "combination",
   "average_mm",
   "deviation_length",

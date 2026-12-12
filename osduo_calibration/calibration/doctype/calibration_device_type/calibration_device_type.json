@@ -1,0 +1,18 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Device Type",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "title_field": "device_type",
+ "search_fields": "device_type",
+ "show_title_field_in_link": 1,
+ "field_order": ["device_type"],
+ "fields": [
+  {"fieldname": "device_type", "label": "Device Type", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1}
+ ],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "System Manager", "read": 1, "create": 1, "write": 1}
+ ]
+}

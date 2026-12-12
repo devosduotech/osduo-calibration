@@ -26,20 +26,31 @@ def decimal_value(value, label, places=8):
     return number
 
 
-def reading_values(row, group, unit_system=METRIC):
-    position = decimal_value(row.nominal_mm, "Nominal position")
-    if position < 0:
+def reading_values(row, group, unit_system=METRIC, *, allow_incomplete=False):
+    def read(value, label, places=8):
+        if value is None or not str(value).strip():
+            if allow_incomplete:
+                return None
+            raise ValueError(f"{label} is required.")
+        return decimal_value(value, label, places)
+
+    position = read(row.nominal_mm, "Nominal size")
+    if position is not None and position < 0:
         raise ValueError("Nominal position must be zero or greater.")
-    correction = decimal_value(row.self_error_length, "Self error", places=14)
-    first = decimal_value(row.series_1, "Series 1 / measured squareness")
+    correction = read(row.self_error_length, "Self error", places=14)
+    first = read(row.series_1, "Series 1 / measured squareness")
     if group == SQUARENESS:
         if row.series_2 not in (None, "") or row.series_3 not in (None, ""):
             raise ValueError("Enter the measured squareness in Series 1 and clear Series 2 and 3.")
         # Squareness Series 1 remains in the axis's error unit.
+        if None in (position, correction, first):
+            return None
         return position, None, first - correction * UNITS[unit_system][2]
 
-    second = decimal_value(row.series_2, "Series 2")
-    third = decimal_value(row.series_3, "Series 3")
+    second = read(row.series_2, "Series 2")
+    third = read(row.series_3, "Series 3")
+    if None in (position, correction, first, second, third):
+        return None
     average = (first + second + third) / 3
     deviation = average - position - correction
     return position, average, deviation * UNITS[unit_system][2]
@@ -52,6 +63,10 @@ def legacy_self_error_in_length(value, unit_system):
 
 def report_precision(unit_system):
     return 5 if unit_system == INCHES else 4
+
+
+def error_precision(unit_system):
+    return 3 if unit_system == INCHES else 2
 
 
 def summary(values, precision=2):
