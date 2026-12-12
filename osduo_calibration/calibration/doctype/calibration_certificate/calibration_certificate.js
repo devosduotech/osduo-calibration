@@ -115,21 +115,81 @@ frappe.ui.form.on("Calibration Result", {
         if (available) await frappe.model.set_value(cdt, cdn, "axis_number", available);
         refresh_reading_units(frm);
     },
-    axis_number: refresh_reading_units,
-    unit_system: refresh_reading_units,
-    measurement_group: refresh_reading_units,
+    axis_number: refresh_measurements,
+    unit_system: refresh_measurements,
+    measurement_group: refresh_measurements,
     results_remove: refresh_reading_units,
 });
+
+frappe.ui.form.on("Calibration Reading", {
+    nominal_mm: preview_reading,
+    self_error_length: preview_reading,
+    series_1: preview_reading,
+    series_2: preview_reading,
+    series_3: preview_reading,
+});
+
+function refresh_measurements(frm) {
+    refresh_reading_units(frm);
+    return Promise.all([...(frm.doc.readings || []), ...(frm.doc.axis_2_readings || [])]
+        .map(row => preview_reading(frm, row.doctype, row.name)));
+}
+
+function preview_reading(frm, cdt, cdn) {
+    const row = locals[cdt]?.[cdn];
+    if (!row || frm.doc.docstatus !== 0) return;
+    const axis = row.parentfield === "axis_2_readings" ? 2 : 1;
+    const setup = (frm.doc.results || []).find(result => Number(result.axis_number) === axis);
+    const numeric = value => {
+        if (value == null || !String(value).trim()) return null;
+        const number = Number(value);
+        return Number.isFinite(number) ? number : null;
+    };
+    const nominal = numeric(row.nominal_mm);
+    const correction = numeric(row.self_error_length);
+    const [first, second, third] = [row.series_1, row.series_2, row.series_3].map(numeric);
+    let avg = null;
+    let deviation = null;
+    if (setup?.measurement_group && nominal != null && nominal >= 0 && correction != null && first != null) {
+        if (setup.measurement_group === "Frontal Squareness") {
+            if (!String(row.series_2 ?? "").trim() && !String(row.series_3 ?? "").trim()) {
+                deviation = first / (setup.unit_system === "Inches" ? 1000000 : 1000) - correction;
+            }
+        } else if (second != null && third != null) {
+            avg = (first + second + third) / 3;
+            deviation = Math.abs(avg - nominal + correction);
+        }
+    }
+    // This is an immediate preview; the server recalculates at full decimal precision on save.
+    return frappe.model.set_value(cdt, cdn, { average_mm: avg, deviation_length: deviation });
+}
 
 function refresh_reading_units(frm) {
     for (const [axis, field] of [[1, "readings"], [2, "axis_2_readings"]]) {
         const setup = (frm.doc.results || []).find(row => Number(row.axis_number) === axis);
         const [length, error] = setup?.unit_system === "Inches" ? ["in", "µin"] : ["mm", "µm"];
-        const description = setup?.measurement_group === "Frontal Squareness"
-            ? __("Nominal position: {0}. Series 1, reference self error, and deviation: {1}. Leave Series 2 and 3 blank.", [length, error])
-            : __("Nominal position and Series 1–3: {0}. Reference self error and deviation: {1}.", [length, error]);
+        const legacy = frm.doc.docstatus !== 0 && !setup?.reference_standard_name;
+        const description = legacy
+            ? __("Archived readings. Slip sizes and length series: {0}. Archived self error and deviation: {1}.", [length, error])
+            : setup?.measurement_group === "Frontal Squareness"
+                ? __("Slip size, self error, and deviation: {0}. Series 1: {1}. Leave Series 2 and 3 blank.", [length, error])
+                : __("Readings, average, self error, and deviation: {0}. Axis summary: {1}.", [length, error]);
+        const grid = frm.get_field(field)?.grid;
+        for (const column of ["average_mm", "deviation_length"]) {
+            const docfield = grid?.get_docfield(column);
+            if (docfield) {
+                docfield.formatter = (value, df, options, row) => {
+                    const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
+                    const result = (frm.doc.results || []).find(item => Number(item.axis_number) === axisNo);
+                    if (column === "average_mm" && result?.measurement_group === "Frontal Squareness") return "";
+                    const precision = result?.unit_system === "Inches" ? 6 : 3;
+                    return frappe.form.formatters.Float(value, { ...df, precision },
+                        { ...options, always_show_decimals: true }, row);
+                };
+            }
+        }
         frm.set_df_property(field, "description", description);
-        frm.get_field(field)?.grid?.set_grid_description?.();
+        grid?.set_grid_description?.();
     }
 }
 
@@ -138,7 +198,7 @@ function sync_axis_rows(frm) {
     if (frm.doc.docstatus !== 0 || ![1, 2].includes(count)) return;
     if (count === 1 && !frm.doc.axis_2_readings?.length) {
         const second = (frm.doc.results || []).find(row => row.axis_number === 2);
-        if (second && !second.measurement_group && !second.uncertainty_um
+        if (second && !second.measurement_group && !second.reference_standard && !second.uncertainty_um
             && !second.mpe_base_um && !second.mpe_divisor) {
             frappe.model.clear_doc(second.doctype, second.name);
         }

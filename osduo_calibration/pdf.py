@@ -196,6 +196,17 @@ def certificate_pdf(doc, verification_url):
         c.setFont(REGULAR, 7.5)
         c.drawRightString(width - 42, 19, f"Page {c.getPageNumber()}")
 
+    standards = [
+        (axis_label(row), row.reference_standard_name)
+        for row in sorted(doc.results, key=lambda row: row.axis_number) if row.reference_standard_name
+    ]
+    reference_table = (
+        table(["Measurement Axis", "Reference Standard"], standards, [WIDTH * .44, WIDTH * .56])
+        if standards else
+        table(["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
+              [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
+               for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)])
+    )
     story = [
         details([
             ("Issuing Company", f"{issuer}\n{doc.issuer_address or ''}"),
@@ -230,9 +241,7 @@ def certificate_pdf(doc, verification_url):
               style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]),
         PageBreak(),
         *heading("Reference standards and traceability"),
-        table(["Reference Standard", "Serial No.", "Certificate No.", "Calibrated By", "Valid Until"],
-              [(r.standard_name, r.standard_serial, r.reference_certificate, r.provider, pdf_date(r.valid_until))
-               for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)]),
+        reference_table,
         *heading("Calibration results and expanded uncertainty"),
     ]
     results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
@@ -250,6 +259,18 @@ def certificate_pdf(doc, verification_url):
     for result in results:
         unit_system = result.unit_system or METRIC
         length_unit, error_unit, _ = UNITS[unit_system]
+        length_readings = bool(result.reference_standard_name)
+        reading_error_unit = length_unit if length_readings else error_unit
+        length_display_precision = 6 if unit_system == INCHES else 3
+
+        def self_error(row):
+            return row.self_error_length if length_readings else row.self_error_um
+
+        def deviation(row):
+            if length_readings:
+                return f"{row.deviation_length:.{length_display_precision}f}"
+            return f"{row.deviation_um:.2f}"
+
         if result.axis_number:
             readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
         else:
@@ -261,19 +282,19 @@ def certificate_pdf(doc, verification_url):
             story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
         if result.measurement_group == SQUARENESS:
             story.append(table(
-                [f"Height ({length_unit})", f"Master Self Error ({error_unit})",
-                 f"Measured Squareness ({error_unit})", f"Squareness Error ({error_unit})"],
-                [(r.nominal_mm, r.self_error_um, r.series_1, f"{r.deviation_um:.2f}") for r in readings],
+                [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
+                 f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
+                [(r.nominal_mm, self_error(r), r.series_1, deviation(r)) for r in readings],
                 [WIDTH / 4] * 4,
             ))
         else:
-            average_precision = 8 if unit_system == INCHES else 5
+            average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
             story.append(table(
-                [f"Nominal ({length_unit})", f"Self Error ({error_unit})", f"Series 1 ({length_unit})",
+                [f"Nominal ({length_unit})", f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
                  f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-                 f"Deviation ({error_unit})", "Slip Combination"],
-                [(r.nominal_mm, r.self_error_um, r.series_1, r.series_2, r.series_3,
-                  f"{r.average_mm:.{average_precision}f}", f"{r.deviation_um:.2f}", r.combination) for r in readings],
+                 f"Deviation ({reading_error_unit})", "Slip Combination"],
+                [(r.nominal_mm, self_error(r), r.series_1, r.series_2, r.series_3,
+                  f"{r.average_mm:.{average_precision}f}", deviation(r), r.combination) for r in readings],
                 [WIDTH / 8] * 8,
             ))
 

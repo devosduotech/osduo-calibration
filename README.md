@@ -32,14 +32,16 @@ the smoke checks.
    a **Naming Series**; the app assigns the certificate number at issuance,
    separately from the Frappe record ID. Select the instrument's **Make (Brand)**
    from ERPNext Brand records, then add the instrument, dates, calibration
-   conditions, and traceability. Set the next due date according to the
+   conditions. Set the next due date according to the
    customer's plan.
-3. Set **Measuring Axes** to 1 or 2. In **Measurement Axes and Results**, fill
+3. Set **Measuring Axes** to 1 or 2. In **Measurement Axes, Reference and Results**, fill
    in one row for each axis. **Axis No.** is editable and matches the readings
    table of the same number; use each axis number once. Choose the measurement group that fits the
    instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
-   for each axis and enter its approved expanded uncertainty, coverage
-   factor, and confidence level. Set **Unit System** for each axis before
+   for each axis. Select one **Reference Standard** per axis. A Calibration
+   Manager can maintain the list from **Reference Standards** in the workspace.
+   Enter the approved expanded uncertainty, coverage factor, and confidence
+   level. Set **Unit System** for each axis before
    entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
    Enter the MPE constant in the axis's error unit
    and an optional divisor for the formula `constant + L / divisor`, where
@@ -48,12 +50,14 @@ the smoke checks.
 4. Enter one or more nominal readings in **Axis 1 Readings**, and in
    **Axis 2 Readings** if the device has two axes. The table's axis determines
    the measurement group; do not set it on individual readings. Enter the
-   three series in the axis's length unit and reference self error in its
-   error unit. For Frontal Squareness, enter the measured value in the error
+   slip size, self error, and all three length series in the axis's length
+   unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
    readings must be removed before changing an axis's units; values are not
-   converted automatically.
-5. Save the draft to compute deviations. The engineer chooses **Submit for
+   converted automatically. Reference Standards currently store the name only;
+   enter the slip size and calibrated self error manually for now.
+5. Average and deviation update while you enter readings and are recalculated
+   on save. The engineer chooses **Submit for
    Approval**. The manager reviews the pending record and chooses **Approve &
    Issue**. This records the approving account and freezes the customer and
    issuer details. Use
@@ -97,6 +101,10 @@ the smoke checks.
   Brand. Unmatched pending records return to Draft for Brand selection.
   Earlier readings are interpreted as Metric; archived makes and units are
   unchanged.
+- The Reference Standards update returns pending certificates without an axis
+  reference to Draft. It converts old draft self errors to mm or inches and
+  reverses the old length-correction sign to match the new addition formula.
+  Issued certificates retain their original reference details and reading units.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -110,8 +118,8 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Length deviation is `(mean of three readings − nominal position) × conversion factor − reference self error`. The factor is 1,000 for mm to µm and 1,000,000 for inches to µin.
-- Squareness deviation is `measured value − master self error`, both in the selected error unit.
+- Per-row length deviation is `|unrounded mean of three series − slip size + signed self error|`, shown in mm or inches. The summary uses µm or µin (multiply by 1,000 or 1,000,000 respectively), before report rounding.
+- Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The summary uses the minimum and maximum deviations rounded to two decimals,
   then subtracts the minimum from the maximum to match the supplied reports.
 - Expanded uncertainties, MPE and report notes are entered from approved lab

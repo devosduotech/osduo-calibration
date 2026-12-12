@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Reference Standard",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "autoname": "field:standard_name",
+ "title_field": "standard_name",
+ "field_order": ["standard_name"],
+ "fields": [
+  {
+   "fieldname": "standard_name",
+   "label": "Reference Standard",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "System Manager", "read": 1, "create": 1, "write": 1}
+ ]
+}

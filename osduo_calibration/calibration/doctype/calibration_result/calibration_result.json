@@ -21,7 +21,7 @@
     "reqd": 1,
     "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
     "in_list_view": 1,
-    "columns": 3
+    "columns": 2
    },
    {
     "fieldname": "unit_system",
@@ -32,6 +32,22 @@
     "columns": 2,
     "in_list_view": 1,
     "description": "Choose before entering readings, MPE, and uncertainty."
+   },
+   {
+    "fieldname": "reference_standard",
+    "label": "Reference Standard",
+    "fieldtype": "Link",
+    "options": "Calibration Reference Standard",
+    "in_list_view": 1,
+    "columns": 2
+   },
+   {
+    "fieldname": "reference_standard_name",
+    "label": "Reference Standard at Issue",
+    "fieldtype": "Data",
+    "read_only": 1,
+    "hidden": 1,
+    "no_copy": 1
    },
   {
    "fieldname": "mpe_base_um",
@@ -51,7 +67,7 @@
    "fieldtype": "Data",
    "reqd": 1,
     "in_list_view": 1,
-    "columns": 2,
+    "columns": 1,
     "description": "Use the axis's error unit."
   },
   {
@@ -96,6 +112,8 @@
    "axis_number",
    "measurement_group",
    "unit_system",
+   "reference_standard",
+   "reference_standard_name",
   "mpe_base_um",
   "mpe_divisor",
   "uncertainty_um",

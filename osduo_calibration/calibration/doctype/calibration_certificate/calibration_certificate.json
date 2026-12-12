@@ -266,18 +266,19 @@
    "fieldtype": "Section Break"
   },
   {
-   "fieldname": "traceability",
-   "label": "Reference Standards",
-   "fieldtype": "Table",
-   "reqd": 1,
+    "fieldname": "traceability",
+    "label": "Archived Reference Standards",
+    "fieldtype": "Table",
+    "read_only": 1,
+    "depends_on": "eval:doc.docstatus > 0 && doc.traceability && doc.traceability.length && !doc.results?.[0]?.reference_standard",
    "options": "Calibration Traceability"
   },
   {
    "fieldname": "results",
-   "label": "Measurement Axes and Results",
+    "label": "Measurement Axes, Reference and Results",
    "fieldtype": "Table",
    "reqd": 1,
-   "description": "Use one row per measuring axis. Axis No. matches the readings table; choose the measurement group and unit system for each axis.",
+    "description": "Use one row per measuring axis. Axis No. matches the readings table. Choose the measurement group, unit system, and reference standard for each axis.",
    "options": "Calibration Result"
   },
   {

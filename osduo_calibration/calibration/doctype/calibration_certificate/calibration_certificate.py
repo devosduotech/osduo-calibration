@@ -11,7 +11,8 @@ from frappe.utils import get_fullname, getdate
 from frappe.utils.data import strip_html
 
 from osduo_calibration.calculations import (
-    GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, mpe_values, reading_values, summary,
+    GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
+    mpe_values, reading_values, summary,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
@@ -92,6 +93,11 @@ class CalibrationCertificate(Document):
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
+            row.reference_standard_name = None
+            if row.reference_standard:
+                standard = frappe.get_doc("Calibration Reference Standard", row.reference_standard)
+                standard.check_permission("read")
+                row.reference_standard_name = standard.standard_name
             deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations))) if deviations else (None, None, None)
@@ -115,6 +121,9 @@ class CalibrationCertificate(Document):
                     raise ValueError(
                         f"This legacy reading belongs to {row.measurement_group}; move it to the matching axis."
                     )
+                if (self.is_new() and self.amended_from and row.self_error_length in (None, "")
+                        and row.self_error_um not in (None, "")):
+                    row.self_error_length = legacy_self_error_in_length(row.self_error_um, group, unit_system)
                 position, average, deviation = reading_values(row, group, unit_system)
                 if position in positions:
                     raise ValueError("Nominal positions must be unique within each axis.")
@@ -124,6 +133,7 @@ class CalibrationCertificate(Document):
             deviations.append(deviation)
             row.average_mm = float(average) if average is not None else None
             row.deviation_um = float(deviation)
+            row.deviation_length = float(deviation / UNITS[unit_system][2])
             # Legacy records use this field for archived PDFs; new readings do not.
             row.measurement_group = None
         return deviations
@@ -251,13 +261,12 @@ class CalibrationCertificate(Document):
 
     def validate_issuance_details(self):
         for row in self.results:
+            if not row.reference_standard:
+                frappe.throw(_("Select a Reference Standard for Axis {0}.").format(row.axis_number))
             if not self.get(READINGS_BY_AXIS[row.axis_number]):
                 frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
             if row.measurement_group in (HEIGHT, SQUARENESS) and row.mpe_base_um in (None, ""):
                 frappe.throw(_("Enter the MPE constant for {0}.").format(row.measurement_group))
-        for row in self.traceability:
-            if getdate(row.valid_until) < getdate(self.calibration_date):
-                frappe.throw(_("Reference standard in row {0} expired before calibration.").format(row.idx))
 
     def before_submit(self):
         self.validate_issuance_details()

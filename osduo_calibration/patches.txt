@@ -5,3 +5,4 @@ osduo_calibration.patches.preserve_legacy_issuer
 osduo_calibration.patches.return_pending_without_calibrator
 osduo_calibration.patches.migrate_measurement_axes_and_series
 osduo_calibration.patches.link_draft_brands
+osduo_calibration.patches.migrate_reading_length_units

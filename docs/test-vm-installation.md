@@ -71,8 +71,10 @@ before migrating older calibration records.
    try selecting a submitted Sales Order and verify it fills in the Company,
    customer, address, and Customer PO Number when those values are on the
    order. Select an ERPNext Brand for the instrument's Make. Set the number
-   of measuring axes, choose a measurement group and unit system for each
-   numbered axis, and enter readings in its corresponding table. The signed-in engineer should
+   of measuring axes. Choose a group, unit system, and reference standard for
+   each numbered axis. Enter slip size, self error and the series in the
+   corresponding readings table and confirm average and deviation update.
+   The signed-in engineer should
    be selected by default. Choose a naming series, then select **Submit for Approval**.
 3. As the manager, select **Approve & Issue**. Confirm the certificate number
    follows the series configured in **Document Naming Settings**. Download the

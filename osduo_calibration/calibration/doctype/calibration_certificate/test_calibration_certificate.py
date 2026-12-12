@@ -26,7 +26,7 @@ except ImportError:  # Frappe v15
 # The suite builds its own sales/accounting fixtures. Avoid loading unrelated
 # ERPNext test datasets on a restored site.
 IGNORE_TEST_RECORD_DEPENDENCIES = ["Workflow State", "Sales Order", "Company", "Customer", "Address",
-                                   "Sales Invoice", "User"]
+                                   "Sales Invoice", "User", "Calibration Reference Standard"]
 
 
 class TestCalibrationCertificate(IntegrationTestCase):
@@ -56,6 +56,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Price List", price_list_name=f"OSDuo Selling {code}", selling=1, currency="INR",
         ).insert().name
         cls.brand = frappe.get_doc(doctype="Brand", brand=f"OSDuo Brand {code}").insert().name
+        cls.standard = frappe.get_doc(
+            doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
+        ).insert().name
         cls.engineer = cls.make_user(f"cal-engineer-{code}@example.test", ENGINEER, "Sales User", "Accounts User")
         cls.manager = cls.make_user(f"cal-manager-{code}@example.test", MANAGER, "Sales User", "Accounts User")
         cls.sales_user = cls.make_user(f"cal-sales-{code}@example.test", "Sales Manager")
@@ -115,11 +118,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             procedure_reference="LAB-01", reference_method="Comparison", temperature="20",
             relative_humidity="40",
-            traceability=[dict(standard_name="Gauge block", standard_serial="STD-001",
-                               reference_certificate="STD-CAL", provider="Lab", valid_until=add_days(nowdate(), 60))],
             results=[dict(measurement_group="Height", mpe_base_um="2", uncertainty_um="1",
-                          coverage_factor="2", confidence_percent="95")],
-            readings=[dict(nominal_mm="10", self_error_um="0",
+                          coverage_factor="2", confidence_percent="95", reference_standard=self.standard)],
+            readings=[dict(nominal_mm="10", self_error_length="0",
                            series_1="10.001", series_2="10.001", series_3="10.001")],
         )
         return frappe.get_doc({**values, **overrides})
@@ -152,6 +153,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"
         })
         self.assertEqual(shortcuts["Calibration Certificate"].link_to, "Calibration Certificate")
+        self.assertEqual(shortcuts["Reference Standards"].link_to, "Calibration Reference Standard")
         for label, field, value in (
             ("Pending Approval", "workflow_state", PENDING),
             ("Issued Certificates", "docstatus", 1),
@@ -368,10 +370,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(single.readings[0].deviation_um, 3.5)
 
     def test_explicit_axis_numbers_and_mixed_units(self):
-        quality = dict(mpe_base_um="20", uncertainty_um="1", coverage_factor="2", confidence_percent="95")
+        quality = dict(mpe_base_um="20", uncertainty_um="1", coverage_factor="2", confidence_percent="95",
+                       reference_standard=self.standard)
 
         def reading(nominal, value, correction="0"):
-            return dict(nominal_mm=nominal, self_error_um=correction,
+            return dict(nominal_mm=nominal, self_error_length=correction,
                         series_1=value, series_2=value, series_3=value)
 
         doc = self.issue(
@@ -380,7 +383,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 dict(axis_number=2, measurement_group="Height", unit_system="Metric", **quality),
                 dict(axis_number=1, measurement_group="X Axis", unit_system="Inches", **quality),
             ],
-            readings=[reading("1", "1.000004", "1"), reading("2", "2.000008", "1")],
+            readings=[reading("1", "1.000004", "-0.000001"), reading("2", "2.000008", "-0.000001")],
             axis_2_readings=[reading("10", "10.003")],
         )
         by_axis = {row.axis_number: row for row in doc.results}
@@ -389,8 +392,62 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.readings[0].average_mm, 1.000004)
         pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
-        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "3.00 µm", "1.00000400"):
+        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "3.00 µm", "0.000003", self.standard):
             self.assertIn(label, text)
+
+    def test_sample_readings_and_axis_reference(self):
+        def reading(slip, error, series):
+            return dict(nominal_mm=slip, self_error_length=error,
+                        series_1=series[0], series_2=series[1], series_3=series[2])
+
+        rows = [
+            reading("0", "0", ["0.001", "0.001", "0.001"]),
+            reading("50", "-0.002", ["50.001", "50.001", "49.998"]),
+            reading("100", "0.003", ["100.002", "100.001", "99.999"]),
+        ]
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(readings=rows)
+        draft.results[0].reference_standard = None
+        draft.insert()
+        self.assertEqual([f"{row.average_mm:.3f}" for row in draft.readings], ["0.001", "50.000", "100.001"])
+        self.assertEqual([f"{row.deviation_length:.3f}" for row in draft.readings], ["0.001", "0.002", "0.004"])
+        summary = draft.results[0]
+        self.assertEqual((summary.minimum_um, summary.maximum_um, summary.span_um), (1, 3.67, 2.67))
+        with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard for Axis 1"):
+            self.action(draft, SEND, self.engineer)
+        draft.reload().results[0].reference_standard = self.standard
+        draft.save()
+        self.action(draft, SEND, self.engineer)
+        self.action(draft, ISSUE, self.manager)
+        self.assertEqual(draft.results[0].reference_standard_name, self.standard)
+        self.assertFalse(draft.traceability)
+
+    def test_migrate_pending_reference_and_length_units(self):
+        from osduo_calibration.patches.migrate_reading_length_units import execute
+
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        self.action(draft, SEND, self.engineer)
+        square = self.make_certificate(readings=[
+            dict(nominal_mm="10", self_error_length="0", series_1="3"),
+        ])
+        square.results[0].measurement_group = "Frontal Squareness"
+        square.insert()
+        archived = self.issue()
+        frappe.set_user("Administrator")
+        for doc in (draft, square, archived):
+            row = doc.readings[0]
+            frappe.db.set_value(row.doctype, row.name, {"self_error_um": "-2", "self_error_length": None})
+            result = doc.results[0]
+            frappe.db.set_value(result.doctype, result.name, {"reference_standard": None,
+                                                            "reference_standard_name": None})
+        execute()
+        self.assertEqual((draft.reload().workflow_state, draft.readings[0].self_error_length), (DRAFT, "0.002"))
+        self.assertAlmostEqual(draft.readings[0].deviation_length, .003)
+        self.assertEqual(square.reload().readings[0].self_error_length, "-0.002")
+        self.assertAlmostEqual(square.readings[0].deviation_length, .005)
+        self.assertEqual((archived.reload().workflow_state, archived.readings[0].self_error_um), (ISSUED, "-2"))
+        self.assertFalse(archived.readings[0].self_error_length)
 
     def test_unit_changes_do_not_reinterpret_saved_readings(self):
         frappe.set_user(self.engineer)
@@ -444,9 +501,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.set_user(self.engineer)
         doc = self.make_certificate(measuring_axes=2, results=[
             dict(measurement_group=group, mpe_base_um="2", uncertainty_um="1",
-                 coverage_factor="2", confidence_percent="95")
+                 coverage_factor="2", confidence_percent="95", reference_standard=self.standard)
             for group in ("Height", "Frontal Squareness")
-        ], axis_2_readings=[dict(nominal_mm="10", self_error_um="0", series_1="3")]).insert()
+        ], axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="3")]).insert()
         self.action(doc, SEND, self.engineer)
         issued = self.issue()
         token, number = issued.verification_token, issued.certificate_number

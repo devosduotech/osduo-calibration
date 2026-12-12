@@ -14,17 +14,24 @@
   },
   {
    "fieldname": "nominal_mm",
-    "label": "Nominal Position",
+    "label": "Slip Size",
    "fieldtype": "Data",
    "reqd": 1,
     "in_list_view": 1,
     "columns": 2
   },
   {
-   "fieldname": "self_error_um",
-    "label": "Reference Self Error",
-   "fieldtype": "Data",
-   "reqd": 1,
+    "fieldname": "self_error_um",
+    "label": "Archived Self Error",
+    "fieldtype": "Data",
+    "read_only": 1,
+    "depends_on": "eval:doc.docstatus > 0 && !doc.self_error_length"
+  },
+  {
+    "fieldname": "self_error_length",
+    "label": "Self Error",
+    "fieldtype": "Data",
+    "depends_on": "eval:doc.docstatus === 0 || doc.self_error_length",
     "in_list_view": 1,
     "columns": 2
   },
@@ -34,7 +41,7 @@
    "fieldtype": "Data",
    "reqd": 1,
     "in_list_view": 1,
-    "columns": 2,
+    "columns": 1,
     "description": "For Frontal Squareness, enter measured squareness here and leave Series 2 and 3 blank."
   },
   {
@@ -57,18 +64,29 @@
    "fieldtype": "Data"
   },
   {
-   "fieldname": "average_mm",
+    "fieldname": "average_mm",
     "label": "Average",
    "fieldtype": "Float",
    "precision": "8",
-   "read_only": 1
+    "read_only": 1,
+    "in_list_view": 1,
+    "columns": 1
   },
   {
-   "fieldname": "deviation_um",
+    "fieldname": "deviation_um",
+    "label": "Archived Deviation",
+    "fieldtype": "Float",
+    "precision": "8",
+    "read_only": 1,
+    "depends_on": "eval:doc.docstatus > 0 && !doc.self_error_length"
+  },
+  {
+    "fieldname": "deviation_length",
     "label": "Deviation",
-   "fieldtype": "Float",
-   "precision": "8",
-   "read_only": 1,
+    "fieldtype": "Float",
+    "depends_on": "eval:doc.docstatus === 0 || doc.self_error_length",
+    "precision": "8",
+    "read_only": 1,
     "in_list_view": 1,
     "columns": 2
   }
@@ -76,12 +94,14 @@
   "field_order": [
   "measurement_group",
   "nominal_mm",
+  "self_error_length",
   "self_error_um",
   "series_1",
   "series_2",
   "series_3",
   "combination",
   "average_mm",
+  "deviation_length",
   "deviation_um"
  ],
  "permissions": []
