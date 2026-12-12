@@ -1,5 +1,4 @@
 import re
-from collections import defaultdict
 from html import unescape
 from secrets import token_urlsafe
 
@@ -7,11 +6,12 @@ import frappe
 from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.model.document import Document
+from frappe.model.naming import make_autoname
 from frappe.utils import get_fullname, getdate
 from frappe.utils.data import strip_html
 
 from osduo_calibration.calculations import (
-    AXES, GROUPS, HEIGHT, SQUARENESS, decimal_value, mpe_values, reading_values, summary,
+    GROUPS, HEIGHT, SQUARENESS, decimal_value, mpe_values, reading_values, summary,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
@@ -19,11 +19,14 @@ from osduo_calibration.workflow import (
     require_role, require_workflow_action,
 )
 
+READINGS_BY_AXIS = {1: "readings", 2: "axis_2_readings"}
+
 
 class CalibrationCertificate(Document):
     def validate(self):
-        self.certificate_number = (self.certificate_number or "").strip() or None
+        self.certificate_number = None
         self.validate_workflow_action()
+        self.validate_certificate_series()
         order = self.validate_sales_order()
         if order:
             self.customer = self.customer or order.customer
@@ -32,6 +35,8 @@ class CalibrationCertificate(Document):
             self.customer_reference = order.po_no
         if not self.company:
             frappe.throw(_("Select an issuing Company."))
+        if self.is_new() and not self.calibrated_by_user and ENGINEER in frappe.get_roles():
+            self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
         self.set_company_ulr()
         self.set_customer_snapshots()
@@ -47,31 +52,25 @@ class CalibrationCertificate(Document):
             frappe.throw(_("Issue date must be on or after the calibration date."))
         if self.calibration_date and self.due_date and getdate(self.due_date) <= getdate(self.calibration_date):
             frappe.throw(_("The next due date must be after the calibration date."))
+        if self.is_new() and self.amended_from:
+            map_legacy_axes(self)
         if self.measuring_axes not in (1, 2):
             frappe.throw(_("Enter one or two measuring axes."))
-
-        deviations = defaultdict(list)
-        positions = defaultdict(set)
-        for row in self.readings:
-            if row.measurement_group not in GROUPS:
-                frappe.throw(_("Select a valid measurement group on reading row {0}.").format(row.idx))
-            try:
-                position, average, deviation = reading_values(row)
-                if position in positions[row.measurement_group]:
-                    raise ValueError("Nominal positions must be unique within each group.")
-            except ValueError as error:
-                frappe.throw(_("Reading row {0}: {1}").format(row.idx, str(error)))
-            positions[row.measurement_group].add(position)
-            deviations[row.measurement_group].append(deviation)
-            row.average_mm = float(average) if average is not None else None
-            row.deviation_um = float(deviation)
-
-        seen = set()
-        for row in self.results:
+        if len(self.results) != self.measuring_axes:
+            frappe.throw(_("Enter exactly one measurement setup row per measuring axis."))
+        if self.measuring_axes == 1 and self.axis_2_readings:
+            frappe.throw(_("Remove or move the Axis 2 readings before reducing the number of axes."))
+        axes = set()
+        for index, row in enumerate(self.results, 1):
+            axis = row.axis_number or index
+            if axis in axes or not 1 <= axis <= self.measuring_axes:
+                frappe.throw(_("Each measurement setup row needs a distinct axis number from 1 to Measuring Axes."))
+            row.axis_number = axis
+            axes.add(axis)
             group = row.measurement_group
             try:
-                if group in seen or group not in GROUPS:
-                    raise ValueError("Choose a valid measurement group once.")
+                if group not in GROUPS:
+                    raise ValueError("Choose a valid measurement group.")
                 if decimal_value(row.uncertainty_um, "Expanded uncertainty") <= 0:
                     raise ValueError("Expanded uncertainty must be greater than zero.")
                 if decimal_value(row.coverage_factor, "Coverage factor") <= 0:
@@ -81,13 +80,41 @@ class CalibrationCertificate(Document):
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
-            seen.add(group)
+            deviations = self.calculate_readings(axis, group)
             row.minimum_um, row.maximum_um, row.span_um = (
-                tuple(map(float, summary(deviations[group])))
-                if deviations[group] else (None, None, None)
+                tuple(map(float, summary(deviations))) if deviations else (None, None, None)
             )
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
+
+    def validate_certificate_series(self):
+        if not self.naming_series:
+            self.naming_series = self.meta.get_field("naming_series").default
+        options = self.meta.get_naming_series_options()
+        if not self.naming_series or self.naming_series not in options:
+            frappe.throw(_("Select a configured Calibration Certificate Naming Series."))
+
+    def calculate_readings(self, axis, group):
+        deviations = []
+        positions = set()
+        for row in self.get(READINGS_BY_AXIS[axis]):
+            try:
+                if row.measurement_group and row.measurement_group != group:
+                    raise ValueError(
+                        f"This legacy reading belongs to {row.measurement_group}; move it to the matching axis."
+                    )
+                position, average, deviation = reading_values(row, group)
+                if position in positions:
+                    raise ValueError("Nominal positions must be unique within each axis.")
+            except ValueError as error:
+                frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
+            positions.add(position)
+            deviations.append(deviation)
+            row.average_mm = float(average) if average is not None else None
+            row.deviation_um = float(deviation)
+            # Legacy records use this field for archived PDFs; new readings do not.
+            row.measurement_group = None
+        return deviations
 
     def validate_workflow_action(self):
         previous = self.get_doc_before_save()
@@ -204,18 +231,9 @@ class CalibrationCertificate(Document):
                 frappe.throw(_("Issued certificate rows cannot be changed."), frappe.UpdateAfterSubmitError)
 
     def validate_issuance_details(self):
-        if not self.certificate_number:
-            frappe.throw(_("Enter a unique Certificate Number before submitting."))
-
-        groups = {row.measurement_group for row in self.readings}
-        results = {row.measurement_group for row in self.results}
-        allowed = ({HEIGHT}, {HEIGHT, SQUARENESS}) if self.measuring_axes == 1 else (set(AXES),)
-        if groups != results or groups not in allowed:
-            frappe.throw(_(
-                "Enter matching readings and results for Height with optional Frontal Squareness, "
-                "or for both X Axis and Z Axis on a two-axis instrument."
-            ))
         for row in self.results:
+            if not self.get(READINGS_BY_AXIS[row.axis_number]):
+                frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
             if row.measurement_group in (HEIGHT, SQUARENESS) and row.mpe_base_um in (None, ""):
                 frappe.throw(_("Enter the MPE constant for {0}.").format(row.measurement_group))
         for row in self.traceability:
@@ -234,6 +252,33 @@ class CalibrationCertificate(Document):
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)
         self.verification_token = token_urlsafe(24)
+        self.certificate_number = make_autoname(self.naming_series, doc=self)
+        if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
+            frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
+
+
+def map_legacy_axes(doc):
+    """Split old grouped readings on a draft or amendment, without dropping incomplete data."""
+    if doc.axis_2_readings or not 1 <= len(doc.results) <= 2 or any(row.axis_number for row in doc.results):
+        return False
+    axes = {row.measurement_group: i for i, row in enumerate(doc.results, 1)}
+    if len(axes) != len(doc.results) or not set(axes).issubset(GROUPS):
+        return False
+    if any(row.measurement_group not in axes for row in doc.readings):
+        return False
+
+    grouped = {axis: [] for axis in READINGS_BY_AXIS}
+    for row in doc.readings:
+        grouped[axes[row.measurement_group]].append(row)
+        row.measurement_group = None
+    for row in doc.results:
+        row.axis_number = axes[row.measurement_group]
+    for axis, table in READINGS_BY_AXIS.items():
+        doc.set(table, grouped[axis])
+        for index, row in enumerate(doc.get(table), 1):
+            row.idx = index
+    doc.measuring_axes = max(doc.measuring_axes or 1, len(doc.results))
+    return True
 
 
 @frappe.whitelist()

@@ -17,13 +17,13 @@ def decimal_value(value, label):
     return number
 
 
-def reading_values(row):
+def reading_values(row, group):
     position = decimal_value(row.nominal_mm, "Nominal position")
     if position < 0:
         raise ValueError("Nominal position must be zero or greater.")
     correction = decimal_value(row.self_error_um, "Reference self error")
     first = decimal_value(row.series_1, "Series 1 / measured squareness")
-    if row.measurement_group == SQUARENESS:
+    if group == SQUARENESS:
         if row.series_2 not in (None, "") or row.series_3 not in (None, ""):
             raise ValueError("Enter the measured squareness in Series 1 and clear Series 2 and 3.")
         return position, None, first - correction

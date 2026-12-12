@@ -47,27 +47,30 @@ frappe.ui.form.on("Calibration Certificate", {
         }
     },
 
-    onload(frm) {
-        if (!frm.is_new() || !frm.doc.amended_from) return;
-
-        // Frappe can copy fields on Amend despite no_copy.
-        const original = frappe.get_doc(frm.doctype, frm.doc.amended_from);
-        if (!frm._osduo_amendment_initialized) {
+    async onload(frm) {
+        if (!frm.is_new()) return;
+        if (frm.doc.amended_from && !frm._osduo_amendment_initialized) {
             frm._osduo_amendment_initialized = true;
-            const fields = {
+            // Frappe can copy fields on Amend despite no_copy.
+            await frm.set_value({
                 workflow_state: "Draft",
+                certificate_number: null,
                 authorized_by: null,
                 authorized_user: null,
                 verification_token: null,
                 issuer_name: null,
                 issuer_address: null,
                 sales_invoice: null,
-            };
-            if (original && frm.doc.certificate_number === original.certificate_number) {
-                fields.certificate_number = null;
-            }
-            return frm.set_value(fields);
+            });
         }
+        if (!frm.doc.calibrated_by_user && frappe.user.has_role("Calibration Engineer")) {
+            await frm.set_value("calibrated_by_user", frappe.session.user);
+        }
+        if (!frm.doc.results?.length && !frm.doc.readings?.length) sync_axis_rows(frm);
+    },
+
+    measuring_axes(frm) {
+        sync_axis_rows(frm);
     },
 
     customer(frm) {
@@ -101,3 +104,31 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.add_custom_button(__("Sticker PDF"), () => openPdf("sticker"));
     },
 });
+
+frappe.ui.form.on("Calibration Result", {
+    results_add(frm, cdt, cdn) {
+        const row = locals[cdt][cdn];
+        const used = new Set(frm.doc.results.filter(item => item.name !== cdn)
+            .map(item => item.axis_number || item.idx));
+        const available = [1, 2].find(axis => axis <= frm.doc.measuring_axes && !used.has(axis));
+        if (available) return frappe.model.set_value(cdt, cdn, "axis_number", available);
+    },
+});
+
+function sync_axis_rows(frm) {
+    const count = Number(frm.doc.measuring_axes);
+    if (frm.doc.docstatus !== 0 || ![1, 2].includes(count)) return;
+    if (count === 1 && !frm.doc.axis_2_readings?.length) {
+        const second = (frm.doc.results || []).find(row => row.axis_number === 2);
+        if (second && !second.measurement_group && !second.uncertainty_um
+            && !second.mpe_base_um && !second.mpe_divisor) {
+            frappe.model.clear_doc(second.doctype, second.name);
+        }
+    }
+    const used = new Set((frm.doc.results || []).map(row => row.axis_number || row.idx));
+    for (let axis = 1; axis <= count; axis++) {
+        if (!used.has(axis)) frm.add_child("results", { axis_number: axis });
+    }
+    // Filled setup rows and readings are never discarded when reducing the axes.
+    frm.refresh_field("results");
+}

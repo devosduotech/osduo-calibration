@@ -141,13 +141,17 @@ class DeviationPlot(Flowable):
             c.circle(x(position), y(value), 1.9, stroke=0, fill=1)
 
 
+def axis_label(result):
+    return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
+
+
 def result_text(result):
     base, divisor = mpe_values(result)
     limit = f"{base:g} µm" if base is not None else "—"
     if divisor:
         limit = f"{base:g} + L / {divisor:g} µm"
     return [
-        result.measurement_group, limit, f"{result.minimum_um:.2f}", f"{result.maximum_um:.2f}",
+        axis_label(result), limit, f"{result.minimum_um:.2f}", f"{result.maximum_um:.2f}",
         f"{result.span_um:.2f}",
         f"±{result.uncertainty_um} µm, k={result.coverage_factor}, {result.confidence_percent}%",
     ]
@@ -227,7 +231,7 @@ def certificate_pdf(doc, verification_url):
                for r in doc.traceability], [WIDTH * x for x in (.25, .13, .20, .23, .19)]),
         *heading("Calibration results and expanded uncertainty"),
     ]
-    results = sorted(doc.results, key=lambda row: GROUPS.index(row.measurement_group))
+    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
     story.append(table(
         ["Measurement", "MPE", "Min. (µm)", "Max. (µm)", "Max. Error (µm)", "Uncertainty"],
         [result_text(row) for row in results],
@@ -236,11 +240,12 @@ def certificate_pdf(doc, verification_url):
     if doc.report_notes:
         story.extend([*heading("Report notes"), p(doc.report_notes)])
     for result in results:
-        readings = sorted(
-            (r for r in doc.readings if r.measurement_group == result.measurement_group),
-            key=lambda r: float(r.nominal_mm),
-        )
-        story.extend([PageBreak(), *heading(f"Freedom from bias · {result.measurement_group}"),
+        if result.axis_number:
+            readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
+        else:
+            readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
+        readings = sorted(readings, key=lambda row: float(row.nominal_mm))
+        story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}"),
                       DeviationPlot(readings, result)])
         if result.mpe_base_um not in (None, ""):
             story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])

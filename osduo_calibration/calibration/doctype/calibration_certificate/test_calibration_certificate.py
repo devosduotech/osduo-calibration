@@ -108,17 +108,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
     def make_certificate(self, **overrides):
         values = dict(
             doctype="Calibration Certificate", sales_order=self.order.name, customer=self.customer,
-            address=self.address, certificate_number="CAL-" + frappe.generate_hash(length=10),
+            address=self.address,
             calibration_date=nowdate(), issue_date=nowdate(), due_date=add_days(nowdate(), 30),
             instrument_make="Example", instrument_model="HG", oem_serial="001", measuring_range="10 mm",
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             procedure_reference="LAB-01", reference_method="Comparison", temperature="20",
-            relative_humidity="40", calibrated_by_user=self.engineer,
+            relative_humidity="40",
             traceability=[dict(standard_name="Gauge block", standard_serial="STD-001",
                                reference_certificate="STD-CAL", provider="Lab", valid_until=add_days(nowdate(), 60))],
             results=[dict(measurement_group="Height", mpe_base_um="2", uncertainty_um="1",
                           coverage_factor="2", confidence_percent="95")],
-            readings=[dict(measurement_group="Height", nominal_mm="10", self_error_um="0",
+            readings=[dict(nominal_mm="10", self_error_um="0",
                            series_1="10.001", series_2="10.001", series_3="10.001")],
         )
         return frappe.get_doc({**values, **overrides})
@@ -170,7 +170,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             elif field.fieldtype == "Table":
                 self.assertEqual(columns, 1, field.fieldname)
                 tables.add(field.fieldname)
-        self.assertEqual(tables, {"readings", "results", "traceability"})
+        self.assertEqual(tables, {"readings", "axis_2_readings", "results", "traceability"})
 
     def verify(self, token):
         frappe.local.form_dict = frappe._dict(token=token)
@@ -232,6 +232,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "enabled user with the Calibration Engineer"):
             self.make_certificate(calibrated_by_user=self.manager).insert()
         doc = self.issue()
+        self.assertEqual(doc.calibrated_by_user, self.engineer)
         self.assertEqual(doc.calibrated_by, get_fullname(self.engineer))
 
     def test_company_ulr_validity_and_issued_snapshot(self):
@@ -307,16 +308,93 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.readings[0].deviation_um, 1)
         self.assertEqual(doc.issuer_name, self.company)
 
-    def test_approval_requires_number_and_valid_results(self):
-        frappe.set_user(self.engineer)
-        doc = self.make_certificate(certificate_number=None).insert()
-        with self.assertRaisesRegex(frappe.ValidationError, "Certificate Number"):
+    def test_naming_settings_allocate_only_at_issue(self):
+        from frappe.core.doctype.document_naming_settings.document_naming_settings import (
+            DocumentNamingSettings,
+        )
+
+        series = "CALTEST-.####"
+        frappe.db.savepoint("test_certificate_series")
+        try:
+            DocumentNamingSettings.set_series_options_in_meta(
+                frappe.get_doc("Document Naming Settings"), "Calibration Certificate", series,
+            )
+            frappe.set_user(self.engineer)
+            doc = self.make_certificate(certificate_number="NOT-A-SERIES-NUMBER").insert()
+            self.assertFalse(doc.certificate_number)
             self.action(doc, SEND, self.engineer)
+            self.assertFalse(doc.certificate_number)
+            self.action(doc, ISSUE, self.manager)
+            self.assertRegex(doc.certificate_number, r"^CALTEST-\d{4}$")
+            self.assertNotEqual(doc.name, doc.certificate_number)
+        finally:
+            frappe.db.rollback(save_point="test_certificate_series")
+            frappe.clear_cache(doctype="Calibration Certificate")
+
+    def test_axis_tables_accept_multiple_points_and_group_combinations(self):
+        base = self.make_certificate()
+        height = base.results[0].as_dict()
+        reading = base.readings[0].as_dict()
+        for values in (height, reading):
+            values.pop("name", None)
+            values.pop("idx", None)
+        frontal = {**height, "measurement_group": "Frontal Squareness"}
+        square_reading = {**reading, "series_1": "3.5", "series_2": None, "series_3": None}
+        doc = self.issue(
+            measuring_axes=2, results=[height, frontal],
+            readings=[reading, {**reading, "nominal_mm": "20", "series_1": "20.002",
+                                "series_2": "20.002", "series_3": "20.002"}],
+            axis_2_readings=[square_reading, {**square_reading, "nominal_mm": "20", "series_1": "4"}],
+        )
+        self.assertEqual([row.axis_number for row in doc.results], [1, 2])
+        self.assertEqual([row.span_um for row in doc.results], [1, 0.5])
+        self.assertEqual([row.deviation_um for row in doc.axis_2_readings], [3.5, 4])
+        self.assertFalse(any(row.measurement_group for row in doc.readings + doc.axis_2_readings))
+        pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        self.assertIn("Axis 1 · Height", text)
+        self.assertIn("Axis 2 · Frontal Squareness", text)
+
+        single = self.issue(results=[frontal], readings=[square_reading])
+        self.assertEqual(single.readings[0].deviation_um, 3.5)
+
+    def test_upgrade_splits_legacy_pending_readings_without_touching_issued_records(self):
+        from osduo_calibration.patches.migrate_measurement_axes_and_series import execute
+
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate(measuring_axes=2, results=[
+            dict(measurement_group=group, mpe_base_um="2", uncertainty_um="1",
+                 coverage_factor="2", confidence_percent="95")
+            for group in ("Height", "Frontal Squareness")
+        ], axis_2_readings=[dict(nominal_mm="10", self_error_um="0", series_1="3")]).insert()
+        self.action(doc, SEND, self.engineer)
+        issued = self.issue()
+        token, number = issued.verification_token, issued.certificate_number
+        frappe.set_user("Administrator")
+        for row in doc.results:
+            frappe.db.set_value(row.doctype, row.name, "axis_number", 0)
+        frappe.db.set_value(doc.readings[0].doctype, doc.readings[0].name, "measurement_group", "Height")
+        second = doc.axis_2_readings[0]
+        frappe.db.set_value(second.doctype, second.name, {
+            "parentfield": "readings", "idx": 2, "measurement_group": "Frontal Squareness",
+        })
+        frappe.db.set_value(doc.doctype, doc.name, {"measuring_axes": 1, "certificate_number": "LEGACY-DRAFT"})
+        execute()
         doc.reload()
-        doc.certificate_number = "CAL-" + frappe.generate_hash(length=10)
-        doc.results[0].measurement_group = "Z Axis"
-        doc.save()
-        with self.assertRaisesRegex(frappe.ValidationError, "matching readings and results"):
+        self.assertEqual((doc.workflow_state, doc.measuring_axes, doc.certificate_number), (DRAFT, 2, None))
+        self.assertEqual([row.axis_number for row in doc.results], [1, 2])
+        self.assertEqual([row.name for row in doc.axis_2_readings], [second.name])
+        self.assertEqual((issued.reload().verification_token, issued.certificate_number), (token, number))
+        self.action(doc, SEND, self.engineer)
+        self.action(doc, ISSUE, self.manager)
+        self.assertEqual(doc.axis_2_readings[0].deviation_um, 3)
+
+    def test_approval_requires_one_setup_row_and_readings_per_axis(self):
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "one measurement setup row"):
+            self.make_certificate(measuring_axes=2).insert()
+        doc = self.make_certificate(readings=[]).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "at least one reading for Axis 1"):
             self.action(doc, SEND, self.engineer)
 
     def test_optional_invoice_validation_and_frozen_fields(self):

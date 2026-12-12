@@ -70,10 +70,12 @@ before migrating older calibration records.
    one of its linked addresses, and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it fills in the Company,
    customer, address, and Customer PO Number when those values are on the
-   order. Enter a unique certificate number and measurement data, then select
-   **Submit for Approval**.
-3. As the manager, select **Approve & Issue**. Download the certificate and
-   sticker. Open the QR URL in a signed-out browser and confirm it shows
+   order. Set the number of measuring axes, choose the measurement group for
+   each axis, and add readings in its own table. The signed-in engineer should
+   be selected by default. Choose a naming series, then select **Submit for Approval**.
+3. As the manager, select **Approve & Issue**. Confirm the certificate number
+   follows the series configured in **Document Naming Settings**. Download the
+   certificate and sticker. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
 4. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the

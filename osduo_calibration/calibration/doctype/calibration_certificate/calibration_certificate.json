@@ -18,10 +18,20 @@
    "fieldname": "certificate_number",
    "label": "Certificate Number",
    "fieldtype": "Data",
-   "unique": 1,
-   "in_list_view": 1,
-   "description": "Enter a unique certificate number before submitting.",
-   "no_copy": 1
+    "unique": 1,
+    "in_list_view": 1,
+    "read_only": 1,
+    "description": "Assigned from the selected naming series at issuance.",
+    "no_copy": 1
+   },
+   {
+    "fieldname": "naming_series",
+    "label": "Naming Series",
+    "fieldtype": "Select",
+    "options": "CAL-.#####",
+    "default": "CAL-.#####",
+    "mandatory_depends_on": "eval:doc.docstatus === 0",
+    "print_hide": 1
   },
   {
    "fieldname": "calibration_date",
@@ -256,17 +266,23 @@
   },
   {
    "fieldname": "results",
-   "label": "Results and Uncertainty",
+    "label": "Measurement Axes and Results",
    "fieldtype": "Table",
    "reqd": 1,
    "options": "Calibration Result"
   },
   {
    "fieldname": "readings",
-   "label": "Measurements",
-   "fieldtype": "Table",
-   "reqd": 1,
-   "options": "Calibration Reading"
+    "label": "Axis 1 Readings",
+    "fieldtype": "Table",
+    "options": "Calibration Reading"
+   },
+   {
+    "fieldname": "axis_2_readings",
+    "label": "Axis 2 Readings",
+    "fieldtype": "Table",
+    "depends_on": "eval:doc.measuring_axes === 2 || (doc.axis_2_readings && doc.axis_2_readings.length)",
+    "options": "Calibration Reading"
   },
   {
    "fieldname": "approval_section",
@@ -390,6 +406,7 @@
   "certificate_details_section",
   "workflow_state",
   "certificate_number",
+  "naming_series",
   "ulr_number",
   "amended_from",
   "certificate_dates_column",
@@ -430,8 +447,9 @@
   "notes_section",
   "report_notes",
   "readings_section",
-  "readings",
   "results",
+  "readings",
+  "axis_2_readings",
   "traceability",
   "approval_section",
   "calibrated_by_user",
