@@ -225,6 +225,7 @@ def certificate_pdf(doc, verification_url):
             ("OEM Serial Number", doc.oem_serial),
             ("Asset Tag / ID", doc.asset_tag),
             ("Measuring Range", doc.measuring_range),
+            *([("Calibration Range", doc.calibration_range)] if doc.calibration_range else []),
             ("Least Count", doc.least_count),
             ("Measuring Axes", doc.measuring_axes),
             ("Thermal Expansion Coefficient", doc.thermal_expansion),

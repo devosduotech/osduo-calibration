@@ -16,12 +16,13 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     async sales_order(frm) {
+        if (frm.doc.docstatus !== 0) return;
         const order = frm.doc.sales_order;
         if (!order) return frm.set_value("sales_invoice", null);
         const { message } = await frappe.db.get_value(
             "Sales Order", order, ["customer", "company", "customer_address", "po_no"],
         );
-        if (frm.doc.sales_order !== order || !message?.customer) return;
+        if (frm.doc.sales_order !== order || !message?.company) return;
         frm._applying_sales_order = true;
         try {
             await frm.set_value({

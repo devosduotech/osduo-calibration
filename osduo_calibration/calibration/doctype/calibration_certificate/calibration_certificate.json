@@ -103,7 +103,8 @@
     "fieldtype": "Link",
     "options": "Company",
     "mandatory_depends_on": "eval:doc.docstatus === 0",
-    "description": "Must match the Sales Order when one is linked.",
+    "read_only_depends_on": "eval:!!doc.sales_order",
+    "description": "Taken from the Sales Order when one is linked.",
     "print_hide": 1
    },
    {
@@ -181,6 +182,12 @@
    "description": "Include units and identify each axis when applicable."
   },
   {
+   "fieldname": "calibration_range",
+   "label": "Calibration Range",
+   "fieldtype": "Data",
+   "description": "Enter the range covered by this calibration, with units and axis if applicable."
+  },
+  {
    "fieldname": "least_count",
    "label": "Least Count",
    "fieldtype": "Data",
@@ -227,7 +234,7 @@
   },
   {
    "fieldname": "receipt_condition",
-   "label": "Condition of Receipt",
+   "label": "Instrument Condition on Receipt",
    "fieldtype": "Data",
    "reqd": 1
   },
@@ -444,21 +451,22 @@
   "device_section",
   "instrument_type",
   "brand",
-  "instrument_make",
   "instrument_model",
+  "measuring_range",
+  "instrument_make",
   "instrument_identity_column",
   "oem_serial",
   "asset_tag",
   "measuring_axes",
+  "calibration_range",
   "instrument_specs_column",
-  "measuring_range",
   "least_count",
   "thermal_expansion",
+  "receipt_condition",
   "conditions_section",
   "discipline",
   "category",
   "calibration_location",
-  "receipt_condition",
   "method_column",
   "procedure_reference",
   "reference_method",

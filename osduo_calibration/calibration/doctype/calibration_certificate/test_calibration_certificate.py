@@ -12,7 +12,7 @@ from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
 from osduo_calibration.api import download_pdf
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
-from osduo_calibration.pdf import certificate_pdf, sticker_pdf
+from osduo_calibration.pdf import DeviationPlot, certificate_pdf, sticker_pdf
 from osduo_calibration.workflow import (
     CANCELLED, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, SEND,
 )
@@ -168,6 +168,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(details[:2], ["naming_series", "issue_date"])
         start = details.index("certificate_dates_column") + 1
         self.assertEqual(details[start:start + 2], ["calibration_date", "due_date"])
+        instrument = order[order.index("device_section") + 1:order.index("conditions_section")]
+        self.assertEqual(instrument, [
+            "instrument_type", "brand", "instrument_model", "measuring_range", "instrument_make",
+            "instrument_identity_column", "oem_serial", "asset_tag", "measuring_axes", "calibration_range",
+            "instrument_specs_column", "least_count", "thermal_expansion", "receipt_condition",
+        ])
+        self.assertEqual(meta.get_field("receipt_condition").label, "Instrument Condition on Receipt")
+        self.assertEqual(meta.get_field("company").read_only_depends_on, "eval:!!doc.sales_order")
         columns = 1
         tables = set()
         for field in meta.fields:
@@ -202,7 +210,6 @@ class TestCalibrationCertificate(IntegrationTestCase):
         for values, message in (
             ({"sales_order": draft.name}, "submitted Sales Order"),
             ({"sales_order": wrong.name}, "selected customer"),
-            ({"company": self.other_company}, "issuing Company"),
             ({"sales_order": cancelled.name}, "cancelled document"),
         ):
             with self.subTest(values=values), self.assertRaisesRegex(frappe.ValidationError, message):
@@ -242,10 +249,31 @@ class TestCalibrationCertificate(IntegrationTestCase):
         order = self.make_order(customer_address=self.address, po_no="CUSTOMER-PO-42")
         frappe.set_user(self.engineer)
         doc = self.make_certificate(
-            sales_order=order.name, customer=None, address=None, customer_reference="wrong",
+            sales_order=order.name, customer=None, address=None, company=self.other_company,
+            customer_reference="wrong",
         ).insert()
         self.assertEqual((doc.customer, doc.address, doc.company, doc.customer_reference),
                          (self.customer, self.address, self.company, "CUSTOMER-PO-42"))
+        doc.company = self.other_company
+        doc.save()
+        self.assertEqual(doc.reload().company, self.company)
+        doc.sales_order = None
+        doc.company = self.other_company
+        doc.save()
+        self.assertEqual(doc.reload().company, self.other_company)
+
+    def test_calibration_range_prints_without_changing_axis_calculations(self):
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(calibration_range="5 to 20 mm")
+        draft.results[0].mpe_divisor = "20"
+        draft.insert()
+        self.assertEqual(draft.readings[0].deviation_um, 1)
+        self.assertEqual(DeviationPlot(draft.readings, draft.results[0]).bounds, [(10, 2.5)])
+        self.action(draft, SEND, self.engineer)
+        self.action(draft, ISSUE, self.manager)
+        pdf = PdfReader(BytesIO(certificate_pdf(draft, "https://example.test/verify")))
+        text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
+        self.assertIn("Calibration Range 5 to 20 mm", text)
 
     def test_certificate_without_order_and_manual_customer_address(self):
         frappe.set_user("Administrator")

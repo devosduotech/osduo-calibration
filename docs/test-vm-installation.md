@@ -68,9 +68,10 @@ before migrating older calibration records.
 2. Open the **Calibration** workspace above **Support**. As the engineer,
    save a draft without a Sales Order using an issuing Company, a customer,
    one of its linked addresses, and an eligible **Calibrated By** user. Also
-   try selecting a submitted Sales Order and verify it fills in the Company,
-   customer, address, and Customer PO Number when those values are on the
-   order. Select an ERPNext Brand for the instrument's Make. Set the number
+   try selecting a submitted Sales Order and verify it replaces and locks the
+   Company, and fills in the customer, address, and Customer PO Number when
+   present. Select an ERPNext Brand for the instrument's Make and enter a
+   Calibration Range if applicable. Set the number
    of measuring axes. Choose a group, unit system, and reference standard for
    each numbered axis. Enter slip size, self error and the series in the
    corresponding readings table and confirm average and deviation update.

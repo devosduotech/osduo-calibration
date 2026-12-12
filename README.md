@@ -26,13 +26,16 @@ the smoke checks.
    workspace also has shortcuts for pending approvals and issued certificates.
    Choose an **Issuing Company**, Customer, and an active address linked to
    that customer. A Sales Order is optional. Selecting a submitted order
-   fills in the customer, issuing Company, customer address (when set on the
-   order), and **Customer PO Number**. **Calibrated By** defaults to the signed-in
+   fills in the customer, customer address (when set on the order), and
+   **Customer PO Number**. It also supplies and locks **Issuing Company**;
+   without an order the Company is selectable. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series**; the app assigns the certificate number at issuance,
    separately from the Frappe record ID. Select the instrument's **Make (Brand)**
-   from ERPNext Brand records, then add the instrument and calibration
-   conditions. **Calibration Date** and **Issue Date** default to today.
+   from ERPNext Brand records, then record the instrument details and its
+   condition on receipt. Use **Measuring Range** for the device's capability
+   and **Calibration Range** for the range covered by this calibration, if
+   applicable. **Calibration Date** and **Issue Date** default to today.
    **Next Due On** defaults to the day before the next calibration anniversary
    (for example, 12 December 2026 → 11 December 2027). You can override it
    for the customer's plan.
@@ -134,6 +137,10 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
   issuance. PDFs display the approver's name and QR status link. Accreditation
   marks, digital signatures, uncertainty budgets and conformity decisions are
   outside this release.
+- Measuring Range, Calibration Range, Least Count, and Thermal Expansion
+  Coefficient are descriptive instrument fields. Calibration Range prints
+  when provided; it does not impose a numeric reading bound. The app does not
+  apply automatic thermal compensation or resolution corrections.
 - The XLSX is a report template with external Data Input references and some
   broken references. The app implements the calculations from raw readings.
   Historical records can be entered manually. There is no direct XLSX import.

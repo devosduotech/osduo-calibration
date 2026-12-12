@@ -49,7 +49,7 @@ class CalibrationCertificate(Document):
         order = self.validate_sales_order()
         if order:
             self.customer = self.customer or order.customer
-            self.company = self.company or order.company
+            self.company = order.company
             self.address = self.address or order.customer_address
             self.customer_reference = order.po_no
         if not self.company:
@@ -183,8 +183,8 @@ class CalibrationCertificate(Document):
             frappe.throw(_("Select a submitted Sales Order."))
         if self.customer and self.customer != order.customer:
             frappe.throw(_("The Sales Order must belong to the selected customer."))
-        if not order.company or (self.company and self.company != order.company):
-            frappe.throw(_("The issuing Company must match the Sales Order."))
+        if not order.company:
+            frappe.throw(_("The Sales Order must have an issuing Company."))
         return order
 
     def validate_calibrator(self):
@@ -255,7 +255,9 @@ class CalibrationCertificate(Document):
         self.validate_issued_fields(previous, ignored={"sales_invoice"})
         if (self.sales_invoice or None) != (previous.sales_invoice or None):
             require_role(MANAGER)
-            self.validate_sales_order()
+            order = self.validate_sales_order()
+            if order and self.company != order.company:
+                frappe.throw(_("The issued Company must match the Sales Order to change the invoice link."))
             self.validate_sales_invoice()
 
     def before_cancel(self):
