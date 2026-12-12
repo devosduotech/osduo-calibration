@@ -15,7 +15,9 @@ from osduo_calibration.calculations import (
     GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
     error_precision, mpe_values, reading_values, summary,
 )
-from osduo_calibration.device_catalog import find_legacy_model, model_range_summary
+from osduo_calibration.device_catalog import (
+    MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, find_legacy_model, get_certificate_model_setup,
+)
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
@@ -23,7 +25,6 @@ from osduo_calibration.workflow import (
 )
 
 READINGS_BY_AXIS = {1: "readings", 2: "axis_2_readings"}
-AXIS_SPEC_FIELDS = ("measuring_range", "least_count", "thermal_expansion")
 MASTER_SNAPSHOT_FIELDS = {
     "master_name_snapshot": "master_name",
     "master_serial_no_snapshot": "serial_number",
@@ -75,7 +76,6 @@ class CalibrationCertificate(Document):
         if self.is_new() and not self.calibrated_by_user and ENGINEER in frappe.get_roles():
             self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
-        self.set_brand_snapshot()
         self.set_company_ulr()
         self.set_customer_snapshots()
         self.validate_sales_invoice()
@@ -104,7 +104,10 @@ class CalibrationCertificate(Document):
             frappe.throw(_("Remove or move the Axis 2 readings before reducing the number of axes."))
         axes = set()
         approving = self.docstatus == 1 or self.workflow_state == PENDING
-        previous_setup = {row.axis_number or row.idx: row for row in previous.results} if previous else {}
+        previous_setup = (
+            {row.axis_number or row.idx: row for row in previous.results}
+            if previous and previous.device_model == self.device_model else {}
+        )
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
             if axis in axes or not 1 <= axis <= self.measuring_axes:
@@ -203,53 +206,67 @@ class CalibrationCertificate(Document):
             self.device_model = find_legacy_model(self)
         if not self.device_model:
             frappe.throw(_("Select a Model."))
-        model = frappe.get_doc("Calibration Device Model", self.device_model)
-        model.check_permission("read")
-        self.device_type = self.device_type or model.device_type
-        if self.device_type != model.device_type:
-            frappe.throw(_("The selected Model does not belong to the Device Under Calibration."))
-        self.instrument_type = reference_label("Calibration Device Type", self.device_type, "device_type",
-                                               _("Select a Device Under Calibration."))
-        self.instrument_model = model.model
         previous = self.get_doc_before_save()
-        self.measuring_range = (
-            previous.measuring_range
-            if previous and previous.device_model == self.device_model and previous.measuring_range
-            else model_range_summary(model)
-        )
-        if (self.docstatus == 0 and (self.workflow_state or DRAFT) == DRAFT
-                and (not previous or previous.device_model != self.device_model)):
-            self.apply_model_axis_defaults(model)
-
-    def apply_model_axis_defaults(self, model):
-        configurations = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
-        if (not configurations or model.measuring_axes not in READINGS_BY_AXIS
-                or len(configurations) != model.measuring_axes
-                or any(row.measurement_group not in GROUPS or row.unit_system not in UNITS for row in configurations)
-                or self.readings or self.axis_2_readings
-                or any(
-                    any(row.get(field) for field in (
-                        "measurement_group", "calibration_master", "uncertainty_um", "mpe_base_um", "mpe_divisor",
-                        *AXIS_SPEC_FIELDS,
-                    ))
-                    or (row.unit_system or METRIC) != METRIC
-                    or str(row.coverage_factor or "2") != "2"
-                    or str(row.confidence_percent or "95") != "95"
-                    for row in self.results
-                )):
+        source = previous
+        if not source and self.amended_from:
+            source = frappe.get_doc(self.doctype, self.amended_from)
+            source.check_permission("read")
+        if source and self.device_model == source.device_model:
+            self.model_axes_v2 = source.model_axes_v2
+            if not self.model_axes_v2:
+                # Existing open and amended legacy records retain their setup.
+                self.set_brand_snapshot()
+                return
+            for field in (*MODEL_HEADER_FIELDS, "instrument_make"):
+                self.set(field, source.get(field))
+            if not previous:
+                for row in self.results:
+                    row.axis_number = row.axis_number or row.idx
+            old_axes = {row.axis_number: row for row in source.results}
+            if len(self.results) != len(old_axes) or set(row.axis_number for row in self.results) != set(old_axes):
+                frappe.throw(_("Axis rows are supplied by the selected Model."))
+            for row in self.results:
+                old = old_axes[row.axis_number]
+                if previous and row.name != old.name:
+                    frappe.throw(_("Axis rows are supplied by the selected Model."))
+                for field in MODEL_AXIS_FIELDS:
+                    row.set(field, old.get(field))
             return
-        self.measuring_axes = model.measuring_axes
+        if self.docstatus != 0 or (self.workflow_state or DRAFT) != DRAFT:
+            frappe.throw(_("Change the Model in Draft before submitting for approval."))
+        if source:
+            old_readings = {row.name for table in READINGS_BY_AXIS.values() for row in source.get(table)}
+            if (not previous and (self.readings or self.axis_2_readings)) or any(
+                row.name in old_readings for table in READINGS_BY_AXIS.values() for row in self.get(table)
+            ):
+                frappe.throw(_("Confirm the Model change and clear the previous readings before saving."))
+
+        setup = get_certificate_model_setup(self.device_model)
+        self.update(setup["header"])
+        self.set_brand_snapshot()
+        self.model_axes_v2 = 1
+        for field in ("measuring_range", "calibration_range", "least_count", "thermal_expansion"):
+            self.set(field, None)
+        old_results = {row.name for row in source.results} if source else set()
+        current = {}
+        for row in self.results:
+            if row.name in old_results:
+                continue
+            axis = row.axis_number or row.idx
+            if axis in current or not 1 <= axis <= self.measuring_axes:
+                frappe.throw(_("Use only the axis numbers provided by the selected Model."))
+            current[axis] = row
         self.set("results", [])
-        for row in configurations:
-            self.append("results", dict(
-                axis_number=row.axis_no or row.idx, measurement_group=row.measurement_group, unit_system=row.unit_system,
-                coverage_factor="2", confidence_percent="95",
-                **{field: row.get(field) for field in AXIS_SPEC_FIELDS},
-            ))
-        if len(configurations) == 1:
-            for field in ("least_count", "thermal_expansion"):
-                if not self.get(field):
-                    self.set(field, configurations[0].get(field))
+        for spec in setup["axes"]:
+            row = current.get(spec["axis_number"])
+            if row:
+                # Calibration Range is engineer-owned even before the first save.
+                if row.calibration_range is not None:
+                    spec = {**spec, "calibration_range": row.calibration_range}
+                row.update(spec)
+                self.append("results", row)
+            else:
+                self.append("results", spec)
 
     def link_archived_references(self):
         if not self.calibration_procedure and self.procedure_reference:

@@ -155,7 +155,7 @@
     "label": "Make (Brand)",
     "fieldtype": "Link",
     "options": "Brand",
-    "mandatory_depends_on": "eval:doc.docstatus === 0"
+    "read_only": 1
    },
    {
    "fieldname": "instrument_make",
@@ -194,33 +194,35 @@
    "label": "Measuring Range",
    "fieldtype": "Data",
    "read_only": 1,
-   "description": "Filled from the selected Model."
+   "hidden": 1
   },
   {
    "fieldname": "calibration_range",
    "label": "Calibration Range",
    "fieldtype": "Data",
-   "description": "Enter the range covered by this calibration, with units and axis if applicable."
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "least_count",
    "label": "Least Count",
    "fieldtype": "Data",
-   "reqd": 1,
-   "description": "Include units."
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "measuring_axes",
    "label": "Measuring Axes",
    "fieldtype": "Int",
    "reqd": 1,
-   "default": "1"
+   "read_only": 1
   },
   {
    "fieldname": "thermal_expansion",
    "label": "Thermal Expansion Coefficient",
    "fieldtype": "Data",
-   "description": "Include units."
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "conditions_section",
@@ -231,15 +233,13 @@
    "fieldname": "discipline",
    "label": "Discipline",
    "fieldtype": "Data",
-   "reqd": 1,
-   "default": "Mechanical - Dimension"
+   "read_only": 1
   },
   {
    "fieldname": "category",
    "label": "Category",
    "fieldtype": "Data",
-   "reqd": 1,
-   "default": "Precision Instrument"
+   "read_only": 1
   },
   {
    "fieldname": "calibration_location",
@@ -353,6 +353,14 @@
   {
    "fieldname": "metrology_precision",
    "label": "Uses Unit-Specific Metrology Precision",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "model_axes_v2",
+   "label": "Uses Model-Controlled Axis Setup",
    "fieldtype": "Check",
    "hidden": 1,
    "read_only": 1,
@@ -501,17 +509,17 @@
   "brand",
   "device_model",
   "instrument_model",
-  "measuring_range",
   "instrument_make",
   "instrument_identity_column",
   "oem_serial",
   "asset_tag",
-  "measuring_axes",
-  "calibration_range",
   "instrument_specs_column",
+  "measuring_axes",
+  "receipt_condition",
+  "measuring_range",
+  "calibration_range",
   "least_count",
   "thermal_expansion",
-  "receipt_condition",
   "conditions_section",
   "discipline",
   "category",
@@ -534,6 +542,7 @@
   "signed_deviation",
   "report_precision_v2",
   "metrology_precision",
+  "model_axes_v2",
   "approval_section",
   "calibrated_by_user",
   "calibrated_by",

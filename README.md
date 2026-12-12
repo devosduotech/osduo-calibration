@@ -22,7 +22,8 @@ the **Calibration** workspace. Engineers select existing records on certificates
 | Catalog | Use |
 |---|---|
 | **Device Types** | Populate the **Device Under Calibration** selector. |
-| **Device Models** | Store model identity, classification, and one configuration row per axis. Measuring Range, Least Count, and Thermal Expansion Coefficient are entered only in the axis table. The certificate's read-only Measuring Range summarizes the selected model's axis ranges. |
+| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and one configuration row per axis. Measuring Range, Least Count, and Thermal Expansion Coefficient are entered only in the axis table. |
+| **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
 | **Calibration Procedures** | Populate the certificate's **Procedure Reference**. |
 | **Reference Standards** | Populate the certificate-level **Reference Standard**. This is separate from the reference instrument or artifact used on each axis. |
 | **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
@@ -31,15 +32,11 @@ On a new **Device Model**, enter **Measuring Axes** and add one row per axis
 under **Measuring Axis Configuration**. Axis numbers must be unique and within
 the declared count; leaving a number blank uses the row position.
 Enter the measurement group and range, select **Metric** or **Inches**, and
-record least count and thermal expansion coefficient where applicable. Existing
-models can remain unconfigured until these details are known; their previously
-recorded model range is used as a fallback. On an empty
-certificate draft, a compatible model fills the axis count, measurement groups,
-units, and per-axis specifications. If setup or readings already exist, Desk
-shows differences without overwriting them. Certificate headers retain summary
-specifications; the A4 PDF shows recorded per-axis specifications where entered.
-Models with more than two axes or unsupported groups can be maintained in the
-catalog but cannot default their axis setup onto a certificate.
+record least count and thermal expansion coefficient where applicable. A Model
+needs a Brand and one or two supported axes to be selected on a new certificate.
+Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
+and read-only Measuring Axes count. Per-axis specifications appear only in the
+axis setup and A4 axis sections, not in the Instrument header.
 
 ## Issue a certificate
 
@@ -60,43 +57,42 @@ catalog but cannot default their axis setup onto a certificate.
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series**; the app assigns the certificate number at issuance,
    separately from the Frappe record ID. Select **Device Under Calibration**
-   and **Model** from the device catalogs. The model fills **Measuring Range**.
-   Select the instrument's **Make (Brand)** from ERPNext Brand records, then
-   record the instrument details and its condition on receipt. Use
-   **Calibration Range** for the range covered by this calibration, if
-   applicable. Select a **Procedure Reference** for the device and a
+   to filter the **Model** list, then select a Model. The Model supplies the
+   Brand and its axis setup. Record the OEM serial number, customer asset tag
+   if applicable, and condition on receipt. Select a **Procedure Reference** for the device and a
    **Reference Standard** for the calibration. **Calibration Date** and
    **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
    (for example, 12 December 2026 → 11 December 2027). You can override it
    for the customer's plan.
-3. Set **Measuring Axes** to 1 or 2. In **Measurement Axes, Reference and Results**, fill
-   in one row for each axis. **Axis No.** is editable and matches the readings
-   table of the same number; use each axis number once. Choose the measurement group that fits the
-   instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
-   for each axis. Select one **Calibration Master** per axis.
-   Enter the approved expanded uncertainty, coverage factor, and confidence
-   level. Set **Unit System** for each axis before
-   entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
+3. In **Measurement Axes, Reference and Results**, confirm or edit each axis's
+   **Calibration Range**. It defaults to the Model's Measuring Range for that
+   axis, but records the range actually calibrated. Axis number, measurement
+   group, unit system, measuring range, least count and thermal expansion
+   coefficient are read-only. Select one **Calibration Master** per axis and
+   enter the approved uncertainty, coverage factor, and confidence level.
+   **Metric** uses mm and µm; **Inches** uses in and µin.
    Enter the MPE constant in the axis's error unit
    and an optional divisor for the formula `constant + L / divisor`, where
    `L` is the nominal position in the axis's length unit. For a metric axis, enter `2` and `300` for
    `2 + L / 300`, or `8` and a blank divisor for a fixed limit of 8 µm.
+   Switching models replaces both axes' setup and resets the calibration
+   ranges and axis-specific lab inputs. If readings exist, confirm before
+   they are cleared. Cancelling keeps the prior model and readings.
 4. Enter one or more nominal readings in **Axis 1 Readings**, and in
    **Axis 2 Readings** if the device has two axes. The table's axis determines
    the measurement group; do not set it on individual readings. Enter the
    nominal size, self error, and all three length series in the axis's length
    unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
-   readings must be removed before changing an axis's units; values are not
-   converted automatically. To copy nominal sizes and calibrated self-errors
+   readings are never converted automatically. To copy nominal sizes and calibrated self-errors
    from a master, expand the axis setup row and click **Load Master Readings**.
    The axis must be empty and use the same unit system as the master. The
    action copies only nominal sizes and self-errors, not measured series, and
    records the master certificate number and calibration date used for the load.
-   Clear the axis readings before switching its selected master or unit
-   system. In the master catalog itself, clear saved master readings before
+   Clear the axis readings before switching its selected master. In the
+   master catalog itself, clear saved master readings before
    changing their unit system; the app never converts stored readings
    automatically. You can save an incomplete Draft and finish the measured
    series later. Only complete rows contribute to results, and every row
@@ -174,6 +170,11 @@ catalog but cannot default their axis setup onto a certificate.
   axis rows from their row positions. Complete missing master traceability
   before approval, and clear/reload previously copied readings that have no
   recorded master revision. Archived certificates are not backfilled.
+- The model classification update links older discipline and category text to
+  the new catalogs. Open single-axis certificates carry forward recorded
+  Calibration Range into the axis row where possible; shared multi-axis
+  ranges are not assigned to individual axes automatically. Existing
+  certificates retain captured setup until a different model is selected.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.

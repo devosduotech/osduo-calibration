@@ -1,7 +1,7 @@
 # Install OSDuo Calibration on the test VM
 
-Use a dedicated Frappe/ERPNext v15 Bench. Phase 1 master traceability and model
-defaults were tested with Frappe **15.129.0** and ERPNext **15.128.0**. Complete ERPNext site setup and confirm
+Use a dedicated Frappe/ERPNext v15 Bench. Phase 1 model-controlled axes and master traceability
+were tested with Frappe **15.129.0** and ERPNext **15.128.0**. Complete ERPNext site setup and confirm
 that you can sign in to Desk before installing the add-on. Run the commands
 as the Bench owner from the Bench root. Replace `calibration.test.example`
 and its HTTPS URL with the actual test site name and URL.
@@ -58,7 +58,7 @@ Restart the Bench processes again. If the app is already installed, do not
 run `install-app` again. Review the [existing-site notes](../README.md#moving-an-existing-site-to-phase-1)
 before migrating older calibration records.
 
-After migrating an existing site, review Device Types, Device Models,
+After migrating an existing site, review Device Types, Device Models, Disciplines, Categories,
 Calibration Procedures, Reference Standards and Calibration Masters in the
 **Calibration** workspace. Check that open certificates got links where the
 legacy data was complete, review any model names shared by records with different
@@ -76,8 +76,9 @@ without a recorded master revision must be cleared and reloaded before approval.
    the issuing Company and an active address for the customer. If using a ULR,
    enter its number and validity date on Company.
 2. As the manager, open the **Calibration** workspace above **Support** and
-   create or select a Device Type, a Model, a Calibration Procedure, and a
-   Reference Standard. For a new Model, set **Measuring Axes** and add the same
+   create or select a Device Type, a Discipline, a Category, a Model, a
+   Calibration Procedure, and a Reference Standard. Set the Model's Brand,
+   Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
    Least Count, and Thermal Expansion Coefficient in the rows, not in the
    Model header. Try Metric
@@ -94,13 +95,14 @@ without a recorded master revision must be cleared and reloaded before approval.
    one of its linked addresses, and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it replaces and locks the
    Company, and fills in the customer, address, and Customer PO Number when
-   present. Select the Device Under Calibration and a Model and confirm the
-   Model fills Measuring Range and defaults the setup on an empty draft.
-   Change model after entering readings and verify the differences alert
-   leaves the existing axes and readings intact. Select an ERPNext Brand for the instrument's
-   Make and enter a Calibration Range if applicable. Set the number
-   of measuring axes and select a Procedure Reference and Reference Standard.
-   Choose a group, unit system, and Calibration Master for each numbered axis.
+   present. Select a Device Type and Model. Confirm the Model fills the Brand,
+   Discipline, Category, read-only axis count, and read-only per-axis specs.
+   Verify **Calibration Range** defaults to each axis's Measuring Range and
+   can be edited in the axis row. After entering readings, try changing the
+   Model: cancel once and verify everything stays intact, then confirm and
+   verify the readings are cleared and the new model's setup replaces the old.
+   Select a Procedure Reference, a Reference Standard, and a Calibration
+   Master for each numbered axis.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
    Open an axis setup row and use **Load Master Readings** on the empty axis.

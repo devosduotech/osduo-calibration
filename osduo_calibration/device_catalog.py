@@ -2,6 +2,12 @@ import frappe
 from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
+from osduo_calibration.calculations import GROUPS, UNITS
+
+
+MODEL_AXIS_FIELDS = ("measurement_group", "unit_system", "measuring_range", "least_count", "thermal_expansion")
+MODEL_HEADER_FIELDS = ("device_type", "instrument_type", "instrument_model", "brand", "discipline", "category",
+                       "measuring_axes")
 
 def legacy_model_values(doc, device):
     return {
@@ -25,12 +31,38 @@ def find_legacy_model(doc):
         return frappe.db.get_value("Calibration Device Model", legacy_model_values(doc, device), "name")
 
 
-def model_range_summary(model):
+@frappe.whitelist()
+def get_certificate_model_setup(model_name: str):
+    model = frappe.get_doc("Calibration Device Model", model_name)
+    model.check_permission("read")
     axes = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
-    if not axes:
-        return model.measuring_range
-    if len(axes) == 1:
-        return axes[0].measuring_range
-    summary = "; ".join(_("Axis {0}: {1}").format(row.axis_no or row.idx, row.measuring_range) for row in axes)
-    # Certificate Measuring Range is a Frappe Data field (140 characters).
-    return summary if len(summary) <= 140 else _("See Device Model axis ranges")
+    if (model.measuring_axes not in (1, 2) or len(axes) != model.measuring_axes
+            or [row.axis_no or row.idx for row in axes] != list(range(1, model.measuring_axes + 1))
+            or any(row.measurement_group not in GROUPS or row.unit_system not in UNITS for row in axes)):
+        frappe.throw(_("Configure this Model with one or two certificate-compatible measuring axes before selecting it."))
+    if not model.brand:
+        frappe.throw(_("Set the Make (Brand) on the selected Model."))
+
+    def label(doctype, name, field):
+        if name:
+            reference = frappe.get_doc(doctype, name)
+            reference.check_permission("read")
+            return reference.get(field)
+        return None
+
+    return {
+        "header": {
+            "device_type": model.device_type,
+            "instrument_type": label("Calibration Device Type", model.device_type, "device_type"),
+            "instrument_model": model.model,
+            "brand": model.brand,
+            "discipline": label("Calibration Discipline", model.discipline_link, "discipline_name"),
+            "category": label("Calibration Device Category", model.category_link, "category_name"),
+            "measuring_axes": model.measuring_axes,
+        },
+        "axes": [
+            dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
+                 **{field: row.get(field) for field in MODEL_AXIS_FIELDS})
+            for row in axes
+        ],
+    }

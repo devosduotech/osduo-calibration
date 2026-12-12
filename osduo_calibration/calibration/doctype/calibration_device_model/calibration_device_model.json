@@ -7,16 +7,16 @@
  "search_fields": "model,brand",
  "show_title_field_in_link": 1,
  "field_order": ["model", "brand", "device_type", "classification_column",
-                 "calibration_discipline", "category", "measuring_axes",
+                 "discipline_link", "category_link", "measuring_axes",
                  "axis_configuration_section", "axis_configurations",
-                 "measuring_range", "least_count", "thermal_expansion"],
+                 "measuring_range", "least_count", "thermal_expansion", "calibration_discipline", "category"],
  "fields": [
   {"fieldname": "model", "label": "Model", "fieldtype": "Data", "reqd": 1, "in_list_view": 1},
   {"fieldname": "brand", "label": "Make (Brand)", "fieldtype": "Link", "options": "Brand", "in_list_view": 1},
   {"fieldname": "device_type", "label": "Device Type", "fieldtype": "Link", "options": "Calibration Device Type", "reqd": 1, "in_list_view": 1},
   {"fieldname": "classification_column", "fieldtype": "Column Break"},
-  {"fieldname": "calibration_discipline", "label": "Calibration Discipline", "fieldtype": "Data"},
-  {"fieldname": "category", "label": "Category", "fieldtype": "Data"},
+  {"fieldname": "discipline_link", "label": "Calibration Discipline", "fieldtype": "Link", "options": "Calibration Discipline"},
+  {"fieldname": "category_link", "label": "Category", "fieldtype": "Link", "options": "Calibration Device Category"},
   {"fieldname": "measuring_axes", "label": "Measuring Axes", "fieldtype": "Int", "reqd": 1, "default": "1",
    "description": "Number of axes to configure on this model. Certificates currently support up to two."},
   {"fieldname": "axis_configuration_section", "label": "Measuring Axis Configuration", "fieldtype": "Section Break"},
@@ -25,7 +25,9 @@
    "description": "Add one row per measuring axis. Each axis number must be unique and within Measuring Axes."},
   {"fieldname": "measuring_range", "label": "Archived Model Range", "fieldtype": "Data", "hidden": 1, "read_only": 1},
   {"fieldname": "least_count", "label": "Archived Model Least Count", "fieldtype": "Data", "hidden": 1, "read_only": 1},
-  {"fieldname": "thermal_expansion", "label": "Archived Model Thermal Expansion", "fieldtype": "Data", "hidden": 1, "read_only": 1}
+  {"fieldname": "thermal_expansion", "label": "Archived Model Thermal Expansion", "fieldtype": "Data", "hidden": 1, "read_only": 1},
+  {"fieldname": "calibration_discipline", "label": "Archived Discipline", "fieldtype": "Data", "hidden": 1, "read_only": 1},
+  {"fieldname": "category", "label": "Archived Category", "fieldtype": "Data", "hidden": 1, "read_only": 1}
  ],
  "permissions": [
   {"role": "Calibration Engineer", "read": 1},

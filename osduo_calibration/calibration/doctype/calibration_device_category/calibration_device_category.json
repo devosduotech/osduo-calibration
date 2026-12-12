@@ -1,0 +1,17 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Device Category",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "title_field": "category_name",
+ "search_fields": "category_name",
+ "show_title_field_in_link": 1,
+ "field_order": ["category_name"],
+ "fields": [{"fieldname": "category_name", "label": "Category", "fieldtype": "Data",
+             "reqd": 1, "unique": 1, "in_list_view": 1}],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "System Manager", "read": 1, "create": 1, "write": 1}
+ ]
+}

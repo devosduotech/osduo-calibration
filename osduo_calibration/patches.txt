@@ -10,3 +10,4 @@ osduo_calibration.patches.recalculate_signed_deviations
 osduo_calibration.patches.link_calibration_catalogs
 osduo_calibration.patches.link_calibration_device_catalog
 osduo_calibration.patches.enable_master_traceability
+osduo_calibration.patches.link_device_model_classification

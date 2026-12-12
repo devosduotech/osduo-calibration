@@ -11,7 +11,8 @@
     "label": "Axis No.",
     "fieldtype": "Int",
     "columns": 2,
-    "description": "Use 1 or 2 to match the readings table. Each axis number must be unique.",
+    "read_only": 1,
+    "description": "Supplied by the selected Model.",
     "in_list_view": 1
    },
    {
@@ -19,6 +20,7 @@
     "label": "Measurement Group",
     "fieldtype": "Select",
     "reqd": 1,
+    "read_only": 1,
     "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
     "in_list_view": 1,
     "columns": 2
@@ -29,6 +31,7 @@
     "fieldtype": "Select",
     "options": "Metric\nInches",
     "default": "Metric",
+    "read_only": 1,
     "columns": 2,
     "in_list_view": 1,
     "description": "Choose before entering readings, MPE, and uncertainty."
@@ -66,17 +69,26 @@
   {
    "fieldname": "measuring_range",
    "label": "Axis Measuring Range",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calibration_range",
+   "label": "Calibration Range",
+   "fieldtype": "Data",
+   "description": "Defaults to the model's axis measuring range. Confirm or edit the range actually calibrated."
   },
   {
    "fieldname": "least_count",
    "label": "Axis Least Count",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "read_only": 1
   },
   {
    "fieldname": "thermal_expansion",
    "label": "Axis Thermal Expansion Coefficient",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "read_only": 1
   },
   {
    "fieldname": "loaded_master_cert_no",
@@ -201,6 +213,7 @@
    "reference_standard",
    "reference_standard_name",
    "measuring_range",
+   "calibration_range",
    "least_count",
    "thermal_expansion",
    "loaded_master_cert_no",
