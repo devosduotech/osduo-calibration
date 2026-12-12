@@ -21,7 +21,7 @@
     "unique": 1,
     "in_list_view": 1,
     "read_only": 1,
-    "description": "Assigned from the selected naming series at issuance.",
+    "description": "Uses the saved document number at issuance for new certificates.",
     "no_copy": 1
    },
    {
@@ -30,7 +30,8 @@
     "fieldtype": "Select",
     "options": "CAL-.#####",
     "default": "CAL-.#####",
-    "mandatory_depends_on": "eval:doc.docstatus === 0",
+    "mandatory_depends_on": "eval:doc.__islocal",
+    "read_only_depends_on": "eval:doc.series_document_id && !doc.__islocal",
     "print_hide": 1
   },
   {
@@ -367,7 +368,48 @@
    "print_hide": 1
   },
   {
-    "fieldname": "approval_section",
+   "fieldname": "series_document_id",
+   "label": "Document Named from Certificate Series",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "letter_head",
+   "label": "Letter Head",
+   "fieldtype": "Link",
+   "options": "Letter Head",
+   "description": "Defaults to the issuing Company's Letter Head for the A4 certificate."
+  },
+  {
+   "fieldname": "letter_head_text",
+   "label": "Issued Letter Head Text",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "letter_head_image_snapshot",
+   "label": "Issued Letter Head Image",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "letter_head_image_align",
+   "label": "Issued Letter Head Alignment",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "approval_section",
    "label": "Approval",
    "fieldtype": "Section Break"
   },
@@ -545,6 +587,7 @@
   "model_axes_v2",
   "approval_section",
   "calibrated_by_user",
+  "letter_head",
   "calibrated_by",
   "approval_column",
   "authorized_by",
@@ -555,7 +598,11 @@
   "customer_address",
   "issuer_snapshot_column",
   "issuer_name",
-  "issuer_address"
+  "issuer_address",
+  "series_document_id",
+  "letter_head_text",
+  "letter_head_image_snapshot",
+  "letter_head_image_align"
  ],
  "permissions": [
   {
@@ -580,7 +627,7 @@
     "print": 1
   }
  ],
- "autoname": "hash",
+ "autoname": "naming_series:",
  "is_submittable": 1,
  "track_changes": 1,
  "title_field": "certificate_number",

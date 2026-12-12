@@ -228,6 +228,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertIsNone(axes_meta.get_field("load_master_readings"))
         self.assertTrue(axes_meta.get_field("master_certificate_no_snapshot").hidden)
         self.assertTrue(axes_meta.editable_grid and readings_meta.editable_grid)
+        self.assertTrue(readings_meta.get_field("nominal_mm").read_only)
+        self.assertTrue(readings_meta.get_field("self_error_length").read_only)
+        self.assertFalse(readings_meta.get_field("series_1").read_only)
         model_meta = frappe.get_meta("Calibration Device Model")
         self.assertEqual([field.fieldname for field in model_meta.fields if not field.hidden], [
             "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
@@ -447,7 +450,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(doc.readings[0].deviation_um, 1)
         self.assertEqual(doc.issuer_name, self.company)
 
-    def test_naming_settings_allocate_only_at_issue(self):
+    def test_naming_settings_assign_the_document_id_at_first_save(self):
         from frappe.core.doctype.document_naming_settings.document_naming_settings import (
             DocumentNamingSettings,
         )
@@ -460,15 +463,107 @@ class TestCalibrationCertificate(IntegrationTestCase):
             )
             frappe.set_user(self.engineer)
             doc = self.make_certificate(certificate_number="NOT-A-SERIES-NUMBER").insert()
+            self.assertRegex(doc.name, r"^CALTEST-\d{4}$")
             self.assertFalse(doc.certificate_number)
             self.action(doc, SEND, self.engineer)
             self.assertFalse(doc.certificate_number)
             self.action(doc, ISSUE, self.manager)
             self.assertRegex(doc.certificate_number, r"^CALTEST-\d{4}$")
-            self.assertNotEqual(doc.name, doc.certificate_number)
+            self.assertEqual(doc.name, doc.certificate_number)
         finally:
             frappe.db.rollback(save_point="test_certificate_series")
             frappe.clear_cache(doctype="Calibration Certificate")
+
+    def test_prefix_only_series_uses_five_digits_and_legacy_draft_id_is_preserved(self):
+        from frappe.core.doctype.document_naming_settings.document_naming_settings import DocumentNamingSettings
+
+        frappe.db.savepoint("test_legacy_certificate_id")
+        try:
+            DocumentNamingSettings.set_series_options_in_meta(
+                frappe.get_doc("Document Naming Settings"), "Calibration Certificate", "LABTEST-",
+            )
+            frappe.set_user(self.engineer)
+            doc = self.make_certificate().insert()
+            self.assertRegex(doc.name, r"^LABTEST-\d{5}$")
+            original_id = doc.name
+            frappe.db.set_value(doc.doctype, original_id, "series_document_id", 0)
+            self.action(doc.reload(), SEND, self.engineer)
+            self.action(doc, ISSUE, self.manager)
+            self.assertEqual(doc.name, original_id)
+            self.assertRegex(doc.certificate_number, r"^LABTEST-\d{5}$")
+            self.assertNotEqual(doc.certificate_number, original_id)
+        finally:
+            frappe.db.rollback(save_point="test_legacy_certificate_id")
+            frappe.clear_cache(doctype="Calibration Certificate")
+
+    def test_company_letter_head_defaults_can_be_overridden_and_freezes_at_issue(self):
+        def new_head(text):
+            head = frappe.get_doc(doctype="Letter Head", letter_head_name=frappe.generate_hash(length=12)).insert()
+            head.source = "HTML"
+            head.content = text
+            return head.save()
+
+        default = new_head("<p>Company default heading</p>")
+        override = new_head("<p>Alternate issued heading</p><p>Lab office</p>")
+        old_default = frappe.db.get_value("Company", self.company, "default_letter_head")
+        self.addCleanup(frappe.db.set_value, "Company", self.company, "default_letter_head", old_default)
+        frappe.db.set_value("Company", self.company, "default_letter_head", default.name)
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate().insert()
+        self.assertEqual(doc.letter_head, default.name)
+        doc.letter_head = override.name
+        doc.save()
+        self.action(doc, SEND, self.engineer)
+        self.action(doc, ISSUE, self.manager)
+        frappe.db.set_value("Letter Head", override.name, "content", "<p>Changed after issue</p>")
+        pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), "https://example.test/verify")))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        self.assertIn("Alternate issued heading", text)
+        self.assertIn("Lab office", text)
+        self.assertNotIn("Changed after issue", text)
+        self.assertNotIn("Company default heading", text)
+
+    def test_uploaded_letter_head_image_is_snapshotted_and_printed(self):
+        from frappe.utils.file_manager import save_file
+        from PIL import Image
+
+        head = frappe.get_doc(doctype="Letter Head", letter_head_name=frappe.generate_hash(length=12)).insert()
+        content = BytesIO()
+        Image.new("RGB", (80, 20), "blue").save(content, format="PNG")
+        image = save_file(f"{head.name}.png", content.getvalue(), head.doctype, head.name, is_private=0)
+        head.image = image.file_url
+        head.save()
+        doc = self.issue(letter_head=head.name)
+        self.assertTrue(doc.letter_head_image_snapshot)
+        frappe.db.set_value("Letter Head", head.name, "image", None)
+        pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), "https://example.test/verify")))
+        self.assertTrue(pdf.pages[0].images)
+
+    def test_axis_nominal_size_and_self_error_cannot_be_edited(self):
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate().insert()
+        for field, value in (("nominal_mm", "20"), ("self_error_length", "0.01")):
+            doc.reload().readings[0].set(field, value)
+            with self.assertRaisesRegex(frappe.ValidationError, "are read-only"):
+                doc.save()
+        doc.reload().readings[0].series_1 = "10.002"
+        doc.save()
+        self.assertEqual(doc.reload().readings[0].series_1, "10.002")
+
+    def test_new_axis_reading_cannot_override_populated_master_values(self):
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+            certificate_number="LOCKED-READING", calibration_date=nowdate(), next_due_date=nowdate(),
+            readings=[dict(nominal_size="10", self_error="-0.001")],
+        ).insert()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        draft.results[0].calibration_master = master.name
+        with self.assertRaisesRegex(frappe.ValidationError, "from the selected Calibration Master"):
+            draft.insert()
+        draft.readings[0].self_error_length = "-0.001"
+        draft.insert()
+        self.assertEqual(draft.reload().readings[0].self_error_length, "-0.001")
 
     def test_axis_tables_accept_multiple_points_and_group_combinations(self):
         base = self.make_certificate()
@@ -1239,10 +1334,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         new_order = self.make_order()
         frappe.set_user(self.engineer)
         amended = self.make_certificate(sales_order=new_order.name, amended_from=doc.name).insert()
+        self.assertEqual(amended.name, f"{doc.name}-1")
         self.assertEqual(amended.workflow_state, DRAFT)
         self.assertFalse(amended.verification_token)
         self.action(amended, SEND, self.engineer)
         self.action(amended, ISSUE, self.manager)
+        self.assertEqual(amended.certificate_number, amended.name)
         self.assertNotEqual(amended.verification_token, token)
         self.assertEqual(self.verify(token).status, "Cancelled")
         self.assertEqual(self.verify(amended.verification_token).status, "Issued")

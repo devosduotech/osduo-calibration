@@ -1,3 +1,4 @@
+from base64 import b64decode
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
@@ -10,6 +11,7 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.utils import ImageReader
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     Flowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
@@ -178,10 +180,14 @@ def certificate_pdf(doc, verification_url):
     issuer = doc.issuer_name or ""
     current_format = bool(doc.report_precision_v2)
     metrology = bool(doc.metrology_precision)
+    letter_image = (
+        ImageReader(BytesIO(b64decode(doc.letter_head_image_snapshot))) if doc.letter_head_image_snapshot else None
+    )
+    header_offset = 48 if letter_image or doc.letter_head_text else 0
     out = BytesIO()
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36,
-        topMargin=95, bottomMargin=87, title=f"Calibration Certificate {doc.certificate_number}",
+        topMargin=95 + header_offset, bottomMargin=87, title=f"Calibration Certificate {doc.certificate_number}",
         author=issuer,
     )
 
@@ -189,17 +195,25 @@ def certificate_pdf(doc, verification_url):
         width, height = A4
         c.setFillColor(ACCENT)
         c.setFont(BOLD, 9)
-        issuer_text, issuer_height = fitted_text(issuer, WIDTH, 9, 24, bold=True, color=ACCENT)
-        issuer_text.drawOn(c, 42, height - 29 - issuer_height)
+        if letter_image:
+            image_width, image_height = letter_image.getSize()
+            scale = min(WIDTH / image_width, 48 / image_height)
+            w, h = image_width * scale, image_height * scale
+            shift = {"Center": (WIDTH - w) / 2, "Right": WIDTH - w}.get(doc.letter_head_image_align, 0)
+            c.drawImage(letter_image, 42 + shift, height - 20 - h, width=w, height=h, mask="auto")
+        else:
+            text, used = fitted_text(doc.letter_head_text or issuer, WIDTH, 9,
+                                     60 if header_offset else 24, bold=True, color=ACCENT)
+            text.drawOn(c, 42, height - 29 - used)
         c.setFillColor(INK)
         c.setFont(BOLD, 17)
-        c.drawString(42, height - 60, "CALIBRATION CERTIFICATE")
+        c.drawString(42, height - 60 - header_offset, "CALIBRATION CERTIFICATE")
         c.setFont(REGULAR, 9)
-        c.drawString(42, height - 77, doc.certificate_number)
+        c.drawString(42, height - 77 - header_offset, doc.certificate_number)
         if doc.ulr_number:
-            c.drawRightString(width - 42, height - 77, f"ULR {doc.ulr_number}")
+            c.drawRightString(width - 42, height - 77 - header_offset, f"ULR {doc.ulr_number}")
         c.setStrokeColor(BORDER)
-        c.line(42, height - 85, width - 42, height - 85)
+        c.line(42, height - 85 - header_offset, width - 42, height - 85 - header_offset)
         c.line(42, 71, width - 42, 71)
         for x, caption in (
             (42, f"Calibrated by  {doc.calibrated_by}"),

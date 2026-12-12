@@ -71,8 +71,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    **Customer PO Number**. It also supplies and locks **Issuing Company**;
    without an order the Company is selectable. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
-   a **Naming Series**; the app assigns the certificate number at issuance,
-   separately from the Frappe record ID. Select **Device Under Calibration**
+   a **Naming Series** before saving. First save assigns the actual Frappe
+   document ID. At approval, new certificates use that same ID as the printed
+   Certificate Number. Select **Device Under Calibration**
    to filter the **Model** list, then select a Model. The Model supplies the
    Brand and its axis setup. Record the OEM serial number, customer asset tag
    if applicable, and condition on receipt. Select a **Procedure Reference** for the device and a
@@ -96,11 +97,10 @@ Each nominal size must be unique within the master, whether direct or combined.
    Switching models replaces both axes' setup and resets the calibration
    ranges and axis-specific lab inputs. If readings exist, confirm before
    they are cleared. Cancelling keeps the prior model and readings.
-4. Enter one or more nominal readings in **Axis 1 Readings**, and in
-   **Axis 2 Readings** if the device has two axes. The table's axis determines
-   the measurement group; do not set it on individual readings. Enter the
-   nominal size, self error, and all three length series in the axis's length
-   unit (mm or in). For Frontal Squareness, enter the measured value in the error
+4. Enter measured values in **Axis 1 Readings**, and in **Axis 2 Readings**
+   if the device has two axes. Nominal Size, Self Error, and Combination are
+   read-only on the certificate. Enter the three measured series in the axis's
+   length unit (mm or in). For Frontal Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
     readings are never converted automatically. Selecting a **Calibration
     Master** fills an empty axis automatically when the units match and the
@@ -126,7 +126,12 @@ Each nominal size must be unique within the master, whether direct or combined.
    use **Return to Draft** if the certificate is already pending. Issuance
    freezes the master's name, serial number if present, certificate number,
    calibration date, and next due date per axis. Use
-   **Certificate PDF** and **Sticker PDF** on the submitted form. Print the
+   **Certificate PDF** and **Sticker PDF** on the submitted form. The A4 PDF
+   uses the issuing Company's **Default Letter Head** unless another enabled
+   **Letter Head** was selected in Draft. The app saves a copy of the local
+   PNG/JPEG image or plain text extracted from the HTML header at issue.
+   It does not render HTML styling, scripts, or Letter Head footers. With
+   no Letter Head, the PDF uses the existing company-name header. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
    be shortened on the sticker. The certificate retains the full values.
@@ -136,7 +141,8 @@ Each nominal size must be unique within the master, whether direct or combined.
    linked Sales Order on at least one item and no other order on any item. All other
    certificate fields stay fixed.
 7. To correct the certificate itself, cancel it and use Frappe's Amend action.
-   The amendment receives a new series number on issuance and a new QR link.
+   The amendment gets its own ID under **Document Naming Settings** (normally
+   the original number with a suffix), and a new QR link when issued.
    The older QR reports cancelled.
    An amendment cannot reuse a cancelled Sales Order: clear the link or select
    a replacement submitted order. Cancelling a linked Sales Order or Sales Invoice in ERPNext also
@@ -155,6 +161,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    to satisfy new workflow requirements. To correct an issued legacy record,
    cancel and amend it. If the amendment needs a Sales Order, select a valid
    submitted order.
+- Existing certificate IDs are not renamed. Drafts created before the ID
+  change keep their original ID and receive a separate printed number at
+  issuance, as before. Existing issued PDFs keep their original headers.
 - Older certificates awaiting approval without a linked **Calibrated By** user
   return to Draft on migration. Select the engineer and submit them for approval
   again. Issued and cancelled certificates keep the original printed calibrator.
@@ -202,8 +211,10 @@ Each nominal size must be unique within the master, whether direct or combined.
 
 In Desk, open **Document Naming Settings**, select **Calibration Certificate**
 under **Update Series**, and set the allowed patterns (default `CAL-.#####`).
+An ERPNext-style prefix without a counter, such as `CAL-`, uses five digits.
+Series changes apply to new document IDs, not numbers already allocated.
 Use **Update Series Counter** if a pattern overlaps existing certificate
-numbers. Issuance rejects an already-used number rather than overwriting it.
+numbers. The app rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 

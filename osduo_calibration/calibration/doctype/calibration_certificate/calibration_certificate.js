@@ -4,6 +4,7 @@ frappe.ui.form.on("Calibration Certificate", {
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
         frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+        frm.set_query("letter_head", () => ({ filters: { disabled: 0 } }));
         frm.set_query("calibration_master", "results", () => ({
             filters: { next_due_date: [">=", frappe.datetime.get_today()] },
         }));
@@ -93,10 +94,15 @@ frappe.ui.form.on("Calibration Certificate", {
         if (frm.doc.docstatus !== 0) return;
         const company = frm.doc.company;
         const { message } = company
-            ? await frappe.db.get_value("Company", company, "custom_calibration_ulr_number")
+            ? await frappe.db.get_value("Company", company, ["custom_calibration_ulr_number", "default_letter_head"])
             : {};
         if (frm.doc.company === company) {
-            await frm.set_value("ulr_number", message?.custom_calibration_ulr_number || null);
+            const values = { ulr_number: message?.custom_calibration_ulr_number || null };
+            if (!frm.doc.letter_head || frm.doc.letter_head === frm._company_default_letter_head) {
+                values.letter_head = message?.default_letter_head || null;
+            }
+            frm._company_default_letter_head = message?.default_letter_head || null;
+            await frm.set_value(values);
         }
     },
 
@@ -125,6 +131,7 @@ frappe.ui.form.on("Calibration Certificate", {
             frm._applied_device_setup.model = null;
             await frm.trigger("device_model");
         }
+        if (frm.doc.company && !frm.doc.letter_head) await frm.trigger("company");
     },
 
     calibration_date(frm) {
@@ -156,6 +163,9 @@ frappe.ui.form.on("Calibration Certificate", {
         const grid = frm.get_field("results").grid;
         grid.cannot_add_rows = true;
         grid.df.cannot_delete_rows = true;
+        for (const field of ["readings", "axis_2_readings"]) {
+            frm.get_field(field).grid.cannot_add_rows = true;
+        }
         const canEditIssuedInvoice = frappe.user.has_role("Calibration Manager");
         frm.set_df_property("sales_invoice", "read_only",
             frm.doc.docstatus === 1 && !canEditIssuedInvoice ? 1 : 0);

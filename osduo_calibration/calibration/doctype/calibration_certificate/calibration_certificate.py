@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.model.document import Document
-from frappe.model.naming import make_autoname
+from frappe.model.naming import get_default_naming_series, make_autoname, validate_name
 from frappe.utils import add_days, add_years, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
 from frappe.utils.html_utils import sanitize_html
@@ -19,6 +19,7 @@ from osduo_calibration.device_catalog import (
     MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, find_legacy_model, get_certificate_model_setup,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
+from osduo_calibration.letterhead import get_letter_head, letter_head_snapshot
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
     require_role, require_workflow_action,
@@ -32,9 +33,32 @@ MASTER_SNAPSHOT_FIELDS = {
     "master_calibration_date_snapshot": "calibration_date",
     "master_next_due_date_snapshot": "next_due_date",
 }
+REFERENCE_READING_FIELDS = ("nominal_mm", "self_error_length", "combination")
 
 
 class CalibrationCertificate(Document):
+    def before_naming(self):
+        self.series_document_id = 1
+        self.validate_certificate_series()
+
+    def autoname(self):
+        self.name = self.next_certificate_series_number()
+
+    def set_new_name(self, force=False, set_name=None, set_child_names=True):
+        if self.flags.name_set and not force:
+            return
+        super().set_new_name(force=force, set_name=set_name, set_child_names=set_child_names)
+        if not set_name and self.amended_from:
+            original = frappe.get_value(self.doctype, self.amended_from,
+                                        ["series_document_id", "certificate_number", "amended_from"], as_dict=True)
+            # Standard amendments of pre-series Desk IDs use the old printed
+            # number as their readable base instead of inheriting a hash.
+            if original and not original.series_document_id:
+                old_base = self.amended_from.rsplit("-", 1)[0] if original.amended_from else self.amended_from
+                base, _, suffix = self.name.rpartition("-")
+                if base == old_base and suffix.isdigit() and original.certificate_number:
+                    self.name = validate_name(self.doctype, f"{original.certificate_number}-{suffix}")
+
     def before_validate(self):
         if self.is_new():
             today = nowdate()
@@ -64,7 +88,13 @@ class CalibrationCertificate(Document):
         self.report_precision_v2 = 1
         self.metrology_precision = 1
         self.validate_dates()
-        self.validate_certificate_series()
+        if previous:
+            self.series_document_id = previous.series_document_id
+            if self.series_document_id and self.naming_series != previous.naming_series:
+                frappe.throw(_("The Naming Series cannot change after the document ID is assigned."))
+        if not previous or not self.series_document_id:
+            if not previous or self.naming_series != previous.naming_series:
+                self.validate_certificate_series()
         order = self.validate_sales_order()
         if order:
             self.customer = self.customer or order.customer
@@ -77,6 +107,7 @@ class CalibrationCertificate(Document):
             self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
         self.set_company_ulr()
+        self.set_letter_head(previous)
         self.set_customer_snapshots()
         self.validate_sales_invoice()
         if self.docstatus == 0:
@@ -108,6 +139,10 @@ class CalibrationCertificate(Document):
             {row.axis_number or row.idx: row for row in previous.results}
             if previous and previous.device_model == self.device_model else {}
         )
+        saved_readings = (
+            {reading.name: reading for table in READINGS_BY_AXIS.values() for reading in previous.get(table)}
+            if previous else {}
+        )
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
             if axis in axes or not 1 <= axis <= self.measuring_axes:
@@ -119,6 +154,15 @@ class CalibrationCertificate(Document):
             if row.unit_system not in UNITS:
                 frappe.throw(_("Select Metric or Inches for Axis {0}.").format(axis))
             table = READINGS_BY_AXIS[axis]
+            new_readings = []
+            for reading in self.get(table):
+                old_reading = saved_readings.get(reading.name)
+                if old_reading:
+                    if any((reading.get(field) or "") != (old_reading.get(field) or "") for field in REFERENCE_READING_FIELDS):
+                        frappe.throw(_("Axis {0}: Nominal Size, Self Error, and Combination are read-only. "
+                                       "Clear and reload the readings from the Calibration Master.").format(axis))
+                else:
+                    new_readings.append(reading)
             old_setup = previous_setup.get(axis)
             if old_setup and previous.get(table) and self.get(table):
                 if (old_setup.unit_system or METRIC) != row.unit_system:
@@ -169,6 +213,8 @@ class CalibrationCertificate(Document):
                     frappe.throw(_("The Calibration Master for Axis {0} has readings but no valid unit system.").format(axis))
                 if master.unit_system and master.unit_system != row.unit_system:
                     frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
+                if master.readings and new_readings and not (self.is_new() and self.amended_from):
+                    self.validate_new_reference_readings(master, new_readings, axis)
                 row.reference_standard_name = master.master_name
                 if approving:
                     self.validate_master_traceability(row, master, loaded)
@@ -203,6 +249,22 @@ class CalibrationCertificate(Document):
                 "Calibration Master {0} for Axis {1} must be valid on the certificate Calibration Date "
                 "(from the master Calibration Date through its Next Due Date, inclusive)."
             ).format(master.master_name, row.axis_number))
+
+    def validate_new_reference_readings(self, master, readings, axis):
+        master.validate_reading_rows()
+        reference = {decimal_value(row.nominal_size, "Nominal size"): row for row in master.readings}
+        for row in readings:
+            try:
+                nominal = decimal_value(row.nominal_mm, "Nominal size")
+                error = decimal_value(row.self_error_length, "Self error", places=14)
+                expected = reference.get(nominal)
+                if (expected and decimal_value(expected.self_error, "Master self error", places=14) == error
+                        and (row.combination or "") == (expected.combination or "")):
+                    continue
+            except ValueError:
+                pass
+            frappe.throw(_("Axis {0}, reading row {1}: use the Nominal Size, Self Error, and Combination "
+                           "from the selected Calibration Master.").format(axis, row.idx))
 
     def set_device_snapshots(self):
         if self.is_new() and self.amended_from and not self.device_model:
@@ -301,10 +363,28 @@ class CalibrationCertificate(Document):
 
     def validate_certificate_series(self):
         if not self.naming_series:
-            self.naming_series = self.meta.get_field("naming_series").default
+            self.naming_series = get_default_naming_series(self.doctype)
         options = self.meta.get_naming_series_options()
         if not self.naming_series or self.naming_series not in options:
             frappe.throw(_("Select a configured Calibration Certificate Naming Series."))
+
+    def next_certificate_series_number(self):
+        pattern = self.naming_series if "#" in self.naming_series else self.naming_series + ".#####"
+        number = make_autoname(pattern, doc=self)
+        if frappe.db.exists(self.doctype, {"certificate_number": number}):
+            frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
+        return number
+
+    def set_letter_head(self, previous):
+        default_head = frappe.db.get_value("Company", self.company, "default_letter_head")
+        if previous and previous.company != self.company and self.letter_head == previous.letter_head:
+            old_default = frappe.db.get_value("Company", previous.company, "default_letter_head")
+            if previous.letter_head == old_default:
+                self.letter_head = None
+        self.letter_head = self.letter_head or default_head
+        if self.letter_head:
+            get_letter_head(self.letter_head)
+        self.letter_head_text = self.letter_head_image_snapshot = self.letter_head_image_align = None
 
     def calculate_readings(self, axis, group, unit_system):
         deviations = []
@@ -480,9 +560,10 @@ class CalibrationCertificate(Document):
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)
         self.verification_token = token_urlsafe(24)
-        self.certificate_number = make_autoname(self.naming_series, doc=self)
+        self.certificate_number = self.name if self.series_document_id else self.next_certificate_series_number()
         if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
+        self.update(letter_head_snapshot(self.letter_head))
 
 
 def reference_label(doctype, name, fieldname, missing_message):

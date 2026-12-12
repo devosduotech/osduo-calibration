@@ -77,6 +77,8 @@ IDs and document links should be unchanged.
    address, Company, and sales documents. Add an active primary address for
    the issuing Company and an active address for the customer. If using a ULR,
    enter its number and validity date on Company.
+   Set a **Default Letter Head** on Company with a local PNG/JPEG image or
+   text-based HTML header. Prepare a second Letter Head to test an override.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
    Calibration Procedure, and a Reference Standard. Set the Model's Brand,
@@ -113,21 +115,26 @@ IDs and document links should be unchanged.
    Select a usable Calibration Master and verify the empty axis fills
    automatically, including any combination labels. Confirm expired masters
    are unavailable and switching a master with existing readings or selecting
-   one with mismatched units is rejected. Save a draft with a missing measured series
+   one with mismatched units is rejected. Verify Nominal Size and Self Error
+   cannot be edited but measured series can. Save a draft with a missing measured series
    and confirm the partial row stays out of results and blocks submission for
    approval. Complete the measured series and test mixed-unit axes. Confirm the
    display uses four decimals for mm, five for inches, two for µm, and three
-   for µin. Verify the signed-in engineer is selected by default and choose a
-   naming series, then select **Submit for Approval**.
+   for µin. Verify the signed-in engineer is selected by default. Choose a
+   naming series before first save. Verify the saved document ID uses that
+   series, and confirm the Company default Letter Head appears and can be
+   overridden. Select **Submit for Approval**.
 4. To test renewal, change a disposable master's certificate number or
    calibration date after sending a certificate with loaded readings for
    approval. Confirm issuance is blocked. As the manager, use **Return to
    Draft**, then have the engineer clear the affected axis and reselect the
    master before completing the readings and sending again.
-5. As the manager, select **Approve & Issue**. Confirm the certificate number
-   follows the series configured in **Document Naming Settings**. Download the
-   certificate and sticker. Confirm the A4 PDF shows the issued master
-   details and any saved per-axis specs. Open the QR URL in a signed-out browser and confirm it shows
+5. As the manager, select **Approve & Issue**. Confirm a newly created
+   certificate's printed number matches its saved series ID. Download the
+   certificate and sticker. Confirm the A4 PDF shows the chosen Letter Head,
+   issued master details, and saved per-axis specs. Change the Letter Head
+   record after issue and verify the issued PDF still shows the original
+   header. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
 6. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the
