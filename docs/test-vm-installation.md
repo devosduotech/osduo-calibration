@@ -132,7 +132,11 @@ IDs and document links should be unchanged.
 5. As the manager, select **Approve & Issue**. Confirm a newly created
    certificate's printed number matches its saved series ID. Download the
    certificate and sticker. Confirm the A4 PDF shows the chosen Letter Head,
-   issued master details, and saved per-axis specs. Change the Letter Head
+   issued master details, and saved per-axis specs. Check that unitless numeric
+   ranges and least count display `mm` or `in`, already-qualified values do
+   not gain a second unit, and the **Combination** heading fits on one line.
+   If an issuer address line ends with a comma, verify the sticker joins it
+   with `·` without extra punctuation. Change the Letter Head
    record after issue and verify the issued PDF still shows the original
    header. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.

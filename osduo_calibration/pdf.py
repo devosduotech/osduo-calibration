@@ -1,3 +1,4 @@
+import re
 from base64 import b64decode
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -37,6 +38,8 @@ BORDER = colors.HexColor("#BBC9CB")
 PAPER = colors.HexColor("#EAF1F2")
 WIDTH = A4[0] - 84
 STICKER_SIZE = (87 * mm, 46 * mm)
+SPEC_NUMBER = r"[+\-−±]?[ \t]*(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+\-−]?\d+)?"
+UNITLESS_LENGTH_SPEC = re.compile(rf"{SPEC_NUMBER}(?:[ \t]*(?:[-–—±]|to)[ \t]*{SPEC_NUMBER})?", re.I)
 
 
 def pdf_date(value):
@@ -74,6 +77,12 @@ def table(headers, rows, widths, size=8):
 
 def details(rows, width=WIDTH):
     return table(None, rows, [width * 0.36, width * 0.64], size=9)
+
+
+def axis_length_spec(value, length_unit):
+    if value and UNITLESS_LENGTH_SPEC.fullmatch(value.strip()):
+        return f"{value.strip()} {length_unit}"
+    return value
 
 
 def qr_widget(url, size):
@@ -334,9 +343,9 @@ def certificate_pdf(doc, verification_url):
         story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}")])
         specifications = [
             (label, value) for label, value in (
-                ("Axis Measuring Range", result.measuring_range),
-                ("Calibration Range", result.calibration_range),
-                ("Axis Least Count", result.least_count),
+                ("Axis Measuring Range", axis_length_spec(result.measuring_range, length_unit)),
+                ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
+                ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
                 ("Axis Thermal Expansion Coefficient", result.thermal_expansion),
             ) if value
         ]
@@ -355,15 +364,16 @@ def certificate_pdf(doc, verification_url):
             ))
         else:
             average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
+            combination_width = WIDTH * .14 if metrology else WIDTH / 8
             story.append(table(
                 [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
                  f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
                  f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-                 f"Deviation ({reading_error_unit})", "Slip Combination"],
+                 f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination"],
                 [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
                   fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
                   deviation(r), r.combination) for r in readings],
-                [WIDTH / 8] * 8,
+                [(WIDTH - combination_width) / 7] * 7 + [combination_width],
             ))
 
     report.build(story, onFirstPage=frame, onLaterPages=frame)
@@ -423,7 +433,8 @@ def sticker_pdf(doc, verification_url):
         content.drawOn(c, label_width + 3, y + (step - used) / 2)
     size = min(qr_width, top - bottom) - 8
     qr_widget(verification_url, size).drawOn(c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2)
-    address = " · ".join((doc.issuer_address or "").splitlines())
+    lines = (line.strip().rstrip(", \t") for line in (doc.issuer_address or "").splitlines())
+    address = " · ".join(line for line in lines if line)
     issuer_address, used = fitted_text(address, width - 12, 6.5, 19)
     issuer_address.style.alignment = 1
     issuer_address.drawOn(c, 6, (bottom - used) / 2)

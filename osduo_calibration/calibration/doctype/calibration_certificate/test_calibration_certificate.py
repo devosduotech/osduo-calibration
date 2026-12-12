@@ -145,7 +145,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             axes = [
                 dict(axis_no=row.get("axis_number") or pos, measurement_group=row["measurement_group"],
                      unit_system=row.get("unit_system") or "Metric", measuring_range=row.get("measuring_range") or "10 mm",
-                     least_count=row.get("least_count") or "0.001 mm")
+                     least_count=row.get("least_count") or "0.001 mm", thermal_expansion=row.get("thermal_expansion"))
                 for pos, row in enumerate(values["results"], 1)
             ]
             values["device_model"] = self.make_model(axes).name
@@ -603,12 +603,13 @@ class TestCalibrationCertificate(IntegrationTestCase):
         doc = self.issue(
             measuring_axes=2,
             results=[
-                dict(axis_number=2, measurement_group="Height", unit_system="Metric", **quality),
+                dict(axis_number=2, measurement_group="Height", unit_system="Metric", measuring_range="400",
+                     calibration_range="50–400", least_count="0.0001", thermal_expansion="1.2 + L / 300", **quality),
                 dict(axis_number=1, measurement_group="X Axis", unit_system="Inches", measuring_range="0–20 in",
-                     least_count="0.00001 in", **quality),
+                     calibration_range="10", least_count="0.00001 in", **quality),
             ],
             readings=[reading("1", "1.000004", "0.000001"), reading("2", "2.000008", "0.000001")],
-            axis_2_readings=[reading("10", "10.003")],
+            axis_2_readings=[{**reading("10", "10.003"), "combination": "4 + 6"}],
         )
         by_axis = {row.axis_number: row for row in doc.results}
         self.assertEqual((by_axis[1].minimum_um, by_axis[1].maximum_um, by_axis[1].span_um), (3, 7, 4))
@@ -618,8 +619,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
         for label in ("Series 3 (in)", "Series 3 (mm)", "3.000 µin", "3.00 µm", "1.00000", self.standard,
                       "Calibration Master", self.procedure.procedure_name, self.method_standard.standard_name,
-                      "Axis Measuring Range", "0–20 in", "0.00001 in"):
+                      "Axis Measuring Range 0–20 in", "Axis Least Count 0.00001 in", "Calibration Range 10 in",
+                      "Axis Measuring Range 400 mm", "Calibration Range 50–400 mm", "Axis Least Count 0.0001 mm",
+                      "Axis Thermal Expansion Coefficient 1.2 + L / 300", "Combination", "4 + 6"):
             self.assertIn(label, text)
+        for invalid in ("0–20 in in", "0.00001 in in", "1.2 + L / 300 mm", "Slip Combi"):
+            self.assertNotIn(invalid, text)
 
     def test_sample_readings_and_axis_reference(self):
         def reading(slip, error, series):
@@ -1370,6 +1375,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
         invoice.cancel()
         self.assertEqual([doc.reload().docstatus for doc in (invoice, first, second)], [2, 2, 2])
         self.assertEqual(self.verify(first.verification_token).status, "Cancelled")
+
+    def test_sticker_compacts_address_without_duplicate_punctuation(self):
+        doc = self.issue()
+        doc.issuer_address = "Office 202, Equinox, \n  , \nPune,\nIndia"
+        page = PdfReader(BytesIO(sticker_pdf(doc, "https://example.test/verify"))).pages[0]
+        self.assertIn("Office 202, Equinox · Pune · India", page.extract_text())
+        self.assertAlmostEqual(float(page.mediabox.width), 87 * 72 / 25.4, places=3)
+        self.assertAlmostEqual(float(page.mediabox.height), 46 * 72 / 25.4, places=3)
 
     def test_pdfs_and_guest_verification_use_issued_snapshots(self):
         doc = self.issue()

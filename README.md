@@ -134,7 +134,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    no Letter Head, the PDF uses the existing company-name header. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
-   be shortened on the sticker. The certificate retains the full values.
+   be shortened on the sticker. The compact issuer address uses `·` between
+   lines and drops trailing commas at those joins. The certificate retains
+   the full address.
 6. The **Sales Invoice** link is optional and does not gate ERPNext invoice
    creation. A manager can update it after issuance. A linked invoice must be
    submitted, match the customer and Company, and reference the certificate's
@@ -233,6 +235,9 @@ numbers. The app rejects an already-used number rather than overwriting it.
   Coefficient are descriptive instrument fields. Calibration Range prints
   when provided; it does not impose a numeric reading bound. The app does not
   apply automatic thermal compensation or resolution corrections.
+- The A4 PDF adds `mm` or `in` to unitless numeric axis ranges and least count.
+  Values with units and thermal expansion text are printed as entered.
+  The readings table uses a wider **Combination** column for current certificates.
 - The XLSX is a report template with external Data Input references and some
   broken references. The app implements the calculations from raw readings.
   Historical records can be entered manually. There is no direct XLSX import.
