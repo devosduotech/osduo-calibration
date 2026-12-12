@@ -55,6 +55,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         cls.price_list = frappe.get_doc(
             doctype="Price List", price_list_name=f"OSDuo Selling {code}", selling=1, currency="INR",
         ).insert().name
+        cls.brand = frappe.get_doc(doctype="Brand", brand=f"OSDuo Brand {code}").insert().name
         cls.engineer = cls.make_user(f"cal-engineer-{code}@example.test", ENGINEER, "Sales User", "Accounts User")
         cls.manager = cls.make_user(f"cal-manager-{code}@example.test", MANAGER, "Sales User", "Accounts User")
         cls.sales_user = cls.make_user(f"cal-sales-{code}@example.test", "Sales Manager")
@@ -110,7 +111,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Calibration Certificate", sales_order=self.order.name, customer=self.customer,
             address=self.address,
             calibration_date=nowdate(), issue_date=nowdate(), due_date=add_days(nowdate(), 30),
-            instrument_make="Example", instrument_model="HG", oem_serial="001", measuring_range="10 mm",
+            brand=self.brand, instrument_model="HG", oem_serial="001", measuring_range="10 mm",
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             procedure_reference="LAB-01", reference_method="Comparison", temperature="20",
             relative_humidity="40",
@@ -171,6 +172,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 self.assertEqual(columns, 1, field.fieldname)
                 tables.add(field.fieldname)
         self.assertEqual(tables, {"readings", "axis_2_readings", "results", "traceability"})
+        axes_meta = frappe.get_meta("Calibration Result")
+        readings_meta = frappe.get_meta("Calibration Reading")
+        self.assertFalse(axes_meta.get_field("axis_number").read_only)
+        self.assertTrue(axes_meta.editable_grid and readings_meta.editable_grid)
+        for index in range(1, 4):
+            field = readings_meta.get_field(f"series_{index}")
+            self.assertEqual(field.label, f"Series {index}")
+            self.assertTrue(field.in_list_view)
 
     def verify(self, token):
         frappe.local.form_dict = frappe._dict(token=token)
@@ -357,6 +366,77 @@ class TestCalibrationCertificate(IntegrationTestCase):
 
         single = self.issue(results=[frontal], readings=[square_reading])
         self.assertEqual(single.readings[0].deviation_um, 3.5)
+
+    def test_explicit_axis_numbers_and_mixed_units(self):
+        quality = dict(mpe_base_um="20", uncertainty_um="1", coverage_factor="2", confidence_percent="95")
+
+        def reading(nominal, value, correction="0"):
+            return dict(nominal_mm=nominal, self_error_um=correction,
+                        series_1=value, series_2=value, series_3=value)
+
+        doc = self.issue(
+            measuring_axes=2,
+            results=[
+                dict(axis_number=2, measurement_group="Height", unit_system="Metric", **quality),
+                dict(axis_number=1, measurement_group="X Axis", unit_system="Inches", **quality),
+            ],
+            readings=[reading("1", "1.000004", "1"), reading("2", "2.000008", "1")],
+            axis_2_readings=[reading("10", "10.003")],
+        )
+        by_axis = {row.axis_number: row for row in doc.results}
+        self.assertEqual((by_axis[1].minimum_um, by_axis[1].maximum_um, by_axis[1].span_um), (3, 7, 4))
+        self.assertEqual(by_axis[2].maximum_um, 3)
+        self.assertEqual(doc.readings[0].average_mm, 1.000004)
+        pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
+        text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
+        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "3.00 µm", "1.00000400"):
+            self.assertIn(label, text)
+
+    def test_unit_changes_do_not_reinterpret_saved_readings(self):
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate().insert()
+        doc.results[0].unit_system = "Inches"
+        with self.assertRaisesRegex(frappe.ValidationError, "Remove the saved readings"):
+            doc.save()
+        doc.reload()
+        doc.set("readings", [])
+        doc.results[0].unit_system = "Inches"
+        doc.save()
+        self.assertEqual(doc.reload().results[0].unit_system, "Inches")
+
+    def test_brand_link_and_issued_make_snapshot(self):
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Select a Brand"):
+            self.make_certificate(brand=None).insert()
+        doc = self.issue(instrument_make="free text")
+        self.assertEqual(doc.instrument_make, self.brand)
+        frappe.set_user("Administrator")
+        frappe.db.savepoint("test_brand_snapshot")
+        try:
+            frappe.db.set_value("Brand", self.brand, "brand", "Renamed after issue")
+            self.assertEqual(doc.reload().instrument_make, self.brand)
+        finally:
+            frappe.db.rollback(save_point="test_brand_snapshot")
+
+    def test_legacy_brand_migration_keeps_issued_snapshots(self):
+        from osduo_calibration.patches.link_draft_brands import execute
+
+        frappe.set_user(self.engineer)
+        unknown = self.make_certificate().insert()
+        known = self.make_certificate().insert()
+        self.action(unknown, SEND, self.engineer)
+        self.action(known, SEND, self.engineer)
+        issued = self.issue()
+        token = issued.verification_token
+        frappe.set_user("Administrator")
+        for doc in (known, unknown, issued):
+            frappe.db.set_value(doc.doctype, doc.name, "brand", None)
+        frappe.db.set_value(unknown.doctype, unknown.name, "instrument_make", "Unknown legacy make")
+        execute()
+        self.assertEqual((known.reload().brand, known.workflow_state), (self.brand, PENDING))
+        self.assertEqual((unknown.reload().brand, unknown.workflow_state), (None, DRAFT))
+        self.assertEqual((issued.reload().instrument_make, issued.verification_token), (self.brand, token))
+        self.assertFalse(issued.brand)
 
     def test_upgrade_splits_legacy_pending_readings_without_touching_issued_records(self):
         from osduo_calibration.patches.migrate_measurement_axes_and_series import execute

@@ -140,11 +140,19 @@
    "reqd": 1,
    "default": "Electronic Height Gauge"
   },
-  {
+   {
+    "fieldname": "brand",
+    "label": "Make (Brand)",
+    "fieldtype": "Link",
+    "options": "Brand",
+    "mandatory_depends_on": "eval:doc.docstatus === 0"
+   },
+   {
    "fieldname": "instrument_make",
-   "label": "Make",
+   "label": "Recorded Make",
    "fieldtype": "Data",
-   "reqd": 1
+   "read_only": 1,
+   "depends_on": "eval:!doc.brand && doc.instrument_make"
   },
   {
    "fieldname": "instrument_model",
@@ -266,21 +274,24 @@
   },
   {
    "fieldname": "results",
-    "label": "Measurement Axes and Results",
+   "label": "Measurement Axes and Results",
    "fieldtype": "Table",
    "reqd": 1,
+   "description": "Use one row per measuring axis. Axis No. matches the readings table; choose the measurement group and unit system for each axis.",
    "options": "Calibration Result"
   },
   {
    "fieldname": "readings",
     "label": "Axis 1 Readings",
     "fieldtype": "Table",
+    "description": "Units are set in Measurement Axes and Results.",
     "options": "Calibration Reading"
    },
    {
     "fieldname": "axis_2_readings",
     "label": "Axis 2 Readings",
     "fieldtype": "Table",
+    "description": "Units are set in Measurement Axes and Results.",
     "depends_on": "eval:doc.measuring_axes === 2 || (doc.axis_2_readings && doc.axis_2_readings.length)",
     "options": "Calibration Reading"
   },
@@ -423,6 +434,7 @@
   "customer_reference",
   "device_section",
   "instrument_type",
+  "brand",
   "instrument_make",
   "instrument_model",
   "instrument_identity_column",

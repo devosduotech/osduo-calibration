@@ -11,7 +11,7 @@ from frappe.utils import get_fullname, getdate
 from frappe.utils.data import strip_html
 
 from osduo_calibration.calculations import (
-    GROUPS, HEIGHT, SQUARENESS, decimal_value, mpe_values, reading_values, summary,
+    GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, mpe_values, reading_values, summary,
 )
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.workflow import (
@@ -38,6 +38,7 @@ class CalibrationCertificate(Document):
         if self.is_new() and not self.calibrated_by_user and ENGINEER in frappe.get_roles():
             self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
+        self.set_brand_snapshot()
         self.set_company_ulr()
         self.set_customer_snapshots()
         self.validate_sales_invoice()
@@ -61,6 +62,8 @@ class CalibrationCertificate(Document):
         if self.measuring_axes == 1 and self.axis_2_readings:
             frappe.throw(_("Remove or move the Axis 2 readings before reducing the number of axes."))
         axes = set()
+        previous = self.get_doc_before_save()
+        previous_units = {row.axis_number: row.unit_system or METRIC for row in previous.results} if previous else {}
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
             if axis in axes or not 1 <= axis <= self.measuring_axes:
@@ -68,6 +71,15 @@ class CalibrationCertificate(Document):
             row.axis_number = axis
             axes.add(axis)
             group = row.measurement_group
+            row.unit_system = row.unit_system or METRIC
+            if row.unit_system not in UNITS:
+                frappe.throw(_("Select Metric or Inches for Axis {0}.").format(axis))
+            table = READINGS_BY_AXIS[axis]
+            if (previous and previous_units.get(axis, METRIC) != row.unit_system
+                    and previous.get(table) and self.get(table)):
+                frappe.throw(_(
+                    "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
+                ).format(axis))
             try:
                 if group not in GROUPS:
                     raise ValueError("Choose a valid measurement group.")
@@ -80,7 +92,7 @@ class CalibrationCertificate(Document):
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
-            deviations = self.calculate_readings(axis, group)
+            deviations = self.calculate_readings(axis, group, row.unit_system)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations))) if deviations else (None, None, None)
             )
@@ -94,7 +106,7 @@ class CalibrationCertificate(Document):
         if not self.naming_series or self.naming_series not in options:
             frappe.throw(_("Select a configured Calibration Certificate Naming Series."))
 
-    def calculate_readings(self, axis, group):
+    def calculate_readings(self, axis, group, unit_system):
         deviations = []
         positions = set()
         for row in self.get(READINGS_BY_AXIS[axis]):
@@ -103,7 +115,7 @@ class CalibrationCertificate(Document):
                     raise ValueError(
                         f"This legacy reading belongs to {row.measurement_group}; move it to the matching axis."
                     )
-                position, average, deviation = reading_values(row, group)
+                position, average, deviation = reading_values(row, group, unit_system)
                 if position in positions:
                     raise ValueError("Nominal positions must be unique within each axis.")
             except ValueError as error:
@@ -161,6 +173,13 @@ class CalibrationCertificate(Document):
             "Has Role", {"parenttype": "User", "parent": self.calibrated_by_user, "role": ENGINEER},
         ):
             frappe.throw(_("Calibrated By must be an enabled user with the Calibration Engineer role."))
+
+    def set_brand_snapshot(self):
+        if not self.brand:
+            frappe.throw(_("Select a Brand in Make (Brand)."))
+        brand = frappe.get_doc("Brand", self.brand)
+        brand.check_permission("read")
+        self.instrument_make = brand.brand
 
     def set_company_ulr(self):
         company = frappe.get_doc("Company", self.company)

@@ -17,7 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from osduo_calibration.calculations import GROUPS, SQUARENESS, mpe_values
+from osduo_calibration.calculations import GROUPS, INCHES, METRIC, SQUARENESS, UNITS, mpe_values
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR = "DejaVuSans"
@@ -84,6 +84,7 @@ class DeviationPlot(Flowable):
         self.width = WIDTH
         self.height = 155
         self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
+        self.unit_system = result.unit_system or METRIC
         base, divisor = mpe_values(result)
         self.bounds = None if base is None else [
             (position, float(base) + (position / float(divisor) if divisor else 0))
@@ -93,7 +94,8 @@ class DeviationPlot(Flowable):
     def draw(self):
         c = self.canv
         left, bottom, right, top = 49, 30, self.width - 15, self.height - 14
-        xmax = max(1, self.points[-1][0])
+        length_unit, error_unit, _ = UNITS[self.unit_system]
+        xmax = (self.points[-1][0] or 1) if self.unit_system == INCHES else max(1, self.points[-1][0])
         values = [y for _, y in self.points] + [0]
         if self.bounds:
             limit = self.bounds[-1][1]
@@ -119,8 +121,8 @@ class DeviationPlot(Flowable):
             c.drawRightString(left - 4, y(value) - 2, f"{value:.3g}")
             position = xmax * i / 5
             c.drawCentredString(x(position), bottom - 10, f"{position:.5g}")
-        c.drawString(0, top + 4, "µm")
-        c.drawCentredString((left + right) / 2, 4, "Nominal position (mm)")
+        c.drawString(0, top + 4, error_unit)
+        c.drawCentredString((left + right) / 2, 4, f"Nominal position ({length_unit})")
         c.setStrokeColor(BORDER)
         c.line(left, bottom, left, top)
 
@@ -145,15 +147,17 @@ def axis_label(result):
     return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
 
 
-def result_text(result):
+def result_text(result, show_row_unit=False):
+    _, error_unit, _ = UNITS[result.unit_system or METRIC]
     base, divisor = mpe_values(result)
-    limit = f"{base:g} µm" if base is not None else "—"
+    limit = f"{base:g} {error_unit}" if base is not None else "—"
     if divisor:
-        limit = f"{base:g} + L / {divisor:g} µm"
+        limit = f"{base:g} + L / {divisor:g} {error_unit}"
+    unit_suffix = f" {error_unit}" if show_row_unit else ""
     return [
-        axis_label(result), limit, f"{result.minimum_um:.2f}", f"{result.maximum_um:.2f}",
-        f"{result.span_um:.2f}",
-        f"±{result.uncertainty_um} µm, k={result.coverage_factor}, {result.confidence_percent}%",
+        axis_label(result), limit, f"{result.minimum_um:.2f}{unit_suffix}", f"{result.maximum_um:.2f}{unit_suffix}",
+        f"{result.span_um:.2f}{unit_suffix}",
+        f"±{result.uncertainty_um} {error_unit}, k={result.coverage_factor}, {result.confidence_percent}%",
     ]
 
 
@@ -232,14 +236,20 @@ def certificate_pdf(doc, verification_url):
         *heading("Calibration results and expanded uncertainty"),
     ]
     results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
+    error_units = {UNITS[row.unit_system or METRIC][1] for row in results}
+    mixed_units = len(error_units) > 1
+    summary_unit = "" if mixed_units else f" ({next(iter(error_units), UNITS[METRIC][1])})"
     story.append(table(
-        ["Measurement", "MPE", "Min. (µm)", "Max. (µm)", "Max. Error (µm)", "Uncertainty"],
-        [result_text(row) for row in results],
+        ["Measurement", "MPE", f"Min.{summary_unit}", f"Max.{summary_unit}",
+         f"Max. Error{summary_unit}", "Uncertainty"],
+        [result_text(row, mixed_units) for row in results],
         [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
     ))
     if doc.report_notes:
         story.extend([*heading("Report notes"), p(doc.report_notes)])
     for result in results:
+        unit_system = result.unit_system or METRIC
+        length_unit, error_unit, _ = UNITS[unit_system]
         if result.axis_number:
             readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
         else:
@@ -251,16 +261,19 @@ def certificate_pdf(doc, verification_url):
             story.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
         if result.measurement_group == SQUARENESS:
             story.append(table(
-                ["Height (mm)", "Master Self Error (µm)", "Measured Squareness (µm)", "Squareness Error (µm)"],
+                [f"Height ({length_unit})", f"Master Self Error ({error_unit})",
+                 f"Measured Squareness ({error_unit})", f"Squareness Error ({error_unit})"],
                 [(r.nominal_mm, r.self_error_um, r.series_1, f"{r.deviation_um:.2f}") for r in readings],
                 [WIDTH / 4] * 4,
             ))
         else:
+            average_precision = 8 if unit_system == INCHES else 5
             story.append(table(
-                ["Nominal (mm)", "Self Error (µm)", "Series 1 (mm)", "Series 2 (mm)", "Series 3 (mm)",
-                 "Average (mm)", "Deviation (µm)", "Slip Combination"],
+                [f"Nominal ({length_unit})", f"Self Error ({error_unit})", f"Series 1 ({length_unit})",
+                 f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
+                 f"Deviation ({error_unit})", "Slip Combination"],
                 [(r.nominal_mm, r.self_error_um, r.series_1, r.series_2, r.series_3,
-                  f"{r.average_mm:.5f}", f"{r.deviation_um:.2f}", r.combination) for r in readings],
+                  f"{r.average_mm:.{average_precision}f}", f"{r.deviation_um:.2f}", r.combination) for r in readings],
                 [WIDTH / 8] * 8,
             ))
 

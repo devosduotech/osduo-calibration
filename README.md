@@ -30,23 +30,29 @@ the smoke checks.
    order), and **Customer PO Number**. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series**; the app assigns the certificate number at issuance,
-   separately from the Frappe record ID. Add the instrument, dates, calibration
+   separately from the Frappe record ID. Select the instrument's **Make (Brand)**
+   from ERPNext Brand records, then add the instrument, dates, calibration
    conditions, and traceability. Set the next due date according to the
    customer's plan.
 3. Set **Measuring Axes** to 1 or 2. In **Measurement Axes and Results**, fill
-   in one row for each axis. Choose the measurement group that fits the
+   in one row for each axis. **Axis No.** is editable and matches the readings
+   table of the same number; use each axis number once. Choose the measurement group that fits the
    instrument (Height, Frontal Squareness, X Axis, or Z Axis) independently
    for each axis and enter its approved expanded uncertainty, coverage
-   factor, and confidence level. Enter the MPE constant
+   factor, and confidence level. Set **Unit System** for each axis before
+   entering values: **Metric** uses mm and µm; **Inches** uses in and µin.
+   Enter the MPE constant in the axis's error unit
    and an optional divisor for the formula `constant + L / divisor`, where
-   `L` is the nominal position in mm. For example, enter `2` and `300` for
+   `L` is the nominal position in the axis's length unit. For a metric axis, enter `2` and `300` for
    `2 + L / 300`, or `8` and a blank divisor for a fixed limit of 8 µm.
 4. Enter one or more nominal readings in **Axis 1 Readings**, and in
    **Axis 2 Readings** if the device has two axes. The table's axis determines
    the measurement group; do not set it on individual readings. Enter the
-   three length series in mm and reference self error in µm. For Frontal
-   Squareness, enter the measured value in µm in **Series 1** and leave
-   **Series 2** and **Series 3** blank.
+   three series in the axis's length unit and reference self error in its
+   error unit. For Frontal Squareness, enter the measured value in the error
+   unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
+   readings must be removed before changing an axis's units; values are not
+   converted automatically.
 5. Save the draft to compute deviations. The engineer chooses **Submit for
    Approval**. The manager reviews the pending record and chooses **Approve &
    Issue**. This records the approving account and freezes the customer and
@@ -87,6 +93,10 @@ the smoke checks.
   where their setup rows identify each group. Review any unfinished drafts
   with incomplete groups. Draft numbers entered manually are cleared;
   issued and cancelled numbers and historical PDFs are not changed.
+- The Brand update links existing draft or pending makes that match an ERPNext
+  Brand. Unmatched pending records return to Draft for Brand selection.
+  Earlier readings are interpreted as Metric; archived makes and units are
+  unchanged.
 - Use the form's workflow actions (or `frappe.model.workflow.apply_workflow`
   via POST). Direct status changes and list-view bulk approval are not
   supported for these certificates.
@@ -100,8 +110,8 @@ numbers. Issuance rejects an already-used number rather than overwriting it.
 
 ## Calculation and document scope
 
-- Length deviation in µm is `(mean of three readings − nominal position) × 1000 − reference self error`.
-- Squareness deviation in µm is `measured value − master self error`.
+- Length deviation is `(mean of three readings − nominal position) × conversion factor − reference self error`. The factor is 1,000 for mm to µm and 1,000,000 for inches to µin.
+- Squareness deviation is `measured value − master self error`, both in the selected error unit.
 - The summary uses the minimum and maximum deviations rounded to two decimals,
   then subtracts the minimum from the maximum to match the supplied reports.
 - Expanded uncertainties, MPE and report notes are entered from approved lab

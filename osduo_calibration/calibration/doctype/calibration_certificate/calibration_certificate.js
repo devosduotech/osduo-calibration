@@ -90,6 +90,7 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     refresh(frm) {
+        refresh_reading_units(frm);
         const canEditIssuedInvoice = frappe.user.has_role("Calibration Manager");
         frm.set_df_property("sales_invoice", "read_only",
             frm.doc.docstatus === 1 && !canEditIssuedInvoice ? 1 : 0);
@@ -106,14 +107,31 @@ frappe.ui.form.on("Calibration Certificate", {
 });
 
 frappe.ui.form.on("Calibration Result", {
-    results_add(frm, cdt, cdn) {
+    async results_add(frm, cdt, cdn) {
         const row = locals[cdt][cdn];
         const used = new Set(frm.doc.results.filter(item => item.name !== cdn)
             .map(item => item.axis_number || item.idx));
         const available = [1, 2].find(axis => axis <= frm.doc.measuring_axes && !used.has(axis));
-        if (available) return frappe.model.set_value(cdt, cdn, "axis_number", available);
+        if (available) await frappe.model.set_value(cdt, cdn, "axis_number", available);
+        refresh_reading_units(frm);
     },
+    axis_number: refresh_reading_units,
+    unit_system: refresh_reading_units,
+    measurement_group: refresh_reading_units,
+    results_remove: refresh_reading_units,
 });
+
+function refresh_reading_units(frm) {
+    for (const [axis, field] of [[1, "readings"], [2, "axis_2_readings"]]) {
+        const setup = (frm.doc.results || []).find(row => Number(row.axis_number) === axis);
+        const [length, error] = setup?.unit_system === "Inches" ? ["in", "µin"] : ["mm", "µm"];
+        const description = setup?.measurement_group === "Frontal Squareness"
+            ? __("Nominal position: {0}. Series 1, reference self error, and deviation: {1}. Leave Series 2 and 3 blank.", [length, error])
+            : __("Nominal position and Series 1–3: {0}. Reference self error and deviation: {1}.", [length, error]);
+        frm.set_df_property(field, "description", description);
+        frm.get_field(field)?.grid?.set_grid_description?.();
+    }
+}
 
 function sync_axis_rows(frm) {
     const count = Number(frm.doc.measuring_axes);
@@ -131,4 +149,5 @@ function sync_axis_rows(frm) {
     }
     // Filled setup rows and readings are never discarded when reducing the axes.
     frm.refresh_field("results");
+    refresh_reading_units(frm);
 }

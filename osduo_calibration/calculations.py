@@ -5,6 +5,13 @@ HEIGHT = "Height"
 SQUARENESS = "Frontal Squareness"
 AXES = ("X Axis", "Z Axis")
 GROUPS = (HEIGHT, SQUARENESS, *AXES)
+METRIC = "Metric"
+INCHES = "Inches"
+# Older certificates have no Unit System and were always measured in metric.
+UNITS = {
+    METRIC: ("mm", "µm", 1_000),
+    INCHES: ("in", "µin", 1_000_000),
+}
 
 
 def decimal_value(value, label):
@@ -17,7 +24,7 @@ def decimal_value(value, label):
     return number
 
 
-def reading_values(row, group):
+def reading_values(row, group, unit_system=METRIC):
     position = decimal_value(row.nominal_mm, "Nominal position")
     if position < 0:
         raise ValueError("Nominal position must be zero or greater.")
@@ -31,7 +38,7 @@ def reading_values(row, group):
     second = decimal_value(row.series_2, "Series 2")
     third = decimal_value(row.series_3, "Series 3")
     average = (first + second + third) / 3
-    return position, average, (average - position) * 1000 - correction
+    return position, average, (average - position) * UNITS[unit_system][2] - correction
 
 
 def round_report(value):

@@ -2,42 +2,57 @@
  "doctype": "DocType",
  "name": "Calibration Result",
  "module": "Calibration",
- "engine": "InnoDB",
- "istable": 1,
+  "engine": "InnoDB",
+  "istable": 1,
+  "editable_grid": 1,
   "fields": [
    {
     "fieldname": "axis_number",
     "label": "Axis No.",
     "fieldtype": "Int",
-    "read_only": 1,
+    "columns": 2,
+    "description": "Use 1 or 2 to match the readings table. Each axis number must be unique.",
     "in_list_view": 1
    },
-  {
-   "fieldname": "measurement_group",
-   "label": "Measurement Group",
-   "fieldtype": "Select",
-   "reqd": 1,
-   "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
-   "in_list_view": 1
-  },
+   {
+    "fieldname": "measurement_group",
+    "label": "Measurement Group",
+    "fieldtype": "Select",
+    "reqd": 1,
+    "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
+    "in_list_view": 1,
+    "columns": 3
+   },
+   {
+    "fieldname": "unit_system",
+    "label": "Unit System",
+    "fieldtype": "Select",
+    "options": "Metric\nInches",
+    "default": "Metric",
+    "columns": 2,
+    "in_list_view": 1,
+    "description": "Choose before entering readings, MPE, and uncertainty."
+   },
   {
    "fieldname": "mpe_base_um",
-   "label": "MPE Constant (\u00b5m)",
+    "label": "MPE Constant",
    "fieldtype": "Data",
-   "description": "Use the fixed limit here, or the constant in the formula constant + L / divisor."
+    "description": "Use the axis's error unit. Enter the fixed limit or the constant in constant + L / divisor."
   },
   {
    "fieldname": "mpe_divisor",
    "label": "MPE Divisor",
    "fieldtype": "Data",
-   "description": "Leave blank for a fixed limit. L is the nominal position in mm."
+    "description": "Leave blank for a fixed limit. L is the nominal position in the axis's length unit."
   },
   {
    "fieldname": "uncertainty_um",
-   "label": "Expanded Uncertainty (\u00b5m)",
+    "label": "Expanded Uncertainty",
    "fieldtype": "Data",
    "reqd": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 2,
+    "description": "Use the axis's error unit."
   },
   {
    "fieldname": "coverage_factor",
@@ -55,30 +70,32 @@
   },
   {
    "fieldname": "minimum_um",
-   "label": "Minimum Deviation (\u00b5m)",
+    "label": "Minimum Deviation",
    "fieldtype": "Float",
    "precision": "2",
    "read_only": 1
   },
   {
    "fieldname": "maximum_um",
-   "label": "Maximum Deviation (\u00b5m)",
+    "label": "Maximum Deviation",
    "fieldtype": "Float",
    "precision": "2",
    "read_only": 1
   },
   {
    "fieldname": "span_um",
-   "label": "Maximum Error Measured (\u00b5m)",
+    "label": "Maximum Error Measured",
    "fieldtype": "Float",
    "precision": "2",
    "read_only": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 1
   }
  ],
   "field_order": [
    "axis_number",
-  "measurement_group",
+   "measurement_group",
+   "unit_system",
   "mpe_base_um",
   "mpe_divisor",
   "uncertainty_um",

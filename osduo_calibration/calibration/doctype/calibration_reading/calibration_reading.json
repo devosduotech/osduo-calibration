@@ -2,8 +2,9 @@
  "doctype": "DocType",
  "name": "Calibration Reading",
  "module": "Calibration",
- "engine": "InnoDB",
- "istable": 1,
+  "engine": "InnoDB",
+  "istable": 1,
+  "editable_grid": 1,
   "fields": [
   {
     "fieldname": "measurement_group",
@@ -13,34 +14,42 @@
   },
   {
    "fieldname": "nominal_mm",
-   "label": "Nominal Position (mm)",
+    "label": "Nominal Position",
    "fieldtype": "Data",
    "reqd": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 2
   },
   {
    "fieldname": "self_error_um",
-   "label": "Reference Self Error (\u00b5m)",
+    "label": "Reference Self Error",
    "fieldtype": "Data",
    "reqd": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 2
   },
   {
    "fieldname": "series_1",
-   "label": "Series 1 (mm) / Measured Squareness (\u00b5m)",
+    "label": "Series 1",
    "fieldtype": "Data",
    "reqd": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 2,
+    "description": "For Frontal Squareness, enter measured squareness here and leave Series 2 and 3 blank."
   },
   {
    "fieldname": "series_2",
-   "label": "Series 2 (mm)",
-   "fieldtype": "Data"
+    "label": "Series 2",
+    "fieldtype": "Data",
+    "in_list_view": 1,
+    "columns": 1
   },
   {
    "fieldname": "series_3",
-   "label": "Series 3 (mm)",
-   "fieldtype": "Data"
+    "label": "Series 3",
+    "fieldtype": "Data",
+    "in_list_view": 1,
+    "columns": 1
   },
   {
    "fieldname": "combination",
@@ -49,18 +58,19 @@
   },
   {
    "fieldname": "average_mm",
-   "label": "Average (mm)",
+    "label": "Average",
    "fieldtype": "Float",
    "precision": "8",
    "read_only": 1
   },
   {
    "fieldname": "deviation_um",
-   "label": "Deviation (\u00b5m)",
+    "label": "Deviation",
    "fieldtype": "Float",
    "precision": "8",
    "read_only": 1,
-   "in_list_view": 1
+    "in_list_view": 1,
+    "columns": 2
   }
  ],
   "field_order": [
