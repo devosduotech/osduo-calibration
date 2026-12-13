@@ -115,7 +115,7 @@ For those rows, the axis summary shall show **−4.67 µm minimum**, **4.00 µm 
 |---|---|
 | Fresh install and upgrade | Workspace, workflow, roles, and all catalogs appear. Device Type contains the accreditation and uncertainty fields. Existing IDs and issued QR URLs remain unchanged. |
 | Draft and issuance | Both standalone and Sales Order-linked certificates can be issued. A linked order supplies and locks the Company. Future calibration dates and issue dates before calibration are rejected. First save assigns the selected series ID. The engineer cannot issue directly; a manager issues a completed record with that same printed number. |
-| Device setup | A compatible model fills the header metadata and locked axis setup. Calibration Range defaults per axis and remains editable. Cancel and confirm a model switch with readings; verify cancellation preserves the old data and confirmation clears it. The A4 PDF shows the recorded axis specs independently of later catalog edits. |
+| Device setup | A compatible model fills the header metadata and locked axis setup. Selecting a Customer Instrument with an incompatible Model shall identify the axis or configuration issue without replacing the previous instrument details. Calibration Range defaults per axis and remains editable. Cancel and confirm a model switch with readings; verify cancellation preserves the old data and confirmation clears it. The A4 PDF shows the recorded axis specs independently of later catalog edits. |
 | Measurements | One- and two-axis cases work, including mixed units. The sample in §4 matches and all four unit formats display correctly. Incomplete rows save only in Draft, stay out of results, and block both approval submission and issuance. |
 | Master integrity | Selecting a usable master fills an empty axis automatically, never overwriting existing rows. Reject mismatched units and unavailability due to a past or missing due date. Verify combined nominal and signed self-error sums, and rejection of duplicate nominal sizes and non-direct components. |
 | Master traceability | Check missing dates and certificate number, inclusive date boundaries, and a renewal or expiry between approval submission and issuance. A manager can return the certificate to Draft. Verify historical certificates still print their original master details. |
@@ -126,7 +126,7 @@ For those rows, the axis summary shall show **−4.67 µm minimum**, **4.00 µm 
 | Model MPE and precision | Copy independent MPE settings by axis, keep saved limits after Model edits, and verify the A4 PDF and Desk use four decimals in mm, five in inches, and two for measured errors in µm or µin without changing the calculations. |
 | Renewal report | Verify onboarding dates drive reminders before first issue. Test all bucket boundaries, permanent baseline locking, unresolved cancellation and issued amendment handling, no duplicate instrument rows, and retired/out-for-calibration behavior. |
 
-The current baseline passed **68 automated integration tests** on the stated v15 versions. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
+The current baseline passed **69 automated integration tests** on the stated v15 versions. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
 
 ## 7. Deferred and excluded
 

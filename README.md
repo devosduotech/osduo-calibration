@@ -45,6 +45,12 @@ is the nominal position in mm or in. For example, enter `2` and `300`
 for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
 Frontal Squareness require a constant before approval. A Model
 needs a Brand and one or two supported axes to be selected on a new certificate.
+For a two-axis certificate, set **Measuring Axes** to `2` and configure two
+rows numbered `1` and `2`. Each row needs **Metric** or **Inches** and a
+supported **Measurement Group**: **Height**, **Frontal Squareness**,
+**X Axis**, or **Z Axis**. Catalog-only labels such as External or Depth are
+not valid certificate groups. If selection fails, check the Model linked on
+the selected Customer Instrument rather than the Customer master.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
 axis setup and A4 axis sections, not in the Instrument header.

@@ -106,8 +106,11 @@ new branding.
    the CC number already in the artwork. Leave accreditation blank on
    another type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
-   number of **Measuring Axis Configuration** rows. Enter Measuring Range,
-   Least Count, Thermal Expansion Coefficient, MPE Constant and optional
+   number of **Measuring Axis Configuration** rows, using axis numbers **1**
+   and **2** for a two-axis Model. Certificate
+   Measurement Groups are **Height**, **Frontal Squareness**, **X Axis**, and
+   **Z Axis**; each row needs **Metric** or **Inches**. Enter Measuring
+   Range, Least Count, Thermal Expansion Coefficient, MPE Constant and optional
    MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
    axis number is rejected. Check that newly created catalog records have

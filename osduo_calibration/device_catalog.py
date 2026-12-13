@@ -36,17 +36,36 @@ def find_legacy_model(doc):
         return frappe.db.get_value("Calibration Device Model", legacy_model_values(doc, device), "name")
 
 
-@frappe.whitelist()
-def get_certificate_model_setup(model_name: str):
+def read_certificate_model(model_name):
     model = frappe.get_doc("Calibration Device Model", model_name)
     model.check_permission("read")
     axes = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
-    if (model.measuring_axes not in (1, 2) or len(axes) != model.measuring_axes
-            or [row.axis_no or row.idx for row in axes] != list(range(1, model.measuring_axes + 1))
-            or any(row.measurement_group not in GROUPS or row.unit_system not in UNITS for row in axes)):
-        frappe.throw(_("Configure this Model with one or two certificate-compatible measuring axes before selecting it."))
+    if model.measuring_axes not in (1, 2):
+        frappe.throw(_("Certificates support one or two measuring axes. The selected Model has Measuring Axes set to {0}.")
+                     .format(model.measuring_axes or 0))
+    if len(axes) != model.measuring_axes:
+        frappe.throw(_("The selected Model has Measuring Axes set to {0}, but the number of configuration rows is {1}.")
+                     .format(model.measuring_axes, len(axes)))
+    expected = list(range(1, model.measuring_axes + 1))
+    if [row.axis_no or row.idx for row in axes] != expected:
+        frappe.throw(_("Set the selected Model's Axis No. values to {0}, with each number used once.")
+                     .format(", ".join(map(str, expected))))
+    for axis in axes:
+        axis_no = axis.axis_no or axis.idx
+        if axis.measurement_group not in GROUPS:
+            frappe.throw(_("Axis {0} on the selected Model has an unsupported Measurement Group. Choose one of: {1}.")
+                         .format(axis_no, ", ".join(_(group) for group in GROUPS)))
+        if axis.unit_system not in UNITS:
+            frappe.throw(_("Axis {0} on the selected Model needs a Measuring Unit System of Metric or Inches.")
+                         .format(axis_no))
     if not model.brand:
         frappe.throw(_("Set the Make (Brand) on the selected Model."))
+    return model, axes
+
+
+@frappe.whitelist()
+def get_certificate_model_setup(model_name: str):
+    model, axes = read_certificate_model(model_name)
     device = read_device_type(model.device_type)
     references = {
         field: read_reference(field, device.get(field))

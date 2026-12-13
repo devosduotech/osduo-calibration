@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, getdate
 
+from osduo_calibration.device_catalog import read_certificate_model
 from osduo_calibration.instrument_renewals import effective_calibration
 
 DOCTYPE = "Calibration Instrument"
@@ -76,6 +77,8 @@ def certificate_defaults(instrument: str):
         frappe.throw(_("A retired Customer Instrument cannot be used for calibration."))
     if not doc.oem_serial:
         frappe.throw(_("Enter the OEM Serial Number on the Customer Instrument before using it."))
+    # Check compatibility before Desk replaces the customer, site, or Model.
+    read_certificate_model(doc.device_model)
     return {field: doc.get(field) for field in ("customer", "customer_address", "device_type", "device_model",
                                                "oem_serial", "asset_tag")}
 

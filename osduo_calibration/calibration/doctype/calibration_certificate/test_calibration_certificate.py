@@ -1450,6 +1450,43 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "1 required"):
             model.save()
 
+    def test_selecting_customer_instrument_pinpoints_incompatible_second_axis(self):
+        from osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument import certificate_defaults
+        from osduo_calibration.device_catalog import get_certificate_model_setup
+
+        model = self.make_model([
+            dict(axis_no=2, measurement_group="Depth", measuring_range="0–6 in", unit_system="Inches"),
+            dict(axis_no=1, measurement_group="Height", measuring_range="0–150 mm", unit_system="Metric"),
+        ])
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 2.*unsupported Measurement Group"):
+            certificate_defaults(instrument.name)
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 2.*unsupported Measurement Group"):
+            get_certificate_model_setup(model.name)
+
+        frappe.set_user("Administrator")
+        axis = model.axis_configurations[0]
+        axis.measurement_group = "Z Axis"
+        model.save()
+        frappe.set_user(self.engineer)
+        self.assertEqual(certificate_defaults(instrument.name)["device_model"], model.name)
+        self.assertEqual(
+            [(row["axis_number"], row["measurement_group"], row["unit_system"])
+             for row in get_certificate_model_setup(model.name)["axes"]],
+            [(1, "Height", "Metric"), (2, "Z Axis", "Inches")],
+        )
+        # An old or imported child row may bypass the Model form's checks.
+        frappe.db.set_value(axis.doctype, axis.name, "unit_system", "")
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 2.*Metric or Inches"):
+            certificate_defaults(instrument.name)
+        frappe.db.set_value(axis.doctype, axis.name, {"unit_system": "Inches", "axis_no": 1})
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis No. values to 1, 2"):
+            certificate_defaults(instrument.name)
+        frappe.db.set_value(model.doctype, model.name, "measuring_axes", 1)
+        with self.assertRaisesRegex(frappe.ValidationError, "Measuring Axes set to 1.*configuration rows is 2"):
+            certificate_defaults(instrument.name)
+
     def test_model_switch_requires_clearing_readings_and_replaces_setup(self):
         model = self.make_model([
                 dict(axis_no=2, measurement_group="X Axis", measuring_range="0–6 in", unit_system="Inches"),
