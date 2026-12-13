@@ -69,6 +69,8 @@ selecting them can fill an axis. Review duplicate nominal sizes on older
 masters; auto-fill rejects them. Older loaded readings without a recorded
 master revision must be cleared and reloaded before approval. Existing catalog
 IDs and document links should be unchanged.
+Confirm **Customer Instruments** and **Calibration Due Reminders** appear in the
+workspace. Older certificates without an instrument link are left unchanged.
 
 ## Configure and verify
 
@@ -98,11 +100,14 @@ IDs and document links should be unchanged.
    direct sizes; verify the two sums and that a duplicate nominal size is rejected.
    Verify a populated master's unit system cannot change while its saved rows remain.
 3. As the engineer,
-   save a draft without a Sales Order using an issuing Company, a customer,
-   one of its linked addresses, and an eligible **Calibrated By** user. Also
+   select a **Customer Instrument** created by the manager for the chosen Model,
+   Customer, and site. Confirm it fills the customer, site, serial, asset tag,
+   and model setup. Save a draft without a Sales Order using an issuing
+   Company and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it replaces and locks the
    Company, and fills in the customer, address, and Customer PO Number when
-   present. Select a Device Type and Model. Confirm the Model fills the Brand,
+   present. Try linking an order for a different customer and confirm the
+   certificate cannot be saved. Confirm the instrument's Model fills the Brand,
    Discipline, Category, read-only axis count, and read-only per-axis specs.
    Verify **Calibration Range** defaults to each axis's Measuring Range and
    can be edited in the axis row. After entering readings, try changing the
@@ -147,6 +152,13 @@ IDs and document links should be unchanged.
    and Sales Order. Cancel the invoice through ERPNext and confirm the
    original QR URL now shows **Cancelled**. Use disposable records for this
    check.
+7. In **Calibration Due Reminders**, verify a new instrument with an initial
+   due date appears before its first issuance. After issue, confirm the
+   certificate becomes its renewal source and the baseline can no longer be
+   edited. Cancel the latest certificate and check **Needs Review**, then issue
+   an amendment and check the replacement. Verify Retired assets are excluded
+   and **Out for Calibration** assets show their status. On **Calibration
+   History**, verify a Customer transfer leaves earlier issued details intact.
 
 To run the automated suite on the isolated v15 test VM:
 

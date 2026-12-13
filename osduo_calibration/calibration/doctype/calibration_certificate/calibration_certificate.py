@@ -95,6 +95,7 @@ class CalibrationCertificate(Document):
         if not previous or not self.series_document_id:
             if not previous or self.naming_series != previous.naming_series:
                 self.validate_certificate_series()
+        self.apply_customer_instrument(previous)
         order = self.validate_sales_order()
         if order:
             self.customer = self.customer or order.customer
@@ -451,6 +452,39 @@ class CalibrationCertificate(Document):
             frappe.throw(_("The Sales Order must have an issuing Company."))
         return order
 
+    def apply_customer_instrument(self, previous):
+        if self.is_new() and self.amended_from:
+            original = frappe.db.get_value(self.doctype, self.amended_from, "customer_instrument")
+            if original and self.customer_instrument and self.customer_instrument != original:
+                frappe.throw(_("An amendment must stay linked to the original Customer Instrument."))
+            self.customer_instrument = self.customer_instrument or original
+        if not self.customer_instrument:
+            if (self.is_new() and not self.amended_from) or (previous and previous.customer_instrument):
+                frappe.throw(_("Select a registered Customer Instrument."))
+            return
+
+        instrument = frappe.get_doc("Calibration Instrument", self.customer_instrument, for_update=self.docstatus == 1)
+        instrument.check_permission("read")
+        if instrument.instrument_status == "Retired":
+            frappe.throw(_("A retired Customer Instrument cannot be used for calibration."))
+        if previous and (
+            previous.customer_instrument != instrument.name or previous.device_model != instrument.device_model
+            or (previous.oem_serial or "") != (instrument.oem_serial or "")
+        ):
+            saved = {row.name for table in READINGS_BY_AXIS.values() for row in previous.get(table)}
+            if any(row.name in saved for table in READINGS_BY_AXIS.values() for row in self.get(table)):
+                frappe.throw(_("Clear the previous readings before changing the Customer Instrument or its identity."))
+        if not self.address or (
+            previous and self.address == previous.address
+            and (previous.customer_instrument != instrument.name or previous.customer != instrument.customer)
+        ):
+            self.address = instrument.customer_address
+        self.customer = instrument.customer
+        self.device_model = instrument.device_model
+        self.device_type = instrument.device_type
+        self.oem_serial = instrument.oem_serial
+        self.asset_tag = instrument.asset_tag
+
     def validate_calibrator(self):
         if not self.calibrated_by_user:
             frappe.throw(_("Select a Calibration Engineer in Calibrated By."))
@@ -564,6 +598,9 @@ class CalibrationCertificate(Document):
         if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
         self.update(letter_head_snapshot(self.letter_head))
+        if self.customer_instrument:
+            frappe.db.set_value("Calibration Instrument", self.customer_instrument, "baseline_locked", 1,
+                                update_modified=False)
 
 
 def reference_label(doctype, name, fieldname, missing_message):

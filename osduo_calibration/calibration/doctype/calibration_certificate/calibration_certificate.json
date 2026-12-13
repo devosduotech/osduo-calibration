@@ -56,10 +56,20 @@
    "reqd": 1
   },
   {
+   "fieldname": "customer_instrument",
+   "label": "Customer Instrument",
+   "fieldtype": "Link",
+   "options": "Calibration Instrument",
+   "search_index": 1,
+   "mandatory_depends_on": "eval:doc.__islocal && !doc.amended_from",
+   "description": "Select the registered physical instrument before recording its calibration."
+  },
+  {
    "fieldname": "customer",
    "label": "Customer",
    "fieldtype": "Link",
    "options": "Customer",
+   "read_only_depends_on": "eval:!!doc.customer_instrument",
    "reqd": 1,
    "print_hide": 1
   },
@@ -142,6 +152,7 @@
    "label": "Device Under Calibration",
    "fieldtype": "Link",
    "options": "Calibration Device Type",
+   "read_only_depends_on": "eval:!!doc.customer_instrument",
    "depends_on": "eval:doc.docstatus === 0 || !!doc.device_type"
   },
   {
@@ -170,6 +181,7 @@
    "label": "Model",
    "fieldtype": "Link",
    "options": "Calibration Device Model",
+   "read_only_depends_on": "eval:!!doc.customer_instrument",
    "depends_on": "eval:doc.docstatus === 0 || !!doc.device_model"
   },
   {
@@ -183,12 +195,14 @@
    "fieldname": "oem_serial",
    "label": "OEM Serial Number",
    "fieldtype": "Data",
-   "reqd": 1
+   "read_only_depends_on": "eval:!!doc.customer_instrument",
+   "mandatory_depends_on": "eval:!doc.customer_instrument && doc.docstatus === 0"
   },
   {
    "fieldname": "asset_tag",
    "label": "Customer Asset Tag / ID",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "read_only_depends_on": "eval:!!doc.customer_instrument"
   },
   {
    "fieldname": "measuring_range",
@@ -542,6 +556,7 @@
   "company",
   "sales_invoice",
   "customer_details_column",
+  "customer_instrument",
   "customer",
   "address",
   "customer_reference",
@@ -632,5 +647,5 @@
  "track_changes": 1,
  "title_field": "certificate_number",
  "show_title_field_in_link": 1,
- "search_fields": "certificate_number,customer,customer_name,oem_serial,asset_tag"
+ "search_fields": "certificate_number,customer,customer_name,customer_instrument,oem_serial,asset_tag"
 }

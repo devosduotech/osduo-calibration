@@ -3,7 +3,16 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.set_query("calibrated_by_user", () => ({
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
-        frm.set_query("sales_order", () => ({ filters: { docstatus: 1 } }));
+        frm.set_query("sales_order", () => ({
+            filters: { docstatus: 1, ...(frm.doc.customer_instrument ? { customer: frm.doc.customer } : {}) },
+        }));
+        frm.set_query("customer_instrument", () => ({
+            filters: {
+                instrument_status: ["!=", "Retired"],
+                ...((!frm._applied_instrument || frm.doc.sales_order) && frm.doc.customer
+                    ? { customer: frm.doc.customer } : {}),
+            },
+        }));
         frm.set_query("letter_head", () => ({ filters: { disabled: 0 } }));
         frm.set_query("calibration_master", "results", () => ({
             filters: { next_due_date: [">=", frappe.datetime.get_today()] },
@@ -19,6 +28,58 @@ frappe.ui.form.on("Calibration Certificate", {
                 ? { customer: frm.doc.customer, company: frm.doc.company, docstatus: 1 }
                 : { name: ["=", ""] },
         }));
+    },
+
+    async customer_instrument(frm) {
+        if (frm.doc.docstatus !== 0 || frm._restoring_instrument || (frm.doc.workflow_state || "Draft") !== "Draft") return;
+        const doc = frm.doc;
+        const instrument = doc.customer_instrument;
+        const applied = frm._applied_instrument;
+        if (instrument === applied) return;
+        const current = () => frm.doc === doc && doc.customer_instrument === instrument;
+        const restore = async () => {
+            if (!current()) return;
+            frm._restoring_instrument = true;
+            try {
+                await frm.set_value("customer_instrument", applied || null);
+            } finally {
+                frm._restoring_instrument = false;
+            }
+        };
+        const has_readings = () => doc.readings?.length || doc.axis_2_readings?.length;
+        if (!instrument || has_readings()) {
+            await restore();
+            if (has_readings()) frappe.msgprint(__("Clear the previous readings before changing the Customer Instrument."));
+            return;
+        }
+        let details;
+        try {
+            ({ message: details } = await frappe.call({
+                method: "osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument.certificate_defaults",
+                args: { instrument },
+            }));
+        } catch (error) {
+            await restore();
+            throw error;
+        }
+        if (!current() || !details) return;
+        if (has_readings()) {
+            await restore();
+            return frappe.msgprint(__("Clear the previous readings before changing the Customer Instrument."));
+        }
+        if (doc.sales_order && doc.customer !== details.customer) {
+            await restore();
+            return frappe.msgprint(__("The Sales Order must belong to the selected Customer Instrument's customer."));
+        }
+        frm._applying_instrument = true;
+        try {
+            const address = details.customer_address || (doc.customer === details.customer ? doc.address : null);
+            const { customer_address, ...fields } = details;
+            await frm.set_value({ ...fields, address });
+            frm._applied_instrument = instrument;
+        } finally {
+            frm._applying_instrument = false;
+        }
     },
 
     async device_model(frm) {
@@ -76,12 +137,15 @@ frappe.ui.form.on("Calibration Certificate", {
             "Sales Order", order, ["customer", "company", "customer_address", "po_no"],
         );
         if (frm.doc.sales_order !== order || !message?.company) return;
+        if (frm.doc.customer_instrument && frm.doc.customer !== message.customer) {
+            return frappe.msgprint(__("The Sales Order must belong to the selected Customer Instrument's customer."));
+        }
         frm._applying_sales_order = true;
         try {
             await frm.set_value({
                 customer: message.customer,
                 company: message.company,
-                address: message.customer_address || null,
+                address: (frm.doc.customer_instrument && frm.doc.address) || message.customer_address || null,
                 customer_reference: message.po_no || null,
                 sales_invoice: null,
             });
@@ -107,6 +171,7 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     async onload(frm) {
+        frm._applied_instrument = frm.doc.customer_instrument;
         frm._applied_device_setup = { model: frm.doc.device_model, device_type: frm.doc.device_type };
         if (frm.doc.docstatus === 0) await set_due_date_default(frm, true);
         if (!frm.is_new()) return;
@@ -127,7 +192,10 @@ frappe.ui.form.on("Calibration Certificate", {
         if (!frm.doc.calibrated_by_user && frappe.user.has_role("Calibration Engineer")) {
             await frm.set_value("calibrated_by_user", frappe.session.user);
         }
-        if (!frm.doc.amended_from && frm.doc.device_model && !frm.doc.results?.length) {
+        if (!frm.doc.amended_from && frm.doc.customer_instrument && !frm.doc.results?.length) {
+            frm._applied_instrument = null;
+            await frm.trigger("customer_instrument");
+        } else if (!frm.doc.amended_from && frm.doc.device_model && !frm.doc.results?.length) {
             frm._applied_device_setup.model = null;
             await frm.trigger("device_model");
         }
@@ -139,7 +207,7 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 
     customer(frm) {
-        if (frm._applying_sales_order) return;
+        if (frm._applying_sales_order || frm._applying_instrument) return;
         return frm.set_value({
             address: null,
             customer_name: null,

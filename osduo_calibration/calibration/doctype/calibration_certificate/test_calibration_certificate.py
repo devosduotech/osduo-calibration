@@ -149,7 +149,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 for pos, row in enumerate(values["results"], 1)
             ]
             values["device_model"] = self.make_model(axes).name
+        if "customer_instrument" not in overrides:
+            model = values["device_model"]
+            existing = frappe.db.get_value("Calibration Instrument", {"device_model": model, "oem_serial": "001"})
+            values["customer_instrument"] = existing or self.make_instrument(device_model=model, oem_serial="001").name
         return frappe.get_doc(values)
+
+    def make_instrument(self, **overrides):
+        values = dict(doctype="Calibration Instrument", customer=self.customer, customer_address=self.address,
+                      device_model=self.device_model.name, oem_serial=frappe.generate_hash(length=12))
+        return frappe.get_doc({**values, **overrides}).insert(ignore_permissions=True)
 
     def make_model(self, axes, **overrides):
         values = dict(doctype="Calibration Device Model", model=frappe.generate_hash(length=12),
@@ -330,6 +339,138 @@ class TestCalibrationCertificate(IntegrationTestCase):
         doc.company = self.other_company
         doc.save()
         self.assertEqual(doc.reload().company, self.other_company)
+
+    def test_instrument_identity_is_unique_across_customers_and_site_must_match(self):
+        instrument = self.make_instrument(oem_serial=" OEM-123 ")
+        self.assertRegex(instrument.name, r"^CAL-INS-\d{5,}$")
+        self.assertEqual(instrument.oem_serial, "OEM-123")
+        with self.assertRaisesRegex(frappe.ValidationError, "already uses this Model"):
+            self.make_instrument(customer=self.other_customer, customer_address=None, oem_serial="oem-123")
+        with self.assertRaisesRegex(frappe.ValidationError, "active site address"):
+            self.make_instrument(customer=self.other_customer)
+        self.assertNotEqual(self.make_instrument(oem_serial=None).name, self.make_instrument(oem_serial=None).name)
+
+    def test_instrument_is_required_for_new_certificates_but_not_legacy_amendments(self):
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Select a registered Customer Instrument"):
+            self.make_certificate(customer_instrument=None).insert()
+        legacy = self.make_certificate().insert()
+        frappe.db.set_value(legacy.doctype, legacy.name, "customer_instrument", None)
+        self.action(legacy.reload(), SEND, self.engineer)
+        self.action(legacy, ISSUE, self.manager)
+        legacy.cancel()
+        frappe.set_user(self.engineer)
+        amended = self.make_certificate(customer_instrument=None, amended_from=legacy.name).insert()
+        self.assertFalse(amended.customer_instrument)
+
+    def test_certificate_sources_instrument_fields_and_keeps_owner_snapshot_after_transfer(self):
+        from osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument import calibration_history
+
+        new_site = self.make_address(self.other_customer, "Customer", "Owner after transfer")
+        instrument = self.make_instrument(asset_tag="SITE-1")
+        wrong_order = self.make_order(customer=self.other_customer)
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Sales Order must belong"):
+            self.make_certificate(customer_instrument=instrument.name, sales_order=wrong_order.name).insert()
+        doc = self.issue(customer_instrument=instrument.name, customer=None, address=None, device_model=None,
+                         device_type=None, oem_serial="not authoritative")
+        self.assertEqual((doc.customer, doc.address, doc.device_model, doc.oem_serial, doc.asset_tag),
+                         (self.customer, self.address, self.device_model.name, instrument.oem_serial, "SITE-1"))
+        instrument.reload().update({"customer": self.other_customer, "customer_address": new_site, "asset_tag": "SITE-2"})
+        instrument.save()
+        self.assertEqual(doc.reload().customer, self.customer)
+        doc.cancel()
+        other_instrument = self.make_instrument()
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "original Customer Instrument"):
+            self.make_certificate(amended_from=doc.name, customer_instrument=other_instrument.name).insert()
+        next_doc = self.issue(customer_instrument=instrument.name, sales_order=wrong_order.name, address=None)
+        self.assertEqual((next_doc.customer, next_doc.address, next_doc.asset_tag), (self.other_customer, new_site, "SITE-2"))
+        overview = calibration_history(instrument.name)
+        history = overview["records"]
+        self.assertEqual(overview["summary"]["certificate"], next_doc.name)
+        self.assertEqual([row.name for row in history], [next_doc.name, doc.name])
+        self.assertEqual(history[1].customer_name, doc.customer_name)
+        self.assertEqual(history[1].workflow_state, CANCELLED)
+
+    def test_onboarding_baseline_locks_after_issue_even_if_cancelled(self):
+        today = getdate()
+        with self.assertRaisesRegex(frappe.ValidationError, "Initial Next Due On must be after"):
+            self.make_instrument(initial_calibration_date=today, initial_due_date=today)
+        instrument = self.make_instrument(initial_calibration_date=add_days(today, -180),
+                                          initial_due_date=add_days(today, 7), initial_lab="Initial Lab")
+        frappe.set_user(self.manager)
+        instrument.initial_due_date = add_days(today, 10)
+        instrument.save()
+        doc = self.issue(customer_instrument=instrument.name)
+        self.assertTrue(instrument.reload().baseline_locked)
+        doc.cancel()
+        instrument.baseline_locked = 0
+        instrument.initial_due_date = add_days(today, 20)
+        with self.assertRaisesRegex(frappe.ValidationError, "locked after the first"):
+            instrument.save()
+        self.assertEqual(getdate(instrument.reload().initial_due_date), add_days(today, 10))
+
+    def test_due_report_uses_non_overlapping_buckets_and_keeps_out_for_calibration(self):
+        from osduo_calibration.calibration.report.calibration_due_reminders.calibration_due_reminders import execute
+
+        today = getdate()
+        cases = ((-1, "Overdue"), (0, "Due in 0–7 Days"), (7, "Due in 0–7 Days"),
+                 (8, "Due in 8–30 Days"), (30, "Due in 8–30 Days"), (31, None), (None, "Unscheduled"))
+        instruments = [
+            self.make_instrument(initial_due_date=add_days(today, days) if days is not None else None,
+                                 instrument_status="Out for Calibration" if days == 7 else "Active")
+            for days, _ in cases
+        ]
+        retired = self.make_instrument(initial_due_date=today, instrument_status="Retired")
+        frappe.set_user(self.engineer)
+        _, data = execute({"customer": self.customer})
+        by_id = {row["instrument"]: row for row in data}
+        for instrument, (days, label) in zip(instruments, cases):
+            if label:
+                self.assertEqual((by_id[instrument.name]["bucket"], by_id[instrument.name]["days_left"]), (label, days))
+            else:
+                self.assertNotIn(instrument.name, by_id)
+        self.assertEqual(by_id[instruments[2].name]["instrument_status"], "Out for Calibration")
+        self.assertNotIn(retired.name, by_id)
+        _, filtered = execute({"customer": self.customer, "bucket": "Due in 8–30 Days"})
+        self.assertTrue(filtered)
+        self.assertTrue(all(row["bucket"] == "Due in 8–30 Days" for row in filtered))
+
+    def test_due_report_collapses_amendments_before_ordering_calibration_events(self):
+        from osduo_calibration.calibration.report.calibration_due_reminders.calibration_due_reminders import execute
+
+        today = getdate()
+        instrument = self.make_instrument(initial_due_date=add_days(today, 4))
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12), certificate_number="EVENT-TEST",
+            calibration_date=add_days(today, -60), next_due_date=add_days(today, 30),
+        ).insert()
+
+        def issue_event(days, due, parent=None):
+            frappe.set_user(self.engineer)
+            draft = self.make_certificate(customer_instrument=instrument.name, calibration_date=add_days(today, days),
+                                          due_date=add_days(today, due), amended_from=parent)
+            draft.results[0].calibration_master = master.name
+            draft.insert()
+            self.action(draft, SEND, self.engineer)
+            return self.action(draft, ISSUE, self.manager)
+
+        def report_row():
+            _, data = execute({"customer": self.customer})
+            return next(row for row in data if row["instrument"] == instrument.name)
+
+        old = issue_event(-12, 9)
+        old.cancel()
+        self.assertEqual((report_row()["bucket"], report_row()["due_date"]), ("Needs Review", None))
+        replacement = issue_event(-12, 10, old.name)
+        self.assertEqual(report_row()["certificate"], replacement.name)
+        recent = issue_event(-3, 7)
+        replacement.cancel()
+        issue_event(0, 25, replacement.name)  # A late correction to the older chain is not a new event.
+        reminder = report_row()
+        self.assertEqual((reminder["certificate"], reminder["bucket"], reminder["days_left"]),
+                         (recent.name, "Due in 0–7 Days", 7))
 
     def test_calibration_range_prints_without_changing_axis_calculations(self):
         frappe.set_user(self.engineer)
@@ -713,9 +854,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.device_model = self.make_model([
             dict(measurement_group="Height", unit_system="Inches", measuring_range="1 in"),
         ]).name
+        original_instrument = draft.customer_instrument
+        draft.customer_instrument = self.make_instrument(device_model=draft.device_model).name
         with self.assertRaisesRegex(frappe.ValidationError, "must use the same unit system"):
             draft.insert()
         draft.device_model = self.device_model.name
+        draft.customer_instrument = original_instrument
         draft.readings[0].self_error_length = master.reload().readings[0].self_error
         draft.insert()
         self.action(draft, SEND, self.engineer)
@@ -1053,11 +1197,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         empty.insert()
 
         populated = self.make_certificate().insert()
-        populated.device_model = model.name
-        with self.assertRaisesRegex(frappe.ValidationError, "clear the previous readings"):
+        instrument = self.make_instrument(device_model=model.name)
+        populated.customer_instrument = instrument.name
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear the previous readings"):
             populated.save()
         populated.reload()
-        populated.device_model = model.name
+        populated.customer_instrument = instrument.name
         populated.set("readings", [])
         populated.set("results", [dict(axis_number=i, uncertainty_um="1") for i in (1, 2)])
         populated.save().reload()

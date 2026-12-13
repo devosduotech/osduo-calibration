@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Instrument",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "autoname": "naming_series:",
+ "search_fields": "customer,device_model,oem_serial,asset_tag",
+ "field_order": [
+  "naming_series", "customer", "customer_address", "instrument_status", "identity_column",
+  "device_model", "device_type", "oem_serial", "asset_tag", "serial_key", "initial_calibration_section",
+  "initial_certificate_no", "initial_calibration_date", "initial_calibration_column", "initial_due_date",
+  "initial_lab", "baseline_locked", "history_tab", "calibration_history"
+ ],
+ "fields": [
+  {"fieldname": "naming_series", "label": "Naming Series", "fieldtype": "Select", "options": "CAL-INS-",
+   "default": "CAL-INS-", "reqd": 1, "set_only_once": 1, "no_copy": 1},
+  {"fieldname": "customer", "label": "Customer", "fieldtype": "Link", "options": "Customer", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "customer_address", "label": "Customer Site / Address", "fieldtype": "Link", "options": "Address"},
+  {"fieldname": "instrument_status", "label": "Status", "fieldtype": "Select", "options": "Active\nOut for Calibration\nRetired",
+   "default": "Active", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "identity_column", "fieldtype": "Column Break"},
+  {"fieldname": "device_model", "label": "Model", "fieldtype": "Link", "options": "Calibration Device Model", "reqd": 1, "in_list_view": 1},
+  {"fieldname": "device_type", "label": "Device Under Calibration", "fieldtype": "Link", "options": "Calibration Device Type", "read_only": 1},
+  {"fieldname": "oem_serial", "label": "OEM Serial Number", "fieldtype": "Data", "in_list_view": 1},
+  {"fieldname": "asset_tag", "label": "Customer Asset Tag / ID", "fieldtype": "Data"},
+  {"fieldname": "serial_key", "label": "Normalized OEM Serial Number", "fieldtype": "Data", "hidden": 1, "read_only": 1},
+  {"fieldname": "initial_calibration_section", "label": "Initial / Previous Calibration", "fieldtype": "Section Break",
+   "description": "Use this baseline only for calibration work recorded before the instrument was onboarded."},
+  {"fieldname": "initial_certificate_no", "label": "Previous Certificate No.", "fieldtype": "Data",
+   "read_only_depends_on": "eval:doc.baseline_locked"},
+  {"fieldname": "initial_calibration_date", "label": "Last Calibration Date", "fieldtype": "Date",
+   "read_only_depends_on": "eval:doc.baseline_locked"},
+  {"fieldname": "initial_calibration_column", "fieldtype": "Column Break"},
+  {"fieldname": "initial_due_date", "label": "Next Due On", "fieldtype": "Date",
+   "read_only_depends_on": "eval:doc.baseline_locked"},
+  {"fieldname": "initial_lab", "label": "Previous Calibration Lab", "fieldtype": "Data",
+   "read_only_depends_on": "eval:doc.baseline_locked"},
+  {"fieldname": "baseline_locked", "label": "Initial Calibration Locked", "fieldtype": "Check", "read_only": 1, "no_copy": 1},
+  {"fieldname": "history_tab", "label": "Calibration History", "fieldtype": "Tab Break"},
+  {"fieldname": "calibration_history", "label": "Calibration History", "fieldtype": "HTML"}
+ ],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1, "report": 1},
+  {"role": "Calibration Manager", "read": 1, "write": 1, "create": 1, "report": 1},
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "report": 1}
+ ]
+}

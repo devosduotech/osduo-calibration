@@ -63,20 +63,19 @@ Each nominal size must be unique within the master, whether direct or combined.
    primary address on the issuing Company. If the Company uses a ULR, fill in
    both **Calibration ULR Number** and **Calibration ULR Valid Till** on Company.
    The ULR must be valid on the certificate's issue date.
-2. Open **Calibration Certificate** from the **Calibration** workspace. The
-   workspace also has shortcuts for pending approvals and issued certificates.
-   Choose an **Issuing Company**, Customer, and an active address linked to
-   that customer. A Sales Order is optional. Selecting a submitted order
-   fills in the customer, customer address (when set on the order), and
-   **Customer PO Number**. It also supplies and locks **Issuing Company**;
+2. Register the physical asset in **Customer Instruments** first. On the new
+   **Calibration Certificate**, select that instrument to fill the Customer,
+   default site, Model, OEM serial number and asset tag. The Model supplies
+   the Brand and axis setup. Choose an active address linked to the Customer
+   if the instrument has no default or a different site is needed. A Sales
+   Order is optional, but its customer must match the instrument's owner.
+   A submitted order supplies the **Customer PO Number**, can supply the
+   address when none is selected, and supplies and locks **Issuing Company**;
    without an order the Company is selectable. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series** before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
-   Certificate Number. Select **Device Under Calibration**
-   to filter the **Model** list, then select a Model. The Model supplies the
-   Brand and its axis setup. Record the OEM serial number, customer asset tag
-   if applicable, and condition on receipt. Select a **Procedure Reference** for the device and a
+   Certificate Number. Record the instrument's condition on receipt. Select a **Procedure Reference** for the device and a
    **Reference Standard** for the calibration. **Calibration Date** and
    **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
@@ -166,6 +165,10 @@ Each nominal size must be unique within the master, whether direct or combined.
 - Existing certificate IDs are not renamed. Drafts created before the ID
   change keep their original ID and receive a separate printed number at
   issuance, as before. Existing issued PDFs keep their original headers.
+- Register existing physical assets with their known initial calibration
+  dates. Existing unlinked certificates are not automatically matched or
+  rewritten. Unlinked legacy drafts and amendments of unlinked certificates
+  can still be processed; new calibrations require a Customer Instrument.
 - Older certificates awaiting approval without a linked **Calibrated By** user
   return to Draft on migration. Select the engineer and submit them for approval
   again. Issued and cancelled certificates keep the original printed calibrator.
@@ -226,6 +229,35 @@ uses the same issued snapshots, readings, and verification QR. Its boxed cover,
 traceability and results sections, and separate axis pages follow the supplied
 sample's organization. The preview is marked on every page and does not change
 the default PDF or calibration sticker.
+
+## Track instruments and renewals
+
+Managers maintain **Customer Instruments** in the Calibration workspace. Each
+physical asset receives a stable `CAL-INS-` ID. A Model and OEM serial number,
+when a serial is available, identify the asset across customers. Change the
+registered Customer and site together when ownership moves. Issued certificates
+continue to show the customer and other details captured at issuance.
+
+For instruments calibrated before onboarding, enter the previous certificate,
+lab, Last Calibration Date, and Next Due On where known. The first issued
+OSDuo certificate permanently locks this baseline. **Calibration History**
+shows issued and cancelled certificates, plus the current renewal date and
+its source. It may show a due date beyond the 30-day report window.
+
+Use **Calibration Due Reminders** to see one row per instrument:
+
+| Bucket | Rule |
+|---|---|
+| Overdue | The renewal date has passed. |
+| Due in 0–7 Days | Due today through seven days from today. |
+| Due in 8–30 Days | Due eight through 30 days from today. |
+| Needs Review | The latest calibration was cancelled without an issued replacement, or the available history cannot establish the renewal date. |
+| Unscheduled | No effective due date is recorded. |
+
+An amendment replaces its own calibration event; it does not leapfrog newer
+work. Drafts and pending approvals do not affect renewals. Retired assets are
+excluded, while **Out for Calibration** assets remain visible with their
+status. This report does not send reminders or emails.
 
 ## Calculation and document scope
 

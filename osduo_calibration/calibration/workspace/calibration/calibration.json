@@ -8,7 +8,7 @@
  "public": 1,
  "sequence_id": 11.9,
  "is_hidden": 0,
- "content": "[{\"id\":\"cal-title\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Calibration Certificates</b></span>\",\"col\":12}},{\"id\":\"cal-all\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Certificate\",\"col\":4}},{\"id\":\"cal-pending\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Pending Approval\",\"col\":4}},{\"id\":\"cal-issued\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Issued Certificates\",\"col\":4}},{\"id\":\"cal-masters\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Masters\",\"col\":4}},{\"id\":\"cal-procedures\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Procedures\",\"col\":4}},{\"id\":\"cal-standards\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Reference Standards\",\"col\":4}},{\"id\":\"cal-devices\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Types\",\"col\":4}},{\"id\":\"cal-models\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Models\",\"col\":4}},{\"id\":\"cal-disciplines\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Disciplines\",\"col\":4}},{\"id\":\"cal-categories\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Categories\",\"col\":4}},{\"id\":\"cal-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Open a certificate to enter measurements and review results and uncertainty. Maintain model classifications and other reference data in their catalogs.\",\"col\":12}}]",
+ "content": "[{\"id\":\"cal-title\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Calibration Certificates</b></span>\",\"col\":12}},{\"id\":\"cal-all\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Certificate\",\"col\":4}},{\"id\":\"cal-pending\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Pending Approval\",\"col\":4}},{\"id\":\"cal-issued\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Issued Certificates\",\"col\":4}},{\"id\":\"cal-instruments\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Customer Instruments\",\"col\":4}},{\"id\":\"cal-due\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Due Reminders\",\"col\":4}},{\"id\":\"cal-masters\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Masters\",\"col\":4}},{\"id\":\"cal-procedures\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Procedures\",\"col\":4}},{\"id\":\"cal-standards\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Reference Standards\",\"col\":4}},{\"id\":\"cal-devices\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Types\",\"col\":4}},{\"id\":\"cal-models\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Models\",\"col\":4}},{\"id\":\"cal-disciplines\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Calibration Disciplines\",\"col\":4}},{\"id\":\"cal-categories\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Device Categories\",\"col\":4}},{\"id\":\"cal-help\",\"type\":\"paragraph\",\"data\":{\"text\":\"Register the physical instrument before creating a certificate. Use Calibration Due Reminders to plan renewals.\",\"col\":12}}]",
  "roles": [
   {"role": "Calibration Engineer"},
   {"role": "Calibration Manager"},
@@ -34,6 +34,17 @@
    "link_to": "Calibration Certificate",
    "doc_view": "List",
    "stats_filter": "[[\"Calibration Certificate\",\"docstatus\",\"=\",1]]"
+  },
+  {
+   "type": "DocType",
+   "label": "Customer Instruments",
+   "link_to": "Calibration Instrument",
+   "doc_view": "List"
+  },
+  {
+   "type": "Report",
+   "label": "Calibration Due Reminders",
+   "link_to": "Calibration Due Reminders"
   },
   {
    "type": "DocType",
