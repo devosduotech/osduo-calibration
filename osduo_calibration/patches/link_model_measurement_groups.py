@@ -6,6 +6,8 @@ from osduo_calibration.measurement_groups import seed_measurement_groups
 
 def execute():
     seed_measurement_groups()
+    if not frappe.db.has_column("Calibration Device Model Axis", "measurement_group"):
+        return
     for axis in frappe.get_all(
         "Calibration Device Model Axis",
         filters={"measurement_group": ["in", GROUPS], "measurement_group_link": ["is", "not set"]},

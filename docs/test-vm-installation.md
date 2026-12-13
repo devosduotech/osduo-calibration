@@ -110,8 +110,8 @@ new branding.
    and **2** for a two-axis Model. Select an enabled **Measurement Group**
    and **Metric** or **Inches** on each row. Create a custom group in the
    Calibration workspace with a **Length** or **Squareness** method and select
-   it on the Model. After migration, map any other legacy labels explicitly;
-   the four original group labels link automatically. Enter Measuring
+   it on the Model. The Model only accepts a catalog link, not a free-text
+   Measurement Group. Enter Measuring
    Range, Least Count, Thermal Expansion Coefficient, MPE Constant and optional
    MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
@@ -158,11 +158,15 @@ new branding.
    are unavailable and switching a master with existing readings or selecting
    one with mismatched units is rejected. Verify Nominal Size and Self Error
    cannot be edited but measured series can. On both axes, confirm Self Error
-   displays two decimals in the appropriate error unit. Save a draft with a missing measured series
-   and confirm the partial row stays out of results and blocks submission for
-   approval. Complete the measured series and test mixed-unit axes. Confirm the
-   display uses four decimals for mm, five for inches, and two for measured
-   errors in either µm or µin, including Maximum Error Measured. Verify the
+   displays two decimals in the appropriate error unit. Try saving a reading
+   without Series 1 and confirm it is rejected. For a Length axis, enter only
+   Series 1, then try with two supplied series; both should be eligible for
+   approval, with the average based on the supplied values. For Squareness,
+   put different heights and signed corrections on the Master. Load the
+   readings and check that nominal is zero, height is shown separately, and
+   each correction matches the corresponding height. Confirm nominal and
+   average use four decimals for mm or five for inches. Deviations and maximum
+   error use two decimals in µm or µin in Desk and the PDF. Verify the
    signed-in engineer is selected by default. Choose a
    naming series before first save. Verify the saved document ID uses that
    series. When the Company custom header is blank, confirm the default

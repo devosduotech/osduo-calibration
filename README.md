@@ -17,7 +17,10 @@ for the current Phase 1 requirements, calculation examples, and acceptance crite
 ## Set up the calibration catalogs
 
 A **Calibration Manager** or **System Manager** can maintain these records from
-the **Calibration** workspace. Engineers select existing records on certificates.
+the **Calibration** workspace. Engineers select existing records on
+certificates. **System Manager** has standard administrative
+permissions on the app's standalone DocTypes; certificate workflow transitions
+still require their assigned Calibration Engineer or Calibration Manager role.
 
 | Catalog | Use |
 |---|---|
@@ -123,9 +126,13 @@ Each nominal size must be unique within the master, whether direct or combined.
    read-only on the certificate. Desk displays Self Error in µm (Metric) or
    µin (Inches) to two decimals. On the Calibration Master, edit **Self Error
    Input** in mm or inches as before; the converted display does not change
-   the stored input or the calculation. Enter the three measured series in the axis's
-   length unit (mm or in). For groups that use Squareness, enter the measured value in the error
-   unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
+   the stored input or the calculation. Enter **Series 1** on each loaded
+   reading before saving. For length measurements, enter it in mm or inches;
+   **Series 2** and **Series 3** are optional through issuance. For Squareness,
+   enter Series 1 in µm or µin and leave Series 2 and 3 blank. In the Master,
+   use **Nominal Size / Height** to enter each distinct measurement height with
+   its own signed Self Error. The certificate shows zero as the nominal
+   squareness value and the measurement height separately. Saved
     readings are never converted automatically. Selecting a **Calibration
     Master** fills an empty axis automatically when the units match and the
     master has valid traceability and usable dates. It copies nominal sizes,
@@ -135,9 +142,8 @@ Each nominal size must be unique within the master, whether direct or combined.
     Master, remove only its readings and use **Load Readings** again. In the
    master catalog itself, clear saved master readings before
    changing their unit system; the app never converts stored readings
-   automatically. You can save an incomplete Draft and finish the measured
-   series later. Only complete rows contribute to results, and every row
-   must be complete to submit for approval or issue.
+   automatically. You can save a Draft before loading readings; after loading
+   them, enter Series 1 on every row. Approval still requires a reading on each axis.
 5. Average and deviation update while you enter readings and are recalculated
    on save. Before **Submit for Approval** and again at **Approve & Issue**,
    every assigned Master must have a certificate number, calibration date, and
@@ -323,8 +329,8 @@ but does not assign them to Device Types.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Desk and the A4 PDF display Average and row length Deviation to four decimal places in mm or five in inches. Measured errors, including **Maximum Error Measured**, display two decimals in both µm and µin. Previously issued records retain their original numerical precision. Raw reading inputs retain their entered precision.
-- Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
+- Length deviation is `unrounded mean of entered series − nominal size − signed self error`. A measured zero counts; a blank optional series does not. Nominal Size and Average display to four decimals in mm or five in inches. Desk and the A4 PDF display row Deviation and Maximum Error Measured to two decimals in µm or µin. Raw inputs and stored calculation precision are unchanged by formatting.
+- Squareness has a zero nominal. At each measurement height the deviation is measured squareness minus the Master correction for that height, after conversion to µm or µin. For example, `5.00 µm` with a `+1.00 µm` correction at 25 mm gives `4.00 µm`; the same measurement with `−2.00 µm` at 50 mm gives `7.00 µm`.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.

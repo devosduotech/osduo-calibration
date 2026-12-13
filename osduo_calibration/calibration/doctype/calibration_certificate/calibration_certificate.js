@@ -458,7 +458,9 @@ function reading_preview(row, setup) {
     };
     const nominal = numeric(row.nominal_mm);
     const correction = numeric(row.self_error_length);
-    const [first, second, third] = [row.series_1, row.series_2, row.series_3].map(numeric);
+    const inputs = [row.series_1, row.series_2, row.series_3];
+    const values = inputs.map(numeric);
+    const first = values[0];
     let avg = null;
     let deviation = null;
     if (setup?.measurement_group && nominal != null && nominal >= 0 && correction != null && first != null) {
@@ -466,12 +468,17 @@ function reading_preview(row, setup) {
             if (!String(row.series_2 ?? "").trim() && !String(row.series_3 ?? "").trim()) {
                 deviation = first / error_unit_factor(setup) - correction;
             }
-        } else if (second != null && third != null) {
-            avg = (first + second + third) / 3;
+        } else if (!inputs.some((input, index) => String(input ?? "").trim() && values[index] == null)) {
+            const measured = values.filter(value => value != null);
+            avg = measured.reduce((total, value) => total + value, 0) / measured.length;
             deviation = avg - nominal - correction;
         }
     }
-    return { average_mm: avg, deviation_length: deviation };
+    return {
+        average_mm: avg,
+        deviation_length: deviation,
+        deviation_um: deviation == null ? null : deviation * error_unit_factor(setup),
+    };
 }
 
 function update_reading_preview(frm, row, axis) {
@@ -528,17 +535,37 @@ function format_readings(frm) {
         };
         if (!isResult) {
             const axis = field === "axis_2_readings" ? 2 : 1;
+            const getResult = row => axis_setup(frm, axis)
+                || (frm.doc.results || []).find(result => result.measurement_group === row?.measurement_group);
+            const isNumber = value => value != null && String(value).trim() && Number.isFinite(Number(value));
+            const microunit = setup => setup?.unit_system === "Inches" ? "µin" : "µm";
+            setFormatter("nominal_mm", (value, _df, _opts, row) => {
+                if (!isNumber(value)) return "";
+                const setup = getResult(row);
+                const digits = report_precision(setup);
+                const position = Number(value).toFixed(digits);
+                if (!is_squareness(setup)) return position;
+                return `${(0).toFixed(digits)} · ${frappe.utils.escape_html(__("Height"))}: ${position}`;
+            });
             for (const column of ["self_error_length", "self_error_um"]) {
                 setFormatter(column, (value, _df, _opts, row) => {
-                    const setup = axis_setup(frm, axis)
-                        || (frm.doc.results || []).find(result => result.measurement_group === row?.measurement_group);
-                    if (value == null || !String(value).trim() || !Number.isFinite(Number(value))) return "";
+                    const setup = getResult(row);
+                    if (!isNumber(value)) return "";
                     const factor = column === "self_error_length" ? error_unit_factor(setup) : 1;
-                    return `${(Number(value) * factor).toFixed(2)} ${setup?.unit_system === "Inches" ? "µin" : "µm"}`;
+                    return `${(Number(value) * factor).toFixed(2)} ${microunit(setup)}`;
+                });
+            }
+            for (const column of ["deviation_length", "deviation_um"]) {
+                setFormatter(column, (value, _df, _opts, row) => {
+                    const setup = getResult(row);
+                    const error = column === "deviation_length" && isNumber(row?.deviation_um) ? row.deviation_um
+                        : isNumber(value) ? Number(value) * (column === "deviation_length" ? error_unit_factor(setup) : 1)
+                        : null;
+                    return error == null ? "" : `${Number(error).toFixed(2)} ${microunit(setup)}`;
                 });
             }
         }
-        const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm", "deviation_length"];
+        const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm"];
         for (const column of columns) {
             setFormatter(column, (value, df, options, row) => {
                 const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
@@ -549,6 +576,10 @@ function format_readings(frm) {
                         : current ? report_precision(result) : 2)
                     : current ? report_precision(result)
                         : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);
+                if (isResult) {
+                    if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
+                    return `${Number(value).toFixed(precision)} ${result?.unit_system === "Inches" ? "µin" : "µm"}`;
+                }
                 return frappe.form.formatters.Float(value, { ...df, precision },
                     { ...options, always_show_decimals: true }, row);
             });

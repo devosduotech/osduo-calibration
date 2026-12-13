@@ -29,32 +29,31 @@ def decimal_value(value, label, places=8):
     return number
 
 
-def reading_values(row, group, unit_system=METRIC, *, allow_incomplete=False):
-    def read(value, label, places=8):
+def reading_values(row, group, unit_system=METRIC, *, optional_series=False):
+    def read(value, label, places=8, *, optional=False):
         if value is None or not str(value).strip():
-            if allow_incomplete:
+            if optional:
                 return None
             raise ValueError(f"{label} is required.")
         return decimal_value(value, label, places)
 
-    position = read(row.nominal_mm, "Nominal size")
-    if position is not None and position < 0:
+    squareness = group in (SQUARENESS, SQUARENESS_METHOD)
+    position = read(row.nominal_mm, "Measurement height" if squareness else "Nominal size")
+    if position < 0:
         raise ValueError("Nominal position must be zero or greater.")
     correction = read(row.self_error_length, "Self error", places=14)
     first = read(row.series_1, "Series 1 / measured squareness")
-    if group in (SQUARENESS, SQUARENESS_METHOD):
+    if squareness:
         if row.series_2 not in (None, "") or row.series_3 not in (None, ""):
             raise ValueError("Enter the measured squareness in Series 1 and clear Series 2 and 3.")
-        # Squareness Series 1 remains in the axis's error unit.
-        if None in (position, correction, first):
-            return None
+        # Position is the reference height. The nominal squareness error is
+        # zero, so only the height-specific correction is subtracted.
         return position, None, first - correction * UNITS[unit_system][2]
 
-    second = read(row.series_2, "Series 2")
-    third = read(row.series_3, "Series 3")
-    if None in (position, correction, first, second, third):
-        return None
-    average = (first + second + third) / 3
+    second = read(row.series_2, "Series 2", optional=optional_series)
+    third = read(row.series_3, "Series 3", optional=optional_series)
+    measured = [value for value in (first, second, third) if value is not None]
+    average = sum(measured) / len(measured)
     deviation = average - position - correction
     return position, average, deviation * UNITS[unit_system][2]
 

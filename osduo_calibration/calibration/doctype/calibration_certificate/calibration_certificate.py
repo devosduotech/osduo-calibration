@@ -474,7 +474,6 @@ class CalibrationCertificate(Document):
     def calculate_readings(self, axis, result):
         deviations = []
         group, unit_system = result.measurement_group, result.unit_system
-        allow_incomplete = self.docstatus == 0 and self.workflow_state == DRAFT
         for row in self.get(READINGS_BY_AXIS[axis]):
             try:
                 if row.measurement_group and row.measurement_group != group:
@@ -484,13 +483,11 @@ class CalibrationCertificate(Document):
                 if (self.is_new() and self.amended_from and row.self_error_length in (None, "")
                         and row.self_error_um not in (None, "")):
                     row.self_error_length = legacy_self_error_in_length(row.self_error_um, unit_system)
-                values = reading_values(row, calculation_method(result), unit_system, allow_incomplete=allow_incomplete)
+                _position, average, deviation = reading_values(
+                    row, calculation_method(result), unit_system, optional_series=True,
+                )
             except ValueError as error:
                 frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
-            if values is None:
-                row.average_mm = row.deviation_um = row.deviation_length = None
-                continue
-            _position, average, deviation = values
             deviations.append(deviation)
             row.average_mm = float(average) if average is not None else None
             row.deviation_um = float(deviation)

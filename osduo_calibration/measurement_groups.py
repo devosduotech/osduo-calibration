@@ -18,11 +18,9 @@ def seed_measurement_groups():
 
 
 def model_group_snapshot(axis):
-    # Until a manager maps an old custom label, it is catalog data only.
-    link = axis.measurement_group_link or (axis.measurement_group if axis.measurement_group in GROUPS else None)
+    link = axis.measurement_group_link
     if not link:
-        frappe.throw(_("Axis {0} on the selected Model has an unsupported Measurement Group. "
-                       "Select an enabled Measurement Group on its configuration row.").format(axis.axis_no or axis.idx))
+        frappe.throw(_("Select a Measurement Group for Axis {0} on the Model.").format(axis.axis_no or axis.idx))
     group = frappe.get_doc(DOCTYPE, link)
     group.check_permission("read")
     if group.disabled:

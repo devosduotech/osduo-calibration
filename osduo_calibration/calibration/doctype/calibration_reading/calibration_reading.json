@@ -18,7 +18,8 @@
    "fieldtype": "Data",
    "read_only": 1,
     "in_list_view": 1,
-    "columns": 2
+    "columns": 2,
+    "description": "For Squareness, nominal is zero. The height shown alongside it is the Master position."
   },
   {
     "fieldname": "self_error_um",
@@ -38,25 +39,28 @@
   },
   {
    "fieldname": "series_1",
-    "label": "Series 1",
+   "label": "Series 1",
    "fieldtype": "Data",
+    "reqd": 1,
     "in_list_view": 1,
     "columns": 1,
-    "description": "For Frontal Squareness, enter measured squareness here and leave Series 2 and 3 blank."
+    "description": "Required. For Squareness, enter measured squareness in µm or µin and leave Series 2 and 3 blank."
   },
   {
    "fieldname": "series_2",
     "label": "Series 2",
     "fieldtype": "Data",
     "in_list_view": 1,
-    "columns": 1
+   "columns": 1,
+   "description": "Optional for length measurements. Leave blank for Squareness."
   },
   {
    "fieldname": "series_3",
     "label": "Series 3",
     "fieldtype": "Data",
     "in_list_view": 1,
-    "columns": 1
+   "columns": 1,
+   "description": "Optional for length measurements. Leave blank for Squareness."
   },
   {
    "fieldname": "source_calibration_master",

@@ -114,6 +114,7 @@ class DeviationPlot(Flowable):
         self.height = 155
         self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
         self.unit_system = result.unit_system or METRIC
+        self.is_squareness = calculation_method(result) == SQUARENESS_METHOD
         self.metrology = metrology
         self.error_places = 2 if error_display_v2 else error_precision(self.unit_system)
         base, divisor = mpe_values(result)
@@ -155,7 +156,8 @@ class DeviationPlot(Flowable):
             c.drawCentredString(x(position), bottom - 10,
                                 fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}")
         c.drawString(left, top + 4, f"Deviation ({error_unit})")
-        c.drawCentredString((left + right) / 2, 4, f"Nominal position ({length_unit})")
+        horizontal_label = "Measurement height" if self.is_squareness else "Nominal position"
+        c.drawCentredString((left + right) / 2, 4, f"{horizontal_label} ({length_unit})")
         c.setStrokeColor(BORDER)
         c.line(left, bottom, left, top)
 
@@ -271,13 +273,12 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
         return shown(value, length_display_precision if length_readings else error_places)
 
     def shown(value, precision=length_display_precision):
+        if value in (None, ""):
+            return ""
         return fixed(value, precision) if metrology else value
 
     def deviation(row):
-        if length_readings:
-            return (fixed(row.deviation_length, length_display_precision) if metrology
-                    else f"{row.deviation_length:.{length_display_precision}f}")
-        return f"{row.deviation_um:.2f}"
+        return fixed(row.deviation_um, 2)
 
     if result.axis_number:
         readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
@@ -311,11 +312,11 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
         elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
     if calculation_method(result) == SQUARENESS_METHOD:
         elements.append(build_table(
-            [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
-             f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})", *source_header],
-            [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_places),
+            [f"Nominal ({length_unit})", f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
+             f"Measured Squareness ({error_unit})", f"Squareness Error ({error_unit})", *source_header],
+            [(fixed(0, report_precision(unit_system)), shown(r.nominal_mm), self_error(r), shown(r.series_1, error_places),
               deviation(r), *reading_source(r)) for r in readings],
-            [available_width / 4] * 4 + source_width,
+            [available_width * part for part in (.16, .17, .22, .25, .20)] + source_width,
         ))
     else:
         average_precision = (length_display_precision if length_readings or error_display_v2
@@ -325,7 +326,7 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
             [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
              f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
              f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-             f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination", *source_header],
+             f"Deviation ({error_unit})", "Combination" if metrology else "Slip Combination", *source_header],
             [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
               fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
               deviation(r), r.combination, *reading_source(r)) for r in readings],
