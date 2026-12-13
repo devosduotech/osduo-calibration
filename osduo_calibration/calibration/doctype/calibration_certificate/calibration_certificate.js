@@ -597,23 +597,17 @@ function format_readings(frm) {
                 const setup = getResult(row);
                 return Number(value).toFixed(report_precision(setup));
             });
-            for (const column of ["self_error_length", "self_error_um"]) {
-                setFormatter(column, (value, _df, _opts, row) => {
-                    const setup = getResult(row);
-                    if (!isNumber(value)) return "";
-                    const factor = column === "self_error_length" ? error_unit_factor(setup) : 1;
-                    return `${(Number(value) * factor).toFixed(2)} ${microunit(setup)}`;
-                });
-            }
-            for (const column of ["deviation_length", "deviation_um"]) {
-                setFormatter(column, (value, _df, _opts, row) => {
-                    const setup = getResult(row);
-                    const error = column === "deviation_length" && isNumber(row?.deviation_um) ? row.deviation_um
-                        : isNumber(value) ? Number(value) * (column === "deviation_length" ? error_unit_factor(setup) : 1)
-                        : null;
-                    return error == null ? "" : `${Number(error).toFixed(2)} ${microunit(setup)}`;
-                });
-            }
+            setFormatter("self_error_length", (value, _df, _opts, row) => {
+                const setup = getResult(row);
+                const error = isNumber(value) ? Number(value) * error_unit_factor(setup) : row?.self_error_um;
+                return isNumber(error) ? `${Number(error).toFixed(2)} ${microunit(setup)}` : "";
+            });
+            setFormatter("deviation_length", (value, _df, _opts, row) => {
+                const setup = getResult(row);
+                const error = isNumber(row?.deviation_um) ? row.deviation_um
+                    : isNumber(value) ? Number(value) * error_unit_factor(setup) : null;
+                return error == null ? "" : `${Number(error).toFixed(2)} ${microunit(setup)}`;
+            });
         }
         const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm"];
         for (const column of columns) {

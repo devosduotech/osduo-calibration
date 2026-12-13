@@ -174,8 +174,15 @@ new branding.
    error use two decimals in µm or µin in Desk and the PDF. Verify the
    signed-in engineer is selected by default. Choose a
    naming series before first save. Verify the saved document ID uses that
-   series. When the Company custom header is blank, confirm the default
-   Letter Head appears and can be overridden. Verify **Draft** on the saved form and list. Select **Submit
+   series. On a desktop-width form, confirm **Customer and Sales** has three
+   columns, **Instrument** has four, and **Calibration and Environment
+   Details** has three. Confirm **Calibration Notes** is last and ULR
+   Number, Calibration ULR Valid Till, and CC Number are hidden. Verify
+   that neither axis grid nor its expanded rows show archived fields.
+   Older readings should still display Self Error and Deviation in the
+   standard columns. When the
+   Company custom header is blank, confirm the default **Letter Head**
+   appears under **Approval** and can be overridden. Verify **Draft** on the saved form and list. Select **Submit
    for Approval** and verify both show **Pending Approval**, not Draft.
 4. To test renewal, change a disposable master's certificate number or
    calibration date after sending a certificate with loaded readings for
@@ -196,7 +203,9 @@ new branding.
    not gain a second unit, the **Combination** heading fits on one line, and
    the Model's axis thermal expansion value and unit print on the same line.
    If the Model stores only a number, the PDF must not infer a unit. The plot
-   labels its deviation unit separately.
+   labels its deviation unit separately. Confirm the A4 PDF uses Inter
+   fonts, centers axis specification and reading values, and leaves space
+   above both names in each signature table.
    If an issuer address line ends with a comma, verify the sticker joins it
    with `·` without extra punctuation. Change the Company header and footer
    and Device Type logo after issue and verify the issued PDF still shows the

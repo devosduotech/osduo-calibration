@@ -21,16 +21,25 @@ from osduo_calibration.pdf import (
 GREEN = colors.HexColor("#326E59")
 RULE = colors.HexColor("#8CAD9E")
 TINT = colors.HexColor("#E6F0EB")
+SIGNATURE_SPACE = 28
 
 
-def grid(headers, rows, widths, size=8.5, label_columns=()):
-    cells = [[p(value, size, True, GREEN) for value in headers]] if headers else []
+def grid(headers, rows, widths, size=8.5, label_columns=(), *, center_values=False):
+    def cell(value, column, header=False):
+        if isinstance(value, (Flowable, list)):
+            return value
+        paragraph = p(value, size, header or column in label_columns, GREEN if header else INK)
+        if center_values and column not in label_columns:
+            paragraph.style.alignment = TA_CENTER
+        return paragraph
+
+    cells = [[cell(value, column, header=True) for column, value in enumerate(headers)]] if headers else []
     cells.extend([
-        [value if isinstance(value, (Flowable, list)) else p(value, size, column in label_columns)
-         for column, value in enumerate(row)] for row in rows
+        [cell(value, column) for column, value in enumerate(row)] for row in rows
     ])
     table = Table(cells, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
     style = [
+        ("FONTNAME", (0, 0), (-1, -1), REGULAR),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("GRID", (0, 0), (-1, -1), .4, RULE),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
@@ -38,14 +47,26 @@ def grid(headers, rows, widths, size=8.5, label_columns=()):
     ]
     if headers:
         style.append(("BACKGROUND", (0, 0), (-1, 0), TINT))
+    if center_values:
+        style.extend(("ALIGN", (column, 0), (column, -1), "CENTER")
+                     for column in range(len(widths)) if column not in label_columns)
     for column in label_columns:
         style.append(("BACKGROUND", (column, 0), (column, -1), TINT))
     table.setStyle(TableStyle(style))
     return table
 
 
-def facts(rows, width=WIDTH):
-    return grid(None, rows, [width * .38, width * .62], label_columns=(0,))
+def facts(rows, width=WIDTH, *, center_values=False):
+    return grid(None, rows, [width * .38, width * .62], label_columns=(0,), center_values=center_values)
+
+
+def signature_table(calibrated_by, authorized_by):
+    return grid(
+        ["Calibrated by", "Authorized by"],
+        [([Spacer(1, SIGNATURE_SPACE), p(calibrated_by, 8.5)],
+          [Spacer(1, SIGNATURE_SPACE), p(authorized_by, 8.5)])],
+        [WIDTH / 2] * 2,
+    )
 
 
 def customer_block(name, address):
@@ -66,6 +87,7 @@ def band(title):
 def side_by_side(left, right, left_fraction=.5):
     panel = Table([[left, right]], colWidths=[WIDTH * left_fraction, WIDTH * (1 - left_fraction)], hAlign="LEFT")
     panel.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), REGULAR),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("GRID", (0, 0), (-1, -1), .4, RULE),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -111,10 +133,10 @@ def render_certificate(doc, verification_url):
     wide_header = bool(image and image.getSize()[0] / image.getSize()[1] > 3.5)
     title_depth = 80 if wide_header else 47
     number_depth = max(title_depth + 21, 92 if show_accreditation_slot else 0)
-    signoff_top = 119 if branded_footer else 98
+    signoff_top = (119 if branded_footer else 98) + SIGNATURE_SPACE
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=number_depth + 19, bottomMargin=signoff_top + 10,
-        title=f"Calibration Certificate {doc.certificate_number}", author=doc.issuer_name or "",
+        title=f"Calibration Certificate {doc.certificate_number}", author=doc.issuer_name or "", initialFontName=REGULAR,
     )
 
     def cover_header(c, _):
@@ -170,12 +192,8 @@ def render_certificate(doc, verification_url):
 
     def draw_footer(c, page, total):
         left = (A4[0] - WIDTH) / 2
-        signoffs = grid(
-            ["Calibrated by", "Authorized by"],
-            [(doc.calibrated_by, doc.authorized_by)],
-            [WIDTH / 2] * 2,
-        )
-        _, height = signoffs.wrap(WIDTH, 54)
+        signoffs = signature_table(doc.calibrated_by, doc.authorized_by)
+        _, height = signoffs.wrap(WIDTH, signoff_top)
         signoffs.drawOn(c, left, signoff_top - height)
         available_top = signoff_top - height - 5
         if branded_footer:
@@ -197,8 +215,9 @@ def render_certificate(doc, verification_url):
     facts_width = WIDTH * .73
     qr_copy = p("Scan to verify certificate status", 7.5)
     qr_copy.style.alignment = TA_CENTER
-    qr_panel = Table([[qr_widget(verification_url, 72)], [qr_copy]], colWidths=[WIDTH - facts_width],
-                     style=TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER")]))
+    qr_panel = Table([[qr_widget(verification_url, 72, font=REGULAR)], [qr_copy]], colWidths=[WIDTH - facts_width],
+                     style=TableStyle([("FONTNAME", (0, 0), (-1, -1), REGULAR),
+                                       ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
     instrument = [
         ("Device Under Calibration", doc.instrument_type), ("Make (Brand)", doc.instrument_make),
         ("Model", doc.instrument_model), ("OEM Serial Number", doc.oem_serial),
@@ -258,11 +277,12 @@ def render_certificate(doc, verification_url):
             ], [WIDTH * f for f in (.26, .24, .26, .24)], label_columns=(0, 2)),
         ]))
     if doc.report_notes:
-        story.extend([Spacer(1, 8), band("Report notes"), grid(None, [(doc.report_notes,)], [WIDTH])])
+        story.extend([Spacer(1, 8), band("Calibration notes"), grid(None, [(doc.report_notes,)], [WIDTH])])
     for result in results:
         story.extend([PageBreak(), band(f"Freedom from bias · {axis_label(result)}"), Spacer(1, 6)])
         story.extend(axis_measurement_elements(
-            doc, result, current, metrology, build_table=partial(grid, size=8), build_details=facts,
+            doc, result, current, metrology, build_table=partial(grid, size=8, center_values=True),
+            build_details=partial(facts, center_values=True),
         ))
     report.build(story, onFirstPage=cover_header, onLaterPages=cover_header, canvasmaker=NumberedCanvas)
     return out.getvalue()

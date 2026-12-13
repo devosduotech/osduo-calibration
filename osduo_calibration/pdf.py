@@ -24,10 +24,10 @@ from osduo_calibration.calculations import (
 )
 
 FONT_DIR = Path(__file__).with_name("fonts")
-REGULAR = "DejaVuSans"
-BOLD = "DejaVuSans-Bold"
-pdfmetrics.registerFont(TTFont(REGULAR, str(FONT_DIR / "DejaVuSans.ttf")))
-pdfmetrics.registerFont(TTFont(BOLD, str(FONT_DIR / "DejaVuSans-Bold.ttf")))
+REGULAR, BOLD = CERTIFICATE_FONTS = ("Inter-Regular", "Inter-Bold")
+STICKER_FONTS = ("DejaVuSans", "DejaVuSans-Bold")
+for font in (*CERTIFICATE_FONTS, *STICKER_FONTS):
+    pdfmetrics.registerFont(TTFont(font, str(FONT_DIR / f"{font}.ttf")))
 
 
 INK = colors.HexColor("#19272D")
@@ -44,9 +44,9 @@ def pdf_date(value):
     return date.fromisoformat(str(value)).strftime("%d %B %Y") if value else ""
 
 
-def p(value, size=9, bold=False, color=INK):
+def p(value, size=9, bold=False, color=INK, *, fonts=CERTIFICATE_FONTS):
     style = ParagraphStyle(
-        "calibration", fontName=BOLD if bold else REGULAR,
+        "calibration", fontName=fonts[bool(bold)],
         fontSize=size, leading=size * 1.24, textColor=color, splitLongWords=True,
     )
     text = escape(str(value) if value is not None else "").replace("\n", "<br/>")
@@ -100,9 +100,11 @@ class InlineSpec(Flowable):
         self.canv.drawString(0, self.height - self.size, self.text)
 
 
-def qr_widget(url, size):
+def qr_widget(url, size, *, font=None):
     widget = QrCodeWidget(url, barWidth=size, barHeight=size)
     drawing = Drawing(size, size)
+    if font:
+        drawing.initialFontName = font
     drawing.add(widget)
     return drawing
 
@@ -325,19 +327,19 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     return elements
 
 
-def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK):
+def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK, *, fonts=CERTIFICATE_FONTS):
     size = max_size
     while size >= 4:
-        content = p(value, size, bold, color)
+        content = p(value, size, bold, color, fonts=fonts)
         _, height = content.wrap(available_width, max_height)
         if height <= max_height:
             return content, height
         size -= 0.5
     text = " ".join(str(value or "").split())
     size = 4
-    while pdfmetrics.stringWidth(text + "…", BOLD if bold else REGULAR, size) > available_width:
+    while pdfmetrics.stringWidth(text + "…", fonts[bool(bold)], size) > available_width:
         text = text[:-1]
-    content = p(text.rstrip() + "…", size, bold, color)
+    content = p(text.rstrip() + "…", size, bold, color, fonts=fonts)
     return content, content.wrap(available_width, max_height)[1]
 
 
@@ -350,7 +352,7 @@ def sticker_pdf(doc, verification_url):
     c.setStrokeColor(INK)
     c.setLineWidth(0.5)
     c.rect(2, 2, width - 4, height - 4)
-    issuer, used = fitted_text(doc.issuer_name, width - 12, 11, 16, bold=True)
+    issuer, used = fitted_text(doc.issuer_name, width - 12, 11, 16, bold=True, fonts=STICKER_FONTS)
     issuer.style.alignment = 1
     issuer.drawOn(c, 6, height - 10 - used / 2)
     top = height - 20
@@ -372,15 +374,15 @@ def sticker_pdf(doc, verification_url):
     for i, (label, value) in enumerate(rows):
         y = top - (i + 1) * step
         c.line(2, y, cut, y)
-        c.setFont(BOLD, 7)
+        c.setFont(STICKER_FONTS[1], 7)
         c.drawString(5, y + (step - 7) / 2 + 1, label)
-        content, used = fitted_text(value, cut - label_width - 5, 7, step - 1)
+        content, used = fitted_text(value, cut - label_width - 5, 7, step - 1, fonts=STICKER_FONTS)
         content.drawOn(c, label_width + 3, y + (step - used) / 2)
     size = min(qr_width, top - bottom) - 8
     qr_widget(verification_url, size).drawOn(c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2)
     lines = (line.strip().rstrip(", \t") for line in (doc.issuer_address or "").splitlines())
     address = " · ".join(line for line in lines if line)
-    issuer_address, used = fitted_text(address, width - 12, 6.5, 19)
+    issuer_address, used = fitted_text(address, width - 12, 6.5, 19, fonts=STICKER_FONTS)
     issuer_address.style.alignment = 1
     issuer_address.drawOn(c, 6, (bottom - used) / 2)
     c.showPage()

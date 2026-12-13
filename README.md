@@ -100,6 +100,18 @@ Each nominal size must be unique within the master, whether direct or combined.
    **Next Due On** defaults to the day before the next calibration anniversary
    (for example, 12 December 2026 → 11 December 2027). You can override it
    for the customer's plan.
+
+   In **Customer and Sales**, the three columns group customer and address,
+   sales references, and issuing company. **Instrument** uses four columns
+   for instrument selection, device and model, serial and asset ID, and
+   measurement axes and condition. **Calibration and Environment Details**
+   groups classification, calibration location, and environmental readings
+   in three columns. Enter any **Calibration Notes** in the last section.
+   ULR Number, Calibration ULR Valid Till, and CC Number are not shown on
+   the certificate form; they still come from the Device Type for issuance
+   and printing. Desk shows only the current Self Error and Deviation
+   fields. Archived fields stay hidden without deleting the values needed
+   for older certificates.
 3. In **Measurement Axes, Reference and Results**, confirm or edit each axis's
    **Calibration Range**. It defaults to the Model's Measuring Range for that
    axis, but records the range actually calibrated. Axis number, measurement
@@ -167,7 +179,8 @@ Each nominal size must be unique within the master, whether direct or combined.
    remote images are not rendered. Use an uploaded image for styled artwork.
    Issuance saves a copy of the branding so later edits do not change
    issued certificates. When the custom header is blank, the selected or
-   Company default **Letter Head** is used; when no header or footer is
+   Company default **Letter Head** is used. The **Letter Head** field in
+   **Approval** lets you override that fallback; when no header or footer is
    configured, the company name or address is used for that section. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
@@ -268,7 +281,11 @@ numbers. The app rejects an already-used number rather than overwriting it.
 boxed cover, traceability and results, and separate pages for each axis. It
 prints recorded accreditation details where applicable, includes the verification
 QR, and has no preview watermark. The certificate number is right-aligned
-on each page. The customer address uses up to three lines: street line 1,
+on each page. The PDF uses embedded [**Inter** 4.1](https://github.com/rsms/inter/releases/tag/v4.1)
+Regular and Bold throughout.
+Axis measurement tables center the values, and each signature box leaves
+blank space above the printed name for signing by hand. The sticker is not
+affected. The customer address uses up to three lines: street line 1,
 street line 2 if present, and the locality, postal code, region and country.
 Reprints compact the saved address without pulling newer customer data.
 

@@ -225,12 +225,6 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(details[:2], ["naming_series", "issue_date"])
         start = details.index("certificate_dates_column") + 1
         self.assertEqual(details[start:start + 2], ["calibration_date", "due_date"])
-        instrument = order[order.index("device_section") + 1:order.index("conditions_section")]
-        self.assertEqual(instrument, [
-            "device_type", "instrument_type", "brand", "device_model", "instrument_model", "instrument_make",
-            "instrument_identity_column", "oem_serial", "asset_tag",
-            "instrument_specs_column", "measuring_axes", "receipt_condition",
-        ])
         self.assertEqual(meta.get_field("receipt_condition").label, "Instrument Condition on Receipt")
         self.assertEqual(meta.get_field("company").read_only_depends_on, "eval:!!doc.sales_order")
         columns = 1
@@ -790,6 +784,76 @@ class TestCalibrationCertificate(IntegrationTestCase):
         finally:
             frappe.db.rollback(save_point="test_legacy_certificate_id")
             frappe.clear_cache(doctype="Calibration Certificate")
+
+    def test_certificate_form_groups_fields_and_hides_accreditation(self):
+        meta = frappe.get_meta("Calibration Certificate")
+        for fieldname in ("ulr_number", "ulr_valid_till", "cc_number", "procedure_reference", "reference_method",
+                          "traceability"):
+            self.assertTrue(meta.get_field(fieldname).hidden)
+        reading_meta = frappe.get_meta("Calibration Reading")
+        for fieldname in ("measurement_group", "self_error_um", "deviation_um"):
+            self.assertTrue(reading_meta.get_field(fieldname).hidden)
+        for fieldname in ("self_error_length", "deviation_length"):
+            self.assertFalse(reading_meta.get_field(fieldname).hidden)
+            self.assertFalse(reading_meta.get_field(fieldname).depends_on)
+        self.assertFalse(meta.get_field("letter_head").hidden)
+        self.assertEqual([row.fieldname for row in meta.fields[-2:]], ["notes_section", "report_notes"])
+        self.assertEqual(meta.get_field("report_notes").label, "Calibration Notes")
+        self.assertEqual(meta.get_field("conditions_section").label, "Calibration and Environment Details")
+        expected = {
+            "customer_sales_section": [["customer", "address"], ["sales_order", "customer_reference", "sales_invoice"],
+                                       ["company"]],
+            "device_section": [["customer_instrument"],
+                               ["device_type", "instrument_type", "brand", "instrument_make", "device_model",
+                                "instrument_model"], ["oem_serial", "asset_tag"], ["measuring_axes", "receipt_condition"]],
+            "conditions_section": [["discipline", "category"], ["calibration_location"],
+                                   ["temperature", "relative_humidity"]],
+        }
+        actual = {}
+        columns = None
+        for field in meta.fields:
+            if field.fieldtype == "Section Break":
+                columns = actual.setdefault(field.fieldname, [[]]) if field.fieldname in expected else None
+            elif columns is not None:
+                if field.fieldtype == "Column Break":
+                    columns.append([])
+                elif not field.hidden:
+                    columns[-1].append(field.fieldname)
+        self.assertEqual(actual, expected)
+
+    def test_certificate_pdf_uses_inter_and_centers_measurements_with_signature_space(self):
+        from reportlab.lib.enums import TA_CENTER
+
+        from osduo_calibration import pdf_reference
+        from osduo_calibration.pdf import WIDTH
+
+        doc = self.issue(report_notes="Checked at the customer's site.")
+        centered_tables = []
+        build_grid = pdf_reference.grid
+
+        def capture_grid(*args, **kwargs):
+            result = build_grid(*args, **kwargs)
+            if kwargs.get("center_values"):
+                centered_tables.append(result)
+            return result
+
+        with patch.object(pdf_reference, "grid", side_effect=capture_grid):
+            pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
+        for page in pdf.pages:
+            fonts = {str(font.get_object()["/BaseFont"]).split("+")[-1]
+                     for font in page["/Resources"]["/Font"].get_object().values()}
+            self.assertEqual(fonts, {"Inter-Regular", "Inter-Bold"})
+        self.assertIn("CALIBRATION NOTES", pdf.pages[1].extract_text())
+        self.assertIn("Checked at the customer's site.", pdf.pages[1].extract_text())
+        specs, readings = centered_tables
+        self.assertEqual(specs._cellvalues[0][1][0].style.alignment, TA_CENTER)
+        for cell in readings._cellvalues[1]:
+            self.assertEqual(cell[0].style.alignment, TA_CENTER)
+        signoffs = pdf_reference.signature_table(doc.calibrated_by, doc.authorized_by)
+        signoffs.wrap(WIDTH, 100)
+        for cell, name in zip(signoffs._cellvalues[1], (doc.calibrated_by, doc.authorized_by)):
+            self.assertGreaterEqual(cell[0].height, 28)
+            self.assertEqual(cell[1].getPlainText(), name)
 
     def test_company_letter_head_defaults_can_be_overridden_and_freezes_at_issue(self):
         def new_head(text):

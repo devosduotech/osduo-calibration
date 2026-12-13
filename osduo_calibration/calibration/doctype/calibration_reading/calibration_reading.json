@@ -23,17 +23,16 @@
   },
   {
     "fieldname": "self_error_um",
-    "label": "Archived Self Error",
-    "fieldtype": "Data",
-    "read_only": 1,
-    "depends_on": "eval:doc.docstatus > 0 && !doc.self_error_length"
+     "label": "Archived Self Error",
+     "fieldtype": "Data",
+     "hidden": 1,
+     "read_only": 1
   },
   {
     "fieldname": "self_error_length",
     "label": "Self Error",
     "fieldtype": "Data",
     "read_only": 1,
-    "depends_on": "eval:doc.docstatus === 0 || doc.self_error_length",
     "in_list_view": 1,
     "columns": 2
   },
@@ -86,17 +85,16 @@
   },
   {
     "fieldname": "deviation_um",
-    "label": "Archived Deviation",
-    "fieldtype": "Float",
-    "precision": "8",
-    "read_only": 1,
-    "depends_on": "eval:doc.docstatus > 0 && !doc.self_error_length"
+     "label": "Deviation in Microunits (Internal)",
+     "fieldtype": "Float",
+     "precision": "8",
+     "hidden": 1,
+     "read_only": 1
   },
   {
     "fieldname": "deviation_length",
     "label": "Deviation",
     "fieldtype": "Float",
-    "depends_on": "eval:doc.docstatus === 0 || doc.self_error_length",
     "precision": "8",
     "read_only": 1,
     "in_list_view": 1,
