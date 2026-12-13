@@ -1,4 +1,4 @@
-"""A second, reference-inspired certificate layout for comparison."""
+"""The standard calibration certificate layout."""
 
 from base64 import b64decode
 from functools import partial
@@ -64,8 +64,7 @@ def side_by_side(left, right, left_fraction=.5):
     return panel
 
 
-def reference_certificate_pdf(doc, verification_url):
-    """Render the comparison design; reuse the normal certificate's frozen data."""
+def render_certificate(doc, verification_url):
     out = BytesIO()
     current = bool(doc.report_precision_v2)
     metrology = bool(doc.metrology_precision)
@@ -73,7 +72,7 @@ def reference_certificate_pdf(doc, verification_url):
     branded = bool(image or doc.letter_head_text)
     report = SimpleDocTemplate(
         out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=127 if branded else 97, bottomMargin=108,
-        title=f"Calibration Certificate {doc.certificate_number} — Reference Preview", author=doc.issuer_name or "",
+        title=f"Calibration Certificate {doc.certificate_number}", author=doc.issuer_name or "",
     )
 
     def cover_header(c, _):
@@ -134,9 +133,6 @@ def reference_certificate_pdf(doc, verification_url):
         caption.drawOn(c, left, 48 - used)
         c.setStrokeColor(RULE)
         c.line(left, 22, left + WIDTH, 22)
-        c.setFillColor(GREEN)
-        c.setFont(BOLD, 7)
-        c.drawString(left, 11, "REFERENCE FORMAT PREVIEW")
         c.setFillColor(INK)
         c.setFont(REGULAR, 7)
         c.drawRightString(left + WIDTH, 11, f"Page {page} of {total}")
@@ -156,10 +152,15 @@ def reference_certificate_pdf(doc, verification_url):
             ("Measuring Range", doc.measuring_range), ("Calibration Range", doc.calibration_range),
             ("Least Count", doc.least_count), ("Thermal Expansion Coefficient", doc.thermal_expansion),
         ) if value)
-    method = (
-        [("Procedure Reference", doc.procedure_reference), ("Reference Standard", doc.reference_method)]
-        if current else [("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}")]
-    )
+    method = []
+    if doc.procedure_reference or doc.reference_method:
+        if not any(row.procedure_name_snapshot or row.standard_name_snapshot for row in doc.results):
+            method = (
+                [("Procedure Reference", doc.procedure_reference), ("Reference Standard", doc.reference_method)]
+                if current else [("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}")]
+            )
+    accreditation = [item for item in (("CC Number", doc.get("cc_number")),
+                     ("Calibration ULR Valid Till", pdf_date(doc.get("ulr_valid_till")))) if item[1]]
     story = [
         band("Certificate identification"),
         grid(None, [
@@ -167,6 +168,7 @@ def reference_certificate_pdf(doc, verification_url):
             ("Certificate No.", doc.certificate_number, "Calibration Date", pdf_date(doc.calibration_date)),
             ("Issue Date", pdf_date(doc.issue_date), "Next Due On", pdf_date(doc.due_date)),
         ], [WIDTH * f for f in (.19, .31, .19, .31)], label_columns=(0, 2)),
+        *([facts(accreditation)] if accreditation else []),
         Spacer(1, 8), band("Issuer and customer"),
         facts([
             ("Issuing Company", doc.issuer_name), ("Customer", f"{doc.customer_name}\n{doc.customer_address or ''}"),
@@ -190,6 +192,8 @@ def reference_certificate_pdf(doc, verification_url):
         story.append(KeepTogether([
             Spacer(1, 9), band(f"{axis_label(result)} — calibration results"),
             grid(None, [
+                *([("Procedure Reference", result.procedure_name_snapshot, "Reference Standard",
+                    result.standard_name_snapshot)] if result.procedure_name_snapshot or result.standard_name_snapshot else []),
                 ("Maximum Permissible Error", mpe, "Maximum Error Measured", span),
                 ("Minimum Deviation", minimum, "Maximum Deviation", maximum),
                 ("Expanded Uncertainty", uncertainty, "Detailed Readings", "See axis measurement pages"),

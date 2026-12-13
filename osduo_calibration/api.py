@@ -6,14 +6,15 @@ from frappe import _
 from frappe.utils import get_url
 
 from osduo_calibration.pdf import certificate_pdf, sticker_pdf
-from osduo_calibration.pdf_reference import reference_certificate_pdf
 
 
 @frappe.whitelist()
 def download_pdf(name: str, kind: str = "certificate"):
-    renderers = {"certificate": certificate_pdf, "certificate-reference": reference_certificate_pdf, "sticker": sticker_pdf}
+    if kind == "certificate-reference":
+        kind = "certificate"  # Existing preview URLs now serve the standard layout.
+    renderers = {"certificate": certificate_pdf, "sticker": sticker_pdf}
     if kind not in renderers:
-        frappe.throw(_("Choose a certificate, reference preview, or sticker PDF."))
+        frappe.throw(_("Choose a certificate or sticker PDF."))
     doc = frappe.get_doc("Calibration Certificate", name)
     doc.check_permission("read")
     doc.check_permission("print")

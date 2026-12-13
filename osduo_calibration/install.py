@@ -1,6 +1,5 @@
 import frappe
 from frappe import _
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
@@ -8,22 +7,12 @@ from osduo_calibration.workflow import (
 
 
 WORKFLOW = "OSDuo Calibration Certificate"
-ULR_FIELD = "custom_calibration_ulr_number"
-ULR_VALID_TILL_FIELD = "custom_calibration_ulr_valid_till"
 RETURN_TRANSITION = {"state": PENDING, "action": RETURN, "next_state": DRAFT, "allowed": MANAGER,
                      "allow_self_approval": 1}
 
 
 def setup_calibration():
     ensure_workflow()
-    create_custom_fields({
-        "Company": [
-            {"fieldname": ULR_FIELD, "label": "Calibration ULR Number",
-             "fieldtype": "Data", "insert_after": "abbr"},
-            {"fieldname": ULR_VALID_TILL_FIELD, "label": "Calibration ULR Valid Till",
-             "fieldtype": "Date", "insert_after": ULR_FIELD},
-        ],
-    }, update=False)
     position_workspace()
 
 
@@ -80,7 +69,7 @@ def ensure_workflow():
         workflow_name=WORKFLOW,
         document_type=DOCTYPE,
         is_active=1,
-        override_status=1,
+        override_status=0,
         send_email_alert=0,
         workflow_state_field="workflow_state",
         states=[

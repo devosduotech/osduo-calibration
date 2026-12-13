@@ -45,6 +45,32 @@
     "columns": 2
    },
    {
+    "fieldname": "calibration_procedure",
+    "label": "Procedure Reference",
+    "fieldtype": "Link",
+    "options": "Calibration Procedure",
+    "read_only": 1
+   },
+   {
+    "fieldname": "device_reference_standard",
+    "label": "Reference Standard",
+    "fieldtype": "Link",
+    "options": "Reference Standard",
+    "read_only": 1
+   },
+   {
+    "fieldname": "procedure_name_snapshot",
+    "fieldtype": "Data",
+    "hidden": 1,
+    "read_only": 1
+   },
+   {
+    "fieldname": "standard_name_snapshot",
+    "fieldtype": "Data",
+    "hidden": 1,
+    "read_only": 1
+   },
+   {
     "fieldname": "reference_standard",
     "label": "Archived Axis Reference (Migration Only)",
     "fieldtype": "Link",
@@ -156,10 +182,10 @@
    "fieldname": "uncertainty_um",
     "label": "Expanded Uncertainty",
    "fieldtype": "Data",
-   "reqd": 1,
+   "read_only": 1,
     "in_list_view": 1,
     "columns": 1,
-    "description": "Use the axis's error unit."
+    "description": "Copied from the Device Type for this axis's error unit."
   },
   {
    "fieldname": "coverage_factor",
@@ -204,7 +230,11 @@
    "axis_number",
    "measurement_group",
    "unit_system",
-   "calibration_master",
+  "calibration_master",
+  "calibration_procedure",
+  "device_reference_standard",
+  "procedure_name_snapshot",
+  "standard_name_snapshot",
    "reference_standard",
    "reference_standard_name",
    "measuring_range",

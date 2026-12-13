@@ -14,9 +14,11 @@ def execute():
             frappe.db.set_value("Calibration Instrument", instrument.name,
                                 instrument_display_values(model, instrument.oem_serial), update_modified=False)
 
+    legacy_fields = [field for field, (doctype, _) in CATALOGS.items()
+                     if frappe.get_meta(doctype).has_field("device_types")
+                     and frappe.get_meta("Calibration Certificate").has_field(field)]
     certificates = frappe.get_all(
-        "Calibration Certificate", fields=["customer_instrument", "device_type", "calibration_procedure",
-                                          "reference_standard", "docstatus"],
+        "Calibration Certificate", fields=["customer_instrument", "device_type", "docstatus", *legacy_fields],
     )
     issued_instruments = {row.customer_instrument for row in certificates if row.customer_instrument and row.docstatus in (1, 2)}
     for instrument in issued_instruments:
@@ -24,7 +26,7 @@ def execute():
                             update_modified=False)
 
     for field, (doctype, _) in CATALOGS.items():
-        if not frappe.get_meta(doctype).has_field("device_types"):
+        if field not in legacy_fields:
             # Direct upgrades use the successor patch to infer Device Type defaults.
             continue
         observed = defaultdict(set)

@@ -63,7 +63,7 @@ Calibration Procedures, Reference Standards and Calibration Masters in the
 **Calibration** workspace. Check that open certificates got links where the
 legacy data was complete, review any model names shared by records with different
 specifications, and confirm that a known issued certificate still prints the
-original values and resolves at its original QR URL. Migrated name-only masters
+original values in the standard layout and resolves at its original QR URL. Migrated name-only masters
 need a unit system, traceability details, and manually entered readings before
 selecting them can fill an axis. Review duplicate nominal sizes on older
 masters; auto-fill rejects them. Older loaded readings without a recorded
@@ -76,20 +76,24 @@ link are left unchanged. Fill missing OEM serial numbers. Review the Procedure
 and Standard defaults on Device Types. Where legacy assignments or prior usage
 were ambiguous, choose one manually. Enter the approved MPE Constant and optional
 Divisor on each Model axis; these are not inferred from old certificates.
+Review the approved accreditation and expanded uncertainty for each Device
+Type. Old Company ULR values are retained but hidden, and are not copied to
+Device Types.
 
 ## Configure and verify
 
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
    test users. Grant each the ERPNext read access they need for the customer,
    address, Company, and sales documents. Add an active primary address for
-   the issuing Company and an active address for the customer. If using a ULR,
-   enter its number and validity date on Company.
+   the issuing Company and an active address for the customer.
    Set a **Default Letter Head** on Company with a local PNG/JPEG image or
    text-based HTML header. Prepare a second Letter Head to test an override.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
    Calibration Procedure, and a Reference Standard. Select one Procedure and
-   one Standard on the Device Type. Set the Model's Brand,
+   one Standard on the Device Type. Enter different approved test uncertainties
+   in µm and µin, plus ULR Number, Valid Till, and CC Number for an accredited
+   test type. Leave accreditation blank on another type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
    Least Count, Thermal Expansion Coefficient, MPE Constant and optional
@@ -120,9 +124,10 @@ Divisor on each Model axis; these are not inferred from old certificates.
    Verify **Calibration Range** defaults to each axis's Measuring Range and
    can be edited in the axis row. After entering readings, try changing the
    Customer Instrument and confirm the existing readings are preserved;
-   clear them before switching instruments. Verify Procedure Reference and
-   Reference Standard fill from the new Device Type and are read-only. Select
-   a Calibration Master for each numbered axis.
+   clear them before switching instruments. Verify Procedure Reference,
+   Reference Standard, and the corresponding µm or µin Expanded Uncertainty
+   fill from the Device Type on each axis and are read-only. Select a
+   Calibration Master for each numbered axis.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
    Select a usable Calibration Master and verify the empty axis fills
@@ -137,27 +142,30 @@ Divisor on each Model axis; these are not inferred from old certificates.
    signed-in engineer is selected by default. Choose a
    naming series before first save. Verify the saved document ID uses that
    series, and confirm the Company default Letter Head appears and can be
-   overridden. Select **Submit for Approval**.
+   overridden. Verify **Draft** on the saved form and list. Select **Submit
+   for Approval** and verify both show **Pending Approval**, not Draft.
 4. To test renewal, change a disposable master's certificate number or
    calibration date after sending a certificate with loaded readings for
    approval. Confirm issuance is blocked. As the manager, use **Return to
    Draft**, then have the engineer clear the affected axis and reselect the
    master before completing the readings and sending again.
-5. As the manager, select **Approve & Issue**. Confirm a newly created
+5. As the manager, select **Approve & Issue**. Confirm the status shows
+   **Issued**, not Submitted. Check that an expired Device Type ULR blocks
+   approval. Confirm a newly created
    certificate's printed number matches its saved series ID. Download the
    certificate and sticker. Confirm the A4 PDF shows the chosen Letter Head,
-   issued master details, and saved per-axis specs and MPE. Check the same
-   display precision in the standard A4 and reference-preview PDFs. Check that unitless numeric
+   issued master details, Device Type accreditation, and saved per-axis
+   references, uncertainty, specs, and MPE. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
-   not gain a second unit, and the **Combination** heading fits on one line.
+   not gain a second unit, the **Combination** heading fits on one line, and
+   the axis thermal expansion value and unit print on the same line.
    If an issuer address line ends with a comma, verify the sticker joins it
    with `·` without extra punctuation. Change the Letter Head
    record after issue and verify the issued PDF still shows the original
    header. Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
-   Compare **Certificate PDF** with **Certificate PDF (Reference Preview)**.
-   Check that both report the same results and QR, that the preview has a boxed
-   cover and page totals, and that the default PDF and sticker are unchanged.
+   Confirm **Certificate PDF** uses the boxed layout with page totals and no
+   preview watermark. The sticker remains a separate download.
 6. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the
    original QR URL now shows **Cancelled**. Use disposable records for this

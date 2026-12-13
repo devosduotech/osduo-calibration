@@ -18,8 +18,10 @@ from osduo_calibration.calculations import (
 from osduo_calibration.device_catalog import (
     MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model, get_certificate_model_setup,
 )
-from osduo_calibration.device_references import resolve_device_reference
-from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
+from osduo_calibration.device_references import (
+    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, UNCERTAINTY_FIELDS,
+    read_device_type, read_reference,
+)
 from osduo_calibration.letterhead import get_letter_head, letter_head_snapshot
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
@@ -109,7 +111,7 @@ class CalibrationCertificate(Document):
         if self.is_new() and not self.calibrated_by_user and ENGINEER in frappe.get_roles():
             self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
-        self.set_company_ulr()
+        frappe.get_doc("Company", self.company).check_permission("read")
         self.set_letter_head(previous)
         self.set_customer_snapshots()
         self.validate_sales_invoice()
@@ -124,7 +126,9 @@ class CalibrationCertificate(Document):
             map_legacy_axes(self)
             self.link_archived_references()
         self.set_device_snapshots()
-        self.set_device_references(previous)
+        self.set_device_defaults(previous)
+        for field in LEGACY_LABELS.values():
+            self.set(field, previous.get(field) if previous else None)
         if self.measuring_axes not in (1, 2):
             frappe.throw(_("Enter one or two measuring axes."))
         if len(self.results) != self.measuring_axes:
@@ -355,14 +359,6 @@ class CalibrationCertificate(Document):
                     row.set(field, spec.get(field))
 
     def link_archived_references(self):
-        if not self.calibration_procedure and self.procedure_reference:
-            self.calibration_procedure = frappe.db.get_value(
-                "Calibration Procedure", {"procedure_name": sanitize_html(self.procedure_reference)}, "name"
-            )
-        if not self.reference_standard and self.reference_method:
-            self.reference_standard = frappe.db.get_value(
-                "Reference Standard", {"standard_name": sanitize_html(self.reference_method)}, "name"
-            )
         for row in self.results:
             if not row.calibration_master and row.reference_standard:
                 label = frappe.db.get_value("Calibration Reference Standard", row.reference_standard, "standard_name")
@@ -507,17 +503,47 @@ class CalibrationCertificate(Document):
         self.oem_serial = instrument.oem_serial
         self.asset_tag = instrument.asset_tag
 
-    def set_device_references(self, previous):
-        source = previous
-        if not source and self.amended_from:
-            source = frappe.db.get_value(self.doctype, self.amended_from,
-                                         ["device_type", "calibration_procedure", "reference_standard"], as_dict=True)
-        for field, snapshot in (("calibration_procedure", "procedure_reference"), ("reference_standard", "reference_method")):
-            name = self.get(field)
-            unchanged = bool(source and source.device_type == self.device_type and name == source.get(field))
-            link, title = resolve_device_reference(field, name, self.device_type, keep_existing=unchanged)
-            self.set(field, link)
-            self.set(snapshot, title)
+    def set_device_defaults(self, previous):
+        device = read_device_type(self.device_type)
+        source = previous or (frappe.get_doc(self.doctype, self.amended_from) if self.amended_from else None)
+        if source:
+            if not previous:
+                source.check_permission("read")
+            if source.device_type != device.name:
+                source = None
+        old_axes = {row.axis_number or row.idx: row for row in source.results} if source else {}
+
+        for field in ACCREDITATION_FIELDS:
+            self.set(field, device.get(field))
+        if self.docstatus == 1 and (self.ulr_number or self.ulr_valid_till):
+            if not self.ulr_number or not self.ulr_valid_till:
+                frappe.throw(_("Set both the Calibration ULR Number and its validity date on the Device Type."))
+            if getdate(self.ulr_valid_till) < getdate(self.issue_date):
+                frappe.throw(_("The Device Type's ULR is not valid on the certificate issue date."))
+
+        references = {}
+        for field, (link_field, snapshot_field) in AXIS_REFERENCE_FIELDS.items():
+            doctype, title_field = CATALOGS[field]
+            saved = next((row for row in old_axes.values() if row.get(link_field)), None)
+            legacy_label = source.get(LEGACY_LABELS[field]) if source else None
+            legacy_name = frappe.db.get_value(doctype, {title_field: sanitize_html(legacy_label)}) if legacy_label else None
+            name = (saved.get(link_field) if saved else legacy_name) or device.get(field)
+            if not name:
+                frappe.throw(_("Set a {0} on the selected Device Type.").format(_(doctype)))
+            reference = read_reference(field, name)
+            label = (saved.get(snapshot_field) if saved else legacy_label if legacy_name else None) or reference["label"]
+            references.update({link_field: reference["name"], snapshot_field: label})
+
+        for index, row in enumerate(self.results, 1):
+            row.update(references)
+            unit = row.unit_system or METRIC
+            old = old_axes.get(row.axis_number or index)
+            saved_value = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
+            field = UNCERTAINTY_FIELDS.get(unit)
+            row.uncertainty_um = saved_value if saved_value not in (None, "") else device.get(field) if field else None
+            if field and row.uncertainty_um in (None, ""):
+                frappe.throw(_("Set Expanded Uncertainty ({0}) on the selected Device Type for Axis {1}.").format(
+                    UNITS[unit][1], row.axis_number or index))
 
     def validate_calibrator(self):
         if not self.calibrated_by_user:
@@ -536,17 +562,6 @@ class CalibrationCertificate(Document):
         brand = frappe.get_doc("Brand", self.brand)
         brand.check_permission("read")
         self.instrument_make = brand.brand
-
-    def set_company_ulr(self):
-        company = frappe.get_doc("Company", self.company)
-        company.check_permission("read")
-        self.ulr_number = (company.get(ULR_FIELD) or "").strip() or None
-        valid_till = company.get(ULR_VALID_TILL_FIELD)
-        if self.docstatus == 1 and (self.ulr_number or valid_till):
-            if not self.ulr_number or not valid_till:
-                frappe.throw(_("Set both the Calibration ULR Number and its validity date on the issuing Company."))
-            if self.issue_date and getdate(valid_till) < getdate(self.issue_date):
-                frappe.throw(_("The issuing Company's ULR is not valid on the certificate issue date."))
 
     def set_customer_snapshots(self):
         if not self.customer or not self.address:

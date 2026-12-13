@@ -21,11 +21,11 @@ the **Calibration** workspace. Engineers select existing records on certificates
 
 | Catalog | Use |
 |---|---|
-| **Device Types** | Populate the **Device Under Calibration** selector. Select one **Calibration Procedure** and one **Reference Standard** per Device Type. |
+| **Device Types** | Store the Procedure, Reference Standard, approved Expanded Uncertainty for each unit system, and optional accreditation details (ULR, validity date, and CC Number). |
 | **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and axis settings, including **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
 | **Calibration Procedures** | Maintain procedures for selection on Device Types. The selected procedure supplies the certificate's **Procedure Reference**. |
-| **Reference Standards** | Maintain standards for selection on Device Types. This certificate-level standard is separate from the Calibration Master used on each axis. |
+| **Reference Standards** | Maintain standards for selection on Device Types. The standard is displayed on each certificate axis and is separate from its Calibration Master. |
 | **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
 New catalog records use these default series followed by a five-digit counter:
@@ -65,9 +65,10 @@ Each nominal size must be unique within the master, whether direct or combined.
    **Calibration Manager** to staff who issue them and update invoice links.
    Grant the appropriate ERPNext read permissions for Customer, Address,
    Company, and the sales documents they need to work with. Set an active
-   primary address on the issuing Company. If the Company uses a ULR, fill in
-   both **Calibration ULR Number** and **Calibration ULR Valid Till** on Company.
-   The ULR must be valid on the certificate's issue date.
+   primary address on the issuing Company. For an accredited device, configure
+   **Calibration ULR Number**, **Calibration ULR Valid Till**, and **CC Number**
+   as applicable on the **Device Type**, not Company. When a ULR is configured,
+   its validity date is required and must cover the certificate's issue date.
 2. Register the physical asset in **Customer Instruments** first. On the new
    **Calibration Certificate**, select that instrument to fill the Customer,
    default site, Model, OEM serial number and asset tag. The Model supplies
@@ -80,10 +81,8 @@ Each nominal size must be unique within the master, whether direct or combined.
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series** before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
-   Certificate Number. Record the instrument's condition on receipt. The
-   **Procedure Reference** and **Reference Standard** fill automatically
-   from the Device Type and are read-only. If either is missing, ask a
-   manager to configure the Device Type. **Calibration Date** and
+   Certificate Number. Record the instrument's condition on receipt.
+   **Calibration Date** and
    **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
@@ -93,9 +92,12 @@ Each nominal size must be unique within the master, whether direct or combined.
    **Calibration Range**. It defaults to the Model's Measuring Range for that
    axis, but records the range actually calibrated. Axis number, measurement
    group, unit system, measuring range, least count and thermal expansion
-   coefficient are read-only. Select one **Calibration Master** per axis and
-   enter the approved uncertainty, coverage factor, and confidence level.
-   **Metric** uses mm and µm; **Inches** uses in and µin.
+   coefficient are read-only. Each axis also shows the read-only **Procedure
+   Reference**, **Reference Standard**, and **Expanded Uncertainty** copied
+   from the Device Type. Configure the approved uncertainty in **µm** for
+   Metric axes and **µin** for Inches axes; the app does not convert between
+   them. Select a **Calibration Master** and enter the approved coverage
+   factor and confidence level per axis.
    The Model supplies the read-only MPE Constant and Divisor for each axis.
    Updating the Model does not replace limits already saved on a certificate.
    Switching models replaces both axes' setup and resets the calibration
@@ -127,7 +129,9 @@ Each nominal size must be unique within the master, whether direct or combined.
     be usable today. If the master certificate
    number or calibration date changed after the readings were loaded, clear
    and reload the readings and re-enter the measured series. A manager can
-   use **Return to Draft** if the certificate is already pending. Issuance
+   use **Return to Draft** if the certificate is already pending. Desk shows
+   **Draft → Pending Approval → Issued**. Pending Approval is still unsubmitted
+   in Frappe; only the manager's approval submits the certificate. Issuance
    freezes the master's name, serial number if present, certificate number,
    calibration date, and next due date per axis. Use
    **Certificate PDF** and **Sticker PDF** on the submitted form. The A4 PDF
@@ -202,7 +206,7 @@ Each nominal size must be unique within the master, whether direct or combined.
 - The device catalog update creates Device Types and Models from existing
   certificate data and links open certificates. Review duplicate model names
   if prior certificates recorded different ranges or specifications. Issued
-  and cancelled records retain their original values and PDF format.
+  and cancelled records retain their original values when reprinted.
 - The master traceability update adds **Return to Draft** to the active app
   workflow without replacing existing transitions. It numbers older model
   axis rows from their row positions. Complete missing master traceability
@@ -226,14 +230,13 @@ Series changes apply to new document IDs, not numbers already allocated.
 Use **Update Series Counter** if a pattern overlaps existing certificate
 numbers. The app rejects an already-used number rather than overwriting it.
 
-## Compare certificate layouts
+## Certificate layout
 
-On an issued certificate, choose **Certificate PDF** for the current format or
-**Certificate PDF (Reference Preview)** for the alternate A4 design. The preview
-uses the same issued snapshots, readings, and verification QR. Its boxed cover,
-traceability and results sections, and separate axis pages follow the supplied
-sample's organization. The preview is marked on every page and does not change
-the default PDF or calibration sticker.
+**Certificate PDF** uses the former reference layout as the sole A4 format:
+boxed cover, traceability and results, and separate pages for each axis. It
+prints recorded accreditation details where applicable, includes the verification
+QR, and has no preview watermark. Older certificates print in the new layout
+using their original recorded data. **Sticker PDF** is unchanged.
 
 ## Track instruments and renewals
 
@@ -278,17 +281,20 @@ unambiguous legacy assignment, or prior certificate usage when there is no
 assignment. Where several records match, choose the default manually.
 Enter the approved MPE settings on each Model axis; migration does not infer
 them from old certificates.
+Review each Device Type's accreditation and expanded uncertainty before
+creating certificates. The upgrade retains old Company ULR values for reference
+but does not assign them to Device Types.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Desk and both A4 formats display Average and row length Deviation to four decimal places in mm or five in inches. Measured errors, including **Maximum Error Measured**, display two decimals in both µm and µin. This does not change stored calculations or the formatting of previously issued certificates. Raw reading inputs retain their entered precision.
+- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Desk and the A4 PDF display Average and row length Deviation to four decimal places in mm or five in inches. Measured errors, including **Maximum Error Measured**, display two decimals in both µm and µin. Previously issued records retain their original numerical precision. Raw reading inputs retain their entered precision.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.
   For a maximum of `4.00 µm` and a minimum of `−4.67 µm`, the maximum error is `8.67 µm`.
 - Expanded uncertainties, Model MPE settings, and report notes come from approved lab
-  data. The issuing Company's ULR and the calibrator's name are captured at
+  data. Device Type accreditation details and the calibrator's name are captured at
   issuance. PDFs display the approver's name and QR status link. Accreditation
   marks, digital signatures, uncertainty budgets and conformity decisions are
   outside this release.
@@ -297,11 +303,12 @@ them from old certificates.
   when provided; it does not impose a numeric reading bound. The app does not
   apply automatic thermal compensation or resolution corrections.
 - The A4 PDF adds `mm` or `in` to unitless numeric axis ranges and least count.
-  Values with units and thermal expansion text are printed as entered.
+  Values that already have units keep them. Thermal expansion values and units
+  print together even when entered on separate lines.
   The readings table uses a wider **Combination** column for current certificates.
 - The XLSX is a report template with external Data Input references and some
   broken references. The app implements the calculations from raw readings.
   Historical records can be entered manually. There is no direct XLSX import.
 - Customer, issuer, instrument, procedure, reference standard, and per-axis
   master names and other printed snapshots are stored with each certificate.
-  Later edits to catalog or ERPNext records do not change issued PDFs.
+  Later edits to catalog or ERPNext records do not change the recorded PDF data.

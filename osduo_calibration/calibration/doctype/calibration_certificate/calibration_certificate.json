@@ -269,33 +269,19 @@
    "reqd": 1
   },
   {
-   "fieldname": "calibration_procedure",
-   "label": "Procedure Reference",
-   "fieldtype": "Link",
-   "options": "Calibration Procedure",
-   "read_only": 1,
-   "depends_on": "eval:doc.docstatus === 0 || !!doc.calibration_procedure"
-  },
-  {
-   "fieldname": "reference_standard",
-   "label": "Reference Standard",
-   "fieldtype": "Link",
-   "options": "Reference Standard",
-   "read_only": 1,
-   "depends_on": "eval:doc.docstatus === 0 || !!doc.reference_standard"
-  },
-  {
    "fieldname": "procedure_reference",
-   "label": "Procedure at Issue",
+   "label": "Archived Procedure Reference",
    "fieldtype": "Data",
-   "depends_on": "eval:doc.docstatus > 0 && !doc.calibration_procedure",
+   "hidden": 1,
+   "no_copy": 1,
    "read_only": 1
   },
   {
    "fieldname": "reference_method",
-   "label": "Reference Standard at Issue / Legacy Method",
+   "label": "Archived Reference Standard",
    "fieldtype": "Data",
-   "depends_on": "eval:doc.docstatus > 0 && !doc.reference_standard",
+   "hidden": 1,
+   "no_copy": 1,
    "read_only": 1
   },
   {
@@ -475,7 +461,21 @@
    "fieldtype": "Data",
    "read_only": 1,
    "no_copy": 1,
-   "description": "From the issuing Company."
+   "description": "Captured from the Device Type."
+  },
+  {
+   "fieldname": "ulr_valid_till",
+   "label": "Calibration ULR Valid Till",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cc_number",
+   "label": "CC Number",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "verification_token",
@@ -522,10 +522,6 @@
     "fieldtype": "Column Break"
    },
    {
-    "fieldname": "method_column",
-    "fieldtype": "Column Break"
-   },
-   {
     "fieldname": "environment_column",
     "fieldtype": "Column Break"
    },
@@ -561,6 +557,8 @@
   "calibration_date",
   "due_date",
   "ulr_number",
+  "ulr_valid_till",
+  "cc_number",
   "customer_sales_section",
   "sales_order",
   "company",
@@ -591,9 +589,6 @@
   "discipline",
   "category",
   "calibration_location",
-  "method_column",
-  "calibration_procedure",
-  "reference_standard",
   "procedure_reference",
   "reference_method",
   "environment_column",

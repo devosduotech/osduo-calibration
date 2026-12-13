@@ -3,6 +3,9 @@ from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import GROUPS, UNITS
+from osduo_calibration.device_references import (
+    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, UNCERTAINTY_FIELDS, read_device_type, read_reference,
+)
 
 
 MODEL_MPE_FIELDS = ("mpe_base_um", "mpe_divisor")
@@ -44,6 +47,11 @@ def get_certificate_model_setup(model_name: str):
         frappe.throw(_("Configure this Model with one or two certificate-compatible measuring axes before selecting it."))
     if not model.brand:
         frappe.throw(_("Set the Make (Brand) on the selected Model."))
+    device = read_device_type(model.device_type)
+    references = {
+        field: read_reference(field, device.get(field))
+        for field in AXIS_REFERENCE_FIELDS if device.get(field)
+    }
 
     def label(doctype, name, field):
         if name:
@@ -55,7 +63,7 @@ def get_certificate_model_setup(model_name: str):
     return {
         "header": {
             "device_type": model.device_type,
-            "instrument_type": label("Calibration Device Type", model.device_type, "device_type"),
+            "instrument_type": device.device_type,
             "instrument_model": model.model,
             "brand": model.brand,
             "discipline": label("Calibration Discipline", model.discipline_link, "discipline_name"),
@@ -64,7 +72,10 @@ def get_certificate_model_setup(model_name: str):
         },
         "axes": [
             dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
+                 uncertainty_um=device.get(UNCERTAINTY_FIELDS[row.unit_system]),
                  **{field: row.get(field) for field in MODEL_AXIS_FIELDS})
             for row in axes
         ],
+        "accreditation": {field: device.get(field) for field in ACCREDITATION_FIELDS},
+        "references": references,
     }

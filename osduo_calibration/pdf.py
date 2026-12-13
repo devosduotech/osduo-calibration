@@ -1,5 +1,4 @@
 import re
-from base64 import b64decode
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
@@ -12,17 +11,16 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.utils import ImageReader
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    Flowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    Flowable, Paragraph, Spacer, Table, TableStyle,
 )
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    GROUPS, INCHES, METRIC, SQUARENESS, UNITS, error_precision, mpe_values, report_precision,
+    INCHES, METRIC, SQUARENESS, UNITS, error_precision, mpe_values, report_precision,
 )
 
 FONT_DIR = Path(__file__).with_name("fonts")
@@ -53,10 +51,6 @@ def p(value, size=9, bold=False, color=INK):
     )
     text = escape(str(value) if value is not None else "").replace("\n", "<br/>")
     return Paragraph(text, style)
-
-
-def heading(title):
-    return [Spacer(1, 12), p(title, 11, True, ACCENT), Spacer(1, 5)]
 
 
 def table(headers, rows, widths, size=8):
@@ -216,117 +210,9 @@ def reference_table(doc, current_format, build_table=table):
 
 
 def certificate_pdf(doc, verification_url):
-    issuer = doc.issuer_name or ""
-    current_format = bool(doc.report_precision_v2)
-    metrology = bool(doc.metrology_precision)
-    letter_image = (
-        ImageReader(BytesIO(b64decode(doc.letter_head_image_snapshot))) if doc.letter_head_image_snapshot else None
-    )
-    header_offset = 48 if letter_image or doc.letter_head_text else 0
-    out = BytesIO()
-    report = SimpleDocTemplate(
-        out, pagesize=A4, leftMargin=36, rightMargin=36,
-        topMargin=95 + header_offset, bottomMargin=87, title=f"Calibration Certificate {doc.certificate_number}",
-        author=issuer,
-    )
+    from osduo_calibration.pdf_reference import render_certificate
 
-    def frame(c, _):
-        width, height = A4
-        c.setFillColor(ACCENT)
-        c.setFont(BOLD, 9)
-        if letter_image:
-            image_width, image_height = letter_image.getSize()
-            scale = min(WIDTH / image_width, 48 / image_height)
-            w, h = image_width * scale, image_height * scale
-            shift = {"Center": (WIDTH - w) / 2, "Right": WIDTH - w}.get(doc.letter_head_image_align, 0)
-            c.drawImage(letter_image, 42 + shift, height - 20 - h, width=w, height=h, mask="auto")
-        else:
-            text, used = fitted_text(doc.letter_head_text or issuer, WIDTH, 9,
-                                     60 if header_offset else 24, bold=True, color=ACCENT)
-            text.drawOn(c, 42, height - 29 - used)
-        c.setFillColor(INK)
-        c.setFont(BOLD, 17)
-        c.drawString(42, height - 60 - header_offset, "CALIBRATION CERTIFICATE")
-        c.setFont(REGULAR, 9)
-        c.drawString(42, height - 77 - header_offset, doc.certificate_number)
-        if doc.ulr_number:
-            c.drawRightString(width - 42, height - 77 - header_offset, f"ULR {doc.ulr_number}")
-        c.setStrokeColor(BORDER)
-        c.line(42, height - 85 - header_offset, width - 42, height - 85 - header_offset)
-        c.line(42, 71, width - 42, 71)
-        for x, caption in (
-            (42, f"Calibrated by  {doc.calibrated_by}"),
-            (width / 2, f"Authorized by  {doc.authorized_by}"),
-        ):
-            line = p(caption, 8)
-            _, line_height = line.wrap(width / 2 - 44, 34)
-            line.drawOn(c, x, max(35, 65 - line_height))
-        c.setFont(REGULAR, 7.5)
-        c.drawRightString(width - 42, 19, f"Page {c.getPageNumber()}")
-
-    story = [
-        details([
-            ("Issuing Company", f"{issuer}\n{doc.issuer_address or ''}"),
-            ("Discipline / Category", f"{doc.discipline} / {doc.category}"),
-            ("Calibration Date", pdf_date(doc.calibration_date)),
-            ("Issue Date", pdf_date(doc.issue_date)),
-            ("Next Due On", pdf_date(doc.due_date)),
-            ("Customer", f"{doc.customer_name}\n{doc.customer_address}"),
-            ("Customer PO Number" if doc.calibrated_by_user else "Customer DC / PO Number",
-             doc.customer_reference),
-        ]),
-        *heading("Instrument and features"),
-        details([
-            ("Device Under Calibration", doc.instrument_type),
-            ("Make / Model", f"{doc.instrument_make} / {doc.instrument_model}"),
-            ("OEM Serial Number", doc.oem_serial),
-            ("Asset Tag / ID", doc.asset_tag),
-            *([] if doc.model_axes_v2 else [
-                ("Measuring Range", doc.measuring_range),
-                *([("Calibration Range", doc.calibration_range)] if doc.calibration_range else []),
-                ("Least Count", doc.least_count),
-            ]),
-            ("Measuring Axes", doc.measuring_axes),
-            *([] if doc.model_axes_v2 else [("Thermal Expansion Coefficient", doc.thermal_expansion)]),
-        ]),
-        *heading("Calibration details and environmental conditions"),
-        details([
-            ("Location / Receipt Condition", f"{doc.calibration_location} / {doc.receipt_condition}"),
-            *(
-                [("Procedure Reference", doc.procedure_reference), ("Reference Standard", doc.reference_method)]
-                if current_format else
-                [("Procedure / Reference Method", f"{doc.procedure_reference} / {doc.reference_method}")]
-            ),
-            ("Temperature / Relative Humidity", f"{doc.temperature} °C / {doc.relative_humidity} %"),
-        ]),
-        Spacer(1, 10),
-        Table([[qr_widget(verification_url, 60), p("Scan to verify certificate status.", 8)]],
-              colWidths=[70, WIDTH - 70], hAlign="LEFT",
-              style=[("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]),
-        PageBreak(),
-        *heading("Calibration masters and traceability" if current_format else "Reference standards and traceability"),
-        reference_table(doc, current_format),
-        *heading("Calibration results and expanded uncertainty"),
-    ]
-    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
-    error_units = {UNITS[row.unit_system or METRIC][1] for row in results}
-    mixed_units = len(error_units) > 1
-    summary_unit = "" if mixed_units else f" ({next(iter(error_units), UNITS[METRIC][1])})"
-    story.append(table(
-        ["Measurement", "MPE", f"Min.{summary_unit}", f"Max.{summary_unit}",
-         f"Max. Error{summary_unit}", "Uncertainty"],
-        [result_text(row, mixed_units, current_format, metrology, error_display_v2=doc.get("error_display_precision_v2"))
-         for row in results],
-        [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
-    ))
-    if doc.report_notes:
-        story.extend([*heading("Report notes"), p(doc.report_notes)])
-    for result in results:
-        story.extend([PageBreak(), *heading(f"Freedom from bias · {axis_label(result)}")])
-        story.extend(axis_measurement_elements(doc, result, current_format, metrology))
-
-    report.build(story, onFirstPage=frame, onLaterPages=frame)
-    return out.getvalue()
+    return render_certificate(doc, verification_url)
 
 
 def axis_measurement_elements(doc, result, current_format, metrology, build_table=table, build_details=details):
@@ -365,7 +251,8 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
             ("Axis Measuring Range", axis_length_spec(result.measuring_range, length_unit)),
             ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
             ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
-            ("Axis Thermal Expansion Coefficient", result.thermal_expansion),
+            ("Axis Thermal Expansion Coefficient",
+             "\u00a0".join(result.thermal_expansion.split()) if result.thermal_expansion else None),
         ) if value
     ]
     if specifications:

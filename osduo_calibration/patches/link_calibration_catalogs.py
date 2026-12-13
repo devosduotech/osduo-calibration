@@ -26,17 +26,18 @@ def execute():
     }
     # Build the catalogs from legacy values, including those on archived certificates
     # so they can be selected on amendments. Only modify open certificates and rows.
-    for row in frappe.get_all(
-        "Calibration Certificate", filters={"docstatus": 0},
-        fields=["name", "procedure_reference", "reference_method", "calibration_procedure", "reference_standard"],
-    ):
-        changes = {}
-        if not row.calibration_procedure and procedures.get(row.procedure_reference):
-            changes["calibration_procedure"] = procedures[row.procedure_reference]
-        if not row.reference_standard and standards.get(row.reference_method):
-            changes["reference_standard"] = standards[row.reference_method]
-        if changes:
-            frappe.db.set_value("Calibration Certificate", row.name, changes, update_modified=False)
+    if frappe.get_meta("Calibration Certificate").has_field("calibration_procedure"):
+        for row in frappe.get_all(
+            "Calibration Certificate", filters={"docstatus": 0},
+            fields=["name", "procedure_reference", "reference_method", "calibration_procedure", "reference_standard"],
+        ):
+            changes = {}
+            if not row.calibration_procedure and procedures.get(row.procedure_reference):
+                changes["calibration_procedure"] = procedures[row.procedure_reference]
+            if not row.reference_standard and standards.get(row.reference_method):
+                changes["reference_standard"] = standards[row.reference_method]
+            if changes:
+                frappe.db.set_value("Calibration Certificate", row.name, changes, update_modified=False)
     for row in frappe.get_all(
         "Calibration Result", filters={"docstatus": 0, "parenttype": "Calibration Certificate"},
         fields=["name", "reference_standard", "calibration_master"],
