@@ -880,29 +880,52 @@ class TestCalibrationCertificate(IntegrationTestCase):
     def test_device_type_accreditation_logo_is_snapshotted_only_for_new_issues(self):
         from frappe.utils.file_manager import save_file
         from PIL import Image
+        from reportlab.pdfgen.canvas import Canvas
+
+        from osduo_calibration.pdf import WIDTH
 
         content = BytesIO()
-        Image.new("RGB", (85, 85), "navy").save(content, format="PNG")
+        Image.new("RGB", (85, 85), "black").save(content, format="PNG")
         device = frappe.get_doc("Calibration Device Type", self.device_type.name)
         attachment = save_file(f"emblem-{frappe.generate_hash(length=8)}.png", content.getvalue(),
                                device.doctype, device.name, is_private=1)
         frappe.db.savepoint("device_logo")
         try:
             device.nabl_logo = attachment.file_url
-            with self.assertRaisesRegex(frappe.ValidationError, "Set a CC Number or Calibration ULR Number"):
+            device.ulr_number, device.ulr_valid_till = "ULR-LOGO-TEST", nowdate()
+            with self.assertRaisesRegex(frappe.ValidationError, "Set the CC Number"):
                 device.save()
             device.reload()
-            device.cc_number = "CC-LOGO-TEST"
+            device.cc_number = "CC-1234"
+            device.ulr_number, device.ulr_valid_till = "ULR-LOGO-TEST", nowdate()
             device.nabl_logo = attachment.file_url
             device.save()
             doc = self.issue()
             self.assertTrue(doc.nabl_logo_snapshot)
             frappe.db.set_value(device.doctype, device.name, "nabl_logo", None)
             url = "https://example.test/verify"
-            pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), url)))
+            with (
+                patch.object(Canvas, "drawImage", autospec=True, side_effect=Canvas.drawImage) as draw_image,
+                patch.object(Canvas, "drawCentredString", autospec=True, side_effect=Canvas.drawCentredString) as centered,
+                patch.object(Canvas, "drawRightString", autospec=True, side_effect=Canvas.drawRightString) as right,
+            ):
+                pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), url)))
+            logos = draw_image.call_args_list
+            cc_numbers = [args for args, _ in centered.call_args_list if args[3] == doc.cc_number]
+            cert_numbers = [args for args, _ in right.call_args_list
+                            if args[3] == f"Certificate No. {doc.certificate_number}"]
+            self.assertEqual(len(logos), len(cc_numbers))
+            self.assertEqual(len(cert_numbers), len(pdf.pages))
+            for logo, cc, cert in zip(logos, cc_numbers, cert_numbers):
+                _, _, x, y = logo.args
+                self.assertAlmostEqual(cc[1], x + logo.kwargs["width"] / 2)
+                self.assertLess(cc[2], y)
+                self.assertAlmostEqual(cert[1], (float(pdf.pages[0].mediabox.width) + WIDTH) / 2, places=3)
+                self.assertLess(cert[2], cc[2])
             for page in pdf.pages:
                 self.assertEqual(len(page.images), 1)
-                self.assertIn("CC-LOGO-TEST", page.extract_text())
+                self.assertIn("CC-1234", page.extract_text())
+                self.assertIn("ULR-LOGO-TEST", page.extract_text())
                 self.assertNotIn("NABL logo space", page.extract_text())
 
             # A historical certificate without the new branding snapshot has
@@ -914,6 +937,24 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertNotIn("NABL logo space", archived.pages[0].extract_text())
         finally:
             frappe.db.rollback(save_point="device_logo")
+
+    def test_customer_address_prints_in_three_lines_from_issued_snapshot(self):
+        address = self.make_address(self.customer, "Customer", "201 Sample Road")
+        frappe.db.set_value("Address", address, {
+            "address_line2": "Building B", "pincode": "411003", "county": "Pune District", "state": "Maharashtra",
+        })
+        doc = self.issue(address=address)
+        lines = ["201 Sample Road", "Building B", "Pune - 411003, Pune District, Maharashtra, India"]
+        self.assertEqual(doc.reload().customer_address.splitlines(), lines)
+        frappe.db.set_value("Address", address, "address_line1", "Changed after issue")
+        url = "https://example.test/verify"
+        text = PdfReader(BytesIO(certificate_pdf(doc, url))).pages[0].extract_text()
+        self.assertIn("\n".join(lines), text)
+        self.assertNotIn("Changed after issue", text)
+
+        doc.customer_address = "201 Sample Road\nBuilding B\nPune\nMaharashtra\n411003\nIndia"
+        legacy = PdfReader(BytesIO(certificate_pdf(doc, url))).pages[0].extract_text()
+        self.assertIn("201 Sample Road\nBuilding B\nPune, Maharashtra, 411003, India", legacy)
 
     def test_axis_nominal_size_and_self_error_cannot_be_edited(self):
         frappe.set_user(self.engineer)

@@ -11,8 +11,8 @@ class CalibrationDeviceType(Document):
         self.cc_number = (self.cc_number or "").strip() or None
         if bool(self.ulr_number) != bool(self.ulr_valid_till):
             frappe.throw(_("Set both the Calibration ULR Number and its validity date, or leave both blank."))
-        if self.nabl_logo and not (self.cc_number or self.ulr_number):
-            frappe.throw(_("Set a CC Number or Calibration ULR Number before uploading an accreditation logo."))
+        if self.nabl_logo and not self.cc_number:
+            frappe.throw(_("Set the CC Number before uploading the NABL accreditation symbol."))
         for field, label in (("expanded_uncertainty_um", _("Expanded Uncertainty (µm)")),
                              ("expanded_uncertainty_uin", _("Expanded Uncertainty (µin)"))):
             value = self.get(field)

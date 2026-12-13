@@ -101,8 +101,10 @@ new branding.
    Calibration Procedure, and a Reference Standard. Select one Procedure and
    one Standard on the Device Type. Enter different approved test uncertainties
    in µm and µin, plus ULR Number, Valid Till, and CC Number for an accredited
-   test type. Attach an approved PNG/JPEG in **NABL Accreditation Logo** and
-   leave accreditation blank on another type. Set the Model's Brand,
+   test type. Enter the assigned **CC Number** and attach the approved
+   black-and-white calibration symbol in **NABL Accreditation Logo**, without
+   the CC number already in the artwork. Leave accreditation blank on
+   another type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
    Least Count, Thermal Expansion Coefficient, MPE Constant and optional
@@ -163,8 +165,9 @@ new branding.
    approval. Confirm a newly created
    certificate's printed number matches its saved series ID. Download the
    certificate and sticker. Confirm the A4 PDF shows the saved Company header
-   and footer on every page (or the fallbacks when blank), the saved NABL logo
-   at top right for the accredited Device Type (a placeholder if no logo is attached),
+   and footer on every page (or the fallbacks when blank), the right-aligned
+   certificate number, the customer address in up to three lines, and the
+   saved NABL symbol with its CC Number centered below it in the top right,
    issued master details, Device Type accreditation, and saved per-axis
    references, uncertainty, specs, and MPE. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do

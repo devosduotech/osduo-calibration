@@ -238,12 +238,21 @@ numbers. The app rejects an already-used number rather than overwriting it.
 **Certificate PDF** uses the former reference layout as the sole A4 format:
 boxed cover, traceability and results, and separate pages for each axis. It
 prints recorded accreditation details where applicable, includes the verification
-QR, and has no preview watermark. Upload the approved local PNG or JPEG in
-**Device Type → NABL Accreditation Logo** and set the applicable CC Number
-or ULR. New certificates use the saved image in the upper-right corner.
-If an accredited Device Type has no image, new certificates show a labeled
-placeholder. Reprints use the branding and logo saved at issuance; the
-upgrade does not add them to older certificates. **Sticker PDF** is unchanged.
+QR, and has no preview watermark. The certificate number is right-aligned
+on each page. The customer address uses up to three lines: street line 1,
+street line 2 if present, and the locality, postal code, region and country.
+Reprints compact the saved address without pulling newer customer data.
+
+For accredited work, upload the approved black-and-white calibration
+symbol as a local PNG or JPEG in **Device Type → NABL Accreditation Logo**
+and enter the assigned **CC Number** (for example `CC-4408`). Upload the
+symbol artwork without the CC number already in the image. The PDF centers
+the saved CC number under the saved symbol, as illustrated in
+[NABL 133 §4.2](https://nabl-india.org/wp-content/uploads/2026/08/202409080300-NABL-133-doc-1.pdf).
+New certificates with accreditation details but no image show a placeholder
+instead of a symbol. Only configure the symbol for work covered by the
+lab's accreditation. Reprints use the branding saved at issuance; the
+upgrade does not add a symbol to older certificates. **Sticker PDF** is unchanged.
 
 ## Track instruments and renewals
 

@@ -26,7 +26,7 @@ TINT = colors.HexColor("#E6F0EB")
 def grid(headers, rows, widths, size=8.5, label_columns=()):
     cells = [[p(value, size, True, GREEN) for value in headers]] if headers else []
     cells.extend([
-        [value if isinstance(value, Flowable) else p(value, size, column in label_columns)
+        [value if isinstance(value, (Flowable, list)) else p(value, size, column in label_columns)
          for column, value in enumerate(row)] for row in rows
     ])
     table = Table(cells, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
@@ -46,6 +46,15 @@ def grid(headers, rows, widths, size=8.5, label_columns=()):
 
 def facts(rows, width=WIDTH):
     return grid(None, rows, [width * .38, width * .62], label_columns=(0,))
+
+
+def customer_block(name, address):
+    lines = [line.strip() for line in (address or "").splitlines() if line.strip()]
+    # Older snapshots may have one line per locality field. Keep every
+    # component, without consulting the live Address when printing them.
+    if len(lines) > 3:
+        lines = [*lines[:2], ", ".join(part.rstrip(", ") for part in lines[2:])]
+    return [p(name, 8.5), *(InlineSpec(line) for line in lines)]
 
 
 def band(title):
@@ -98,12 +107,13 @@ def render_certificate(doc, verification_url):
     branded_footer = bool(footer_image or footer_text)
     has_accreditation = bool(doc.get("cc_number") or doc.ulr_number)
     show_accreditation_slot = has_accreditation and doc.get("branding_v2")
-    logo = snapshot_image(doc.get("nabl_logo_snapshot")) if show_accreditation_slot else None
+    logo = snapshot_image(doc.get("nabl_logo_snapshot")) if show_accreditation_slot and doc.get("cc_number") else None
     wide_header = bool(image and image.getSize()[0] / image.getSize()[1] > 3.5)
     title_depth = 80 if wide_header else 47
+    number_depth = max(title_depth + 21, 92 if show_accreditation_slot else 0)
     signoff_top = 119 if branded_footer else 98
     report = SimpleDocTemplate(
-        out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=title_depth + 40, bottomMargin=signoff_top + 10,
+        out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=number_depth + 19, bottomMargin=signoff_top + 10,
         title=f"Calibration Certificate {doc.certificate_number}", author=doc.issuer_name or "",
     )
 
@@ -115,8 +125,9 @@ def render_certificate(doc, verification_url):
                       doc.letter_head_image_align, left, page_height - 13,
                       WIDTH - (90 if show_accreditation_slot else 0) if wide_header else 122, 43, 9)
         if show_accreditation_slot:
-            box_width, box_height = 68, 36
+            box_width, box_height = 68, 52
             x, y = left + WIDTH - box_width, page_height - 13 - box_height
+            center = x + box_width / 2
             if logo:
                 draw_branding(c, logo, None, "Center", x, y + box_height, box_width, box_height, 7)
             else:
@@ -124,22 +135,21 @@ def render_certificate(doc, verification_url):
                 c.rect(x, y, box_width, box_height, stroke=1, fill=0)
                 c.setFillColor(GREEN)
                 c.setFont(REGULAR, 7)
-                c.drawCentredString(x + box_width / 2, y + 14, "NABL logo space")
+                c.drawCentredString(center, y + box_height / 2 - 3, "NABL logo space")
             if doc.get("cc_number"):
-                c.setFillColor(INK)
+                c.setFillColor(colors.black)
                 c.setFont(REGULAR, 8)
-                c.drawRightString(left + WIDTH, y - 10, doc.cc_number)
+                c.drawCentredString(center, y - 11, doc.cc_number)
         c.setFillColor(INK)
         c.setFont(BOLD, 16)
         c.drawCentredString(page_width / 2, title_y, "CALIBRATION CERTIFICATE")
         c.setFont(REGULAR, 9)
-        c.drawString(left, title_y - 21,
-                     f"ULR {doc.ulr_number}" if doc.ulr_number else f"Certificate No. {doc.certificate_number}")
         if doc.ulr_number:
-            c.drawCentredString(page_width / 2, title_y - 21, f"Certificate No. {doc.certificate_number}")
+            c.drawString(left, page_height - number_depth, f"ULR {doc.ulr_number}")
+        c.drawRightString(left + WIDTH, page_height - number_depth, f"Certificate No. {doc.certificate_number}")
         c.setStrokeColor(RULE)
         c.setLineWidth(.65)
-        c.line(left, title_y - 27, left + WIDTH, title_y - 27)
+        c.line(left, page_height - number_depth - 6, left + WIDTH, page_height - number_depth - 6)
 
     class NumberedCanvas(Canvas):
         def __init__(self, *args, **kwargs):
@@ -219,7 +229,7 @@ def render_certificate(doc, verification_url):
         *([facts(accreditation)] if accreditation else []),
         Spacer(1, 8), band("Issuer and customer"),
         facts([
-            ("Issuing Company", doc.issuer_name), ("Customer", f"{doc.customer_name}\n{doc.customer_address or ''}"),
+            ("Issuing Company", doc.issuer_name), ("Customer", customer_block(doc.customer_name, doc.customer_address)),
             ("Customer PO Number" if doc.calibrated_by_user else "Customer DC / PO Number", doc.customer_reference),
         ]),
         Spacer(1, 8), band("Features of the calibrated instrument"),

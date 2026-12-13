@@ -582,7 +582,7 @@ class CalibrationCertificate(Document):
             frappe.throw(_("Select an active address linked to the selected customer."))
 
         self.customer_name = customer.customer_name
-        self.customer_address = plain_address(address.as_dict())
+        self.customer_address = compact_customer_address(address)
 
     def validate_sales_invoice(self):
         if not self.sales_invoice:
@@ -657,10 +657,11 @@ class CalibrationCertificate(Document):
             branding.update(letter_head_snapshot(self.letter_head))
         self.update(branding)
         self.branding_v2 = 1
-        if self.cc_number or self.ulr_number:
-            logo = read_device_type(self.device_type).nabl_logo
-            if logo:
-                self.nabl_logo_snapshot = image_snapshot(logo, _("NABL Accreditation Logo"))
+        logo = read_device_type(self.device_type).nabl_logo
+        if logo:
+            if not self.cc_number:
+                frappe.throw(_("Set the CC Number on the Device Type to issue a certificate with the NABL symbol."))
+            self.nabl_logo_snapshot = image_snapshot(logo, _("NABL Accreditation Logo"))
         if self.customer_instrument:
             frappe.db.set_value("Calibration Instrument", self.customer_instrument,
                                 {"baseline_locked": 1, "has_issued_certificate": 1},
@@ -731,3 +732,12 @@ def plain_address(address):
     with_line_breaks = re.sub(r"<br\b[^>]*>|</(?:div|p|li)\s*>", "\n", formatted, flags=re.I)
     plain_text = unescape(strip_html(with_line_breaks))
     return "\n".join(line.strip() for line in plain_text.splitlines() if line.strip())
+
+
+def compact_customer_address(address):
+    def field(name):
+        return " ".join((address.get(name) or "").split())
+
+    locality = " - ".join(filter(None, (field("city"), field("pincode"))))
+    region = ", ".join(filter(None, (locality, field("county"), field("state"), field("country"))))
+    return "\n".join(filter(None, (field("address_line1"), field("address_line2"), region)))
