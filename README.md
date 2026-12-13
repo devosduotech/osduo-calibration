@@ -21,7 +21,7 @@ the **Calibration** workspace. Engineers select existing records on certificates
 
 | Catalog | Use |
 |---|---|
-| **Device Types** | Store the Procedure, Reference Standard, approved Expanded Uncertainty for each unit system, and optional accreditation details (ULR, validity date, and CC Number). |
+| **Device Types** | Store the Procedure, Reference Standard, approved Expanded Uncertainty for each unit system, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
 | **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and axis settings, including **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
 | **Calibration Procedures** | Maintain procedures for selection on Device Types. The selected procedure supplies the certificate's **Procedure Reference**. |
@@ -135,11 +135,14 @@ Each nominal size must be unique within the master, whether direct or combined.
    freezes the master's name, serial number if present, certificate number,
    calibration date, and next due date per axis. Use
    **Certificate PDF** and **Sticker PDF** on the submitted form. The A4 PDF
-   uses the issuing Company's **Default Letter Head** unless another enabled
-   **Letter Head** was selected in Draft. The app saves a copy of the local
-   PNG/JPEG image or plain text extracted from the HTML header at issue.
-   It does not render HTML styling, scripts, or Letter Head footers. With
-   no Letter Head, the PDF uses the existing company-name header. Print the
+   uses the issuing Company's `custom_header_html` and `custom_footer_html`
+   in place of the company-name header and address footer. Each supports
+   plain text and one local or embedded PNG/JPEG image; CSS, scripts, and
+   remote images are not rendered. Use an uploaded image for styled artwork.
+   Issuance saves a copy of the branding so later edits do not change
+   issued certificates. When the custom header is blank, the selected or
+   Company default **Letter Head** is used; when no header or footer is
+   configured, the company name or address is used for that section. Print the
    sticker at actual size, **87 × 46 mm**. That size was estimated from the
    label footprint on the supplied landscape Letter PDF. Extra-long values may
    be shortened on the sticker. The compact issuer address uses `·` between
@@ -235,8 +238,12 @@ numbers. The app rejects an already-used number rather than overwriting it.
 **Certificate PDF** uses the former reference layout as the sole A4 format:
 boxed cover, traceability and results, and separate pages for each axis. It
 prints recorded accreditation details where applicable, includes the verification
-QR, and has no preview watermark. Older certificates print in the new layout
-using their original recorded data. **Sticker PDF** is unchanged.
+QR, and has no preview watermark. Upload the approved local PNG or JPEG in
+**Device Type → NABL Accreditation Logo** and set the applicable CC Number
+or ULR. New certificates use the saved image in the upper-right corner.
+If an accredited Device Type has no image, new certificates show a labeled
+placeholder. Reprints use the branding and logo saved at issuance; the
+upgrade does not add them to older certificates. **Sticker PDF** is unchanged.
 
 ## Track instruments and renewals
 
@@ -303,8 +310,10 @@ but does not assign them to Device Types.
   when provided; it does not impose a numeric reading bound. The app does not
   apply automatic thermal compensation or resolution corrections.
 - The A4 PDF adds `mm` or `in` to unitless numeric axis ranges and least count.
-  Values that already have units keep them. Thermal expansion values and units
-  print together even when entered on separate lines.
+  Values that already have units keep them. Enter the complete approved
+  **Thermal Expansion Coefficient** and unit on the Model axis. The PDF prints
+  that text in one table cell on a single line; a bare value such as `1.2`
+  remains unitless. The deviation plot labels its own unit separately.
   The readings table uses a wider **Combination** column for current certificates.
 - The XLSX is a report template with external Data Input references and some
   broken references. The app implements the calculations from raw readings.

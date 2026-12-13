@@ -833,6 +833,88 @@ class TestCalibrationCertificate(IntegrationTestCase):
         pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), "https://example.test/verify")))
         self.assertTrue(pdf.pages[0].images)
 
+    def test_company_header_footer_and_accreditation_space_are_printed_from_snapshots(self):
+        from base64 import b64encode
+
+        from frappe.utils.file_manager import save_file
+        from PIL import Image
+
+        head = BytesIO()
+        Image.new("RGB", (84, 48), "blue").save(head, format="PNG")
+        attachment = save_file(f"brand-{frappe.generate_hash(length=8)}.png", head.getvalue(), "Company", self.company)
+        footer = BytesIO()
+        Image.new("RGB", (280, 24), "green").save(footer, format="JPEG")
+        footer_uri = "data:image/jpeg;base64," + b64encode(footer.getvalue()).decode("ascii")
+        company_fields = {
+            "custom_header_html": f'<div><img src="{attachment.file_url}"><p>Company letterhead</p></div>',
+            "custom_footer_html": f'<img src="{footer_uri}"><p>Lab footer address</p><script>DO NOT PRINT</script>',
+        }
+        get_doc = frappe.get_doc
+
+        def get_company_branding(*args, **kwargs):
+            doc = get_doc(*args, **kwargs)
+            if doc.doctype == "Company" and doc.name == self.company:
+                doc.update(company_fields)
+            return doc
+
+        frappe.db.savepoint("brand_pdf")
+        try:
+            frappe.db.set_value("Calibration Device Type", self.device_type.name, "cc_number", "CC-TEST")
+            with patch.object(frappe, "get_doc", side_effect=get_company_branding):
+                doc = self.issue()
+                self.assertTrue(doc.letter_head_image_snapshot)
+                self.assertTrue(doc.letter_footer_image_snapshot)
+                company_fields.update(custom_header_html="Changed header", custom_footer_html="Changed footer")
+                pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), "https://example.test/verify")))
+                self.assertEqual(len(pdf.pages), 3)
+                for page in pdf.pages:
+                    text = " ".join(page.extract_text().split())
+                    for value in ("Company letterhead", "Lab footer address", "NABL logo space", "CC-TEST"):
+                        self.assertIn(value, text)
+                    for value in ("DO NOT PRINT", "Changed header", "Changed footer", "Issuer Address at Issue"):
+                        self.assertNotIn(value, text)
+                    self.assertGreaterEqual(len(page.images), 2)
+        finally:
+            frappe.db.rollback(save_point="brand_pdf")
+
+    def test_device_type_accreditation_logo_is_snapshotted_only_for_new_issues(self):
+        from frappe.utils.file_manager import save_file
+        from PIL import Image
+
+        content = BytesIO()
+        Image.new("RGB", (85, 85), "navy").save(content, format="PNG")
+        device = frappe.get_doc("Calibration Device Type", self.device_type.name)
+        attachment = save_file(f"emblem-{frappe.generate_hash(length=8)}.png", content.getvalue(),
+                               device.doctype, device.name, is_private=1)
+        frappe.db.savepoint("device_logo")
+        try:
+            device.nabl_logo = attachment.file_url
+            with self.assertRaisesRegex(frappe.ValidationError, "Set a CC Number or Calibration ULR Number"):
+                device.save()
+            device.reload()
+            device.cc_number = "CC-LOGO-TEST"
+            device.nabl_logo = attachment.file_url
+            device.save()
+            doc = self.issue()
+            self.assertTrue(doc.nabl_logo_snapshot)
+            frappe.db.set_value(device.doctype, device.name, "nabl_logo", None)
+            url = "https://example.test/verify"
+            pdf = PdfReader(BytesIO(certificate_pdf(doc.reload(), url)))
+            for page in pdf.pages:
+                self.assertEqual(len(page.images), 1)
+                self.assertIn("CC-LOGO-TEST", page.extract_text())
+                self.assertNotIn("NABL logo space", page.extract_text())
+
+            # A historical certificate without the new branding snapshot has
+            # no uploaded logo or placeholder, even with a recorded CC Number.
+            doc.branding_v2 = 0
+            doc.nabl_logo_snapshot = None
+            archived = PdfReader(BytesIO(certificate_pdf(doc, url)))
+            self.assertFalse(archived.pages[0].images)
+            self.assertNotIn("NABL logo space", archived.pages[0].extract_text())
+        finally:
+            frappe.db.rollback(save_point="device_logo")
+
     def test_axis_nominal_size_and_self_error_cannot_be_edited(self):
         frappe.set_user(self.engineer)
         doc = self.make_certificate().insert()
@@ -913,6 +995,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
         self.assertIn("11.5 µm/m/°C", [" ".join(line.split()) for line in pdf.pages[2].extract_text().splitlines()])
+        self.assertIn("Deviation (µin)", pdf.pages[2].extract_text())
         for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "4.00 µin", "3.00 µm", "1.00000", self.standard,
                       "±1.25 µin", "±1 µm",
                       "Calibration Master", self.procedure.procedure_name, self.method_standard.standard_name,

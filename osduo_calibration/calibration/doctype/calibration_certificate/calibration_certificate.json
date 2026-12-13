@@ -390,7 +390,7 @@
    "label": "Letter Head",
    "fieldtype": "Link",
    "options": "Letter Head",
-   "description": "Defaults to the issuing Company's Letter Head for the A4 certificate."
+   "description": "Used when Company has no custom certificate header. Defaults to the Company's Letter Head."
   },
   {
    "fieldname": "letter_head_text",
@@ -454,6 +454,51 @@
    "read_only": 1,
    "hidden": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "letter_footer_text",
+   "label": "Issued Footer Text",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "letter_footer_image_snapshot",
+   "label": "Issued Footer Image",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "letter_footer_image_align",
+   "label": "Issued Footer Image Alignment",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "branding_v2",
+   "label": "Has Company Branding Snapshot",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "nabl_logo_snapshot",
+   "label": "Issued NABL Accreditation Logo",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
   },
   {
    "fieldname": "ulr_number",
@@ -623,7 +668,12 @@
   "series_document_id",
   "letter_head_text",
   "letter_head_image_snapshot",
-  "letter_head_image_align"
+  "letter_head_image_align",
+  "letter_footer_text",
+  "letter_footer_image_snapshot",
+  "letter_footer_image_align",
+  "branding_v2",
+  "nabl_logo_snapshot"
  ],
  "permissions": [
   {

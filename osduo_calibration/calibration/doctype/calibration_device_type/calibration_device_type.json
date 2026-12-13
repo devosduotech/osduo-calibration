@@ -8,7 +8,7 @@
  "search_fields": "device_type",
  "show_title_field_in_link": 1,
  "field_order": ["device_type", "naming_series", "reference_standard", "calibration_procedure",
-                 "accreditation_section", "ulr_number", "ulr_valid_till", "cc_number",
+                 "accreditation_section", "ulr_number", "ulr_valid_till", "cc_number", "nabl_logo",
                  "uncertainty_section", "expanded_uncertainty_um", "expanded_uncertainty_uin"],
  "fields": [
   {"fieldname": "device_type", "label": "Device Type", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
@@ -20,6 +20,8 @@
   {"fieldname": "ulr_number", "label": "Calibration ULR Number", "fieldtype": "Data"},
   {"fieldname": "ulr_valid_till", "label": "Calibration ULR Valid Till", "fieldtype": "Date"},
   {"fieldname": "cc_number", "label": "CC Number", "fieldtype": "Data"},
+  {"fieldname": "nabl_logo", "label": "NABL Accreditation Logo", "fieldtype": "Attach Image",
+   "description": "Upload the approved PNG or JPEG for this Device Type's accreditation. Saved on the certificate at issuance."},
   {"fieldname": "uncertainty_section", "label": "Expanded Uncertainty", "fieldtype": "Section Break"},
   {"fieldname": "expanded_uncertainty_um", "label": "Expanded Uncertainty (µm)", "fieldtype": "Data"},
   {"fieldname": "expanded_uncertainty_uin", "label": "Expanded Uncertainty (µin)", "fieldtype": "Data"}

@@ -55,7 +55,7 @@ def p(value, size=9, bold=False, color=INK):
 
 def table(headers, rows, widths, size=8):
     content = [[p(cell, size, True) for cell in headers]] if headers else []
-    content.extend([[p(cell, size) for cell in row] for row in rows])
+    content.extend([[cell if isinstance(cell, Flowable) else p(cell, size) for cell in row] for row in rows])
     grid = Table(content, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
     style = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -77,6 +77,27 @@ def axis_length_spec(value, length_unit):
     if value and UNITLESS_LENGTH_SPEC.fullmatch(value.strip()):
         return f"{value.strip()} {length_unit}"
     return value
+
+
+class InlineSpec(Flowable):
+    """Keep one specification and its unit on the same baseline inside its cell."""
+
+    def __init__(self, value, size=8.5):
+        super().__init__()
+        self.text = " ".join(value.split())
+        self.size = size
+
+    def wrap(self, avail_width, _avail_height):
+        natural_width = pdfmetrics.stringWidth(self.text, REGULAR, self.size)
+        self.width = min(natural_width, avail_width)
+        self.font_size = self.size * self.width / natural_width if natural_width else self.size
+        self.height = self.size * 1.24
+        return self.width, self.height
+
+    def draw(self):
+        self.canv.setFillColor(INK)
+        self.canv.setFont(REGULAR, self.font_size)
+        self.canv.drawString(0, self.height - self.size, self.text)
 
 
 def qr_widget(url, size):
@@ -133,7 +154,7 @@ class DeviationPlot(Flowable):
             position = xmax * i / 5
             c.drawCentredString(x(position), bottom - 10,
                                 fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}")
-        c.drawString(0, top + 4, error_unit)
+        c.drawString(left, top + 4, f"Deviation ({error_unit})")
         c.drawCentredString((left + right) / 2, 4, f"Nominal position ({length_unit})")
         c.setStrokeColor(BORDER)
         c.line(left, bottom, left, top)
@@ -252,7 +273,7 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
             ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
             ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
             ("Axis Thermal Expansion Coefficient",
-             "\u00a0".join(result.thermal_expansion.split()) if result.thermal_expansion else None),
+             InlineSpec(result.thermal_expansion) if (result.thermal_expansion or "").strip() else None),
         ) if value
     ]
     if specifications:

@@ -80,20 +80,29 @@ Review the approved accreditation and expanded uncertainty for each Device
 Type. Old Company ULR values are retained but hidden, and are not copied to
 Device Types.
 
+For the letterhead and logo update, pull the updated `develop` branch into the
+installed checkout, run `bench --site "$SITE" migrate` from the Bench root, and
+restart the site's web and worker processes using your deployment's normal
+procedure. Generate a PDF from a **newly issued** test certificate; downloading
+an old PDF or reprinting a certificate issued before the update does not add
+new branding.
+
 ## Configure and verify
 
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
    test users. Grant each the ERPNext read access they need for the customer,
    address, Company, and sales documents. Add an active primary address for
    the issuing Company and an active address for the customer.
-   Set a **Default Letter Head** on Company with a local PNG/JPEG image or
-   text-based HTML header. Prepare a second Letter Head to test an override.
+   Configure Company `custom_header_html` and `custom_footer_html` with a
+   local PNG/JPEG and plain text. Prepare a second Company setup with a
+   blank custom header and a **Default Letter Head** to test the fallback.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
    Calibration Procedure, and a Reference Standard. Select one Procedure and
    one Standard on the Device Type. Enter different approved test uncertainties
    in µm and µin, plus ULR Number, Valid Till, and CC Number for an accredited
-   test type. Leave accreditation blank on another type. Set the Model's Brand,
+   test type. Attach an approved PNG/JPEG in **NABL Accreditation Logo** and
+   leave accreditation blank on another type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
    Least Count, Thermal Expansion Coefficient, MPE Constant and optional
@@ -141,8 +150,8 @@ Device Types.
    errors in either µm or µin, including Maximum Error Measured. Verify the
    signed-in engineer is selected by default. Choose a
    naming series before first save. Verify the saved document ID uses that
-   series, and confirm the Company default Letter Head appears and can be
-   overridden. Verify **Draft** on the saved form and list. Select **Submit
+   series. When the Company custom header is blank, confirm the default
+   Letter Head appears and can be overridden. Verify **Draft** on the saved form and list. Select **Submit
    for Approval** and verify both show **Pending Approval**, not Draft.
 4. To test renewal, change a disposable master's certificate number or
    calibration date after sending a certificate with loaded readings for
@@ -153,16 +162,21 @@ Device Types.
    **Issued**, not Submitted. Check that an expired Device Type ULR blocks
    approval. Confirm a newly created
    certificate's printed number matches its saved series ID. Download the
-   certificate and sticker. Confirm the A4 PDF shows the chosen Letter Head,
+   certificate and sticker. Confirm the A4 PDF shows the saved Company header
+   and footer on every page (or the fallbacks when blank), the saved NABL logo
+   at top right for the accredited Device Type (a placeholder if no logo is attached),
    issued master details, Device Type accreditation, and saved per-axis
    references, uncertainty, specs, and MPE. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, the **Combination** heading fits on one line, and
-   the axis thermal expansion value and unit print on the same line.
+   the Model's axis thermal expansion value and unit print on the same line.
+   If the Model stores only a number, the PDF must not infer a unit. The plot
+   labels its deviation unit separately.
    If an issuer address line ends with a comma, verify the sticker joins it
-   with `·` without extra punctuation. Change the Letter Head
-   record after issue and verify the issued PDF still shows the original
-   header. Open the QR URL in a signed-out browser and confirm it shows
+   with `·` without extra punctuation. Change the Company header and footer
+   and Device Type logo after issue and verify the issued PDF still shows the
+   original branding.
+   Open the QR URL in a signed-out browser and confirm it shows
    the issuer, certificate number, and **Issued**.
    Confirm **Certificate PDF** uses the boxed layout with page totals and no
    preview watermark. The sticker remains a separate download.

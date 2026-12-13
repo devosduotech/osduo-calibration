@@ -22,7 +22,7 @@ from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, UNCERTAINTY_FIELDS,
     read_device_type, read_reference,
 )
-from osduo_calibration.letterhead import get_letter_head, letter_head_snapshot
+from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
     require_role, require_workflow_action,
@@ -111,8 +111,9 @@ class CalibrationCertificate(Document):
         if self.is_new() and not self.calibrated_by_user and ENGINEER in frappe.get_roles():
             self.calibrated_by_user = frappe.session.user
         self.validate_calibrator()
-        frappe.get_doc("Company", self.company).check_permission("read")
-        self.set_letter_head(previous)
+        company = frappe.get_doc("Company", self.company)
+        company.check_permission("read")
+        self.set_letter_head(company, previous)
         self.set_customer_snapshots()
         self.validate_sales_invoice()
         if self.docstatus == 0:
@@ -392,16 +393,19 @@ class CalibrationCertificate(Document):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
         return number
 
-    def set_letter_head(self, previous):
-        default_head = frappe.db.get_value("Company", self.company, "default_letter_head")
+    def set_letter_head(self, company, previous):
+        default_head = company.default_letter_head
         if previous and previous.company != self.company and self.letter_head == previous.letter_head:
             old_default = frappe.db.get_value("Company", previous.company, "default_letter_head")
             if previous.letter_head == old_default:
                 self.letter_head = None
         self.letter_head = self.letter_head or default_head
-        if self.letter_head:
+        if self.letter_head and not (company.get("custom_header_html") or "").strip():
             get_letter_head(self.letter_head)
         self.letter_head_text = self.letter_head_image_snapshot = self.letter_head_image_align = None
+        self.letter_footer_text = self.letter_footer_image_snapshot = self.letter_footer_image_align = None
+        self.branding_v2 = 0
+        self.nabl_logo_snapshot = None
 
     def calculate_readings(self, axis, group, unit_system):
         deviations = []
@@ -634,7 +638,8 @@ class CalibrationCertificate(Document):
 
     def before_submit(self):
         self.validate_issuance_details()
-        self.issuer_name = frappe.get_doc("Company", self.company).company_name
+        company = frappe.get_doc("Company", self.company)
+        self.issuer_name = company.company_name
         address = get_default_address("Company", self.company)
         self.issuer_address = plain_address(frappe.get_doc("Address", address).as_dict()) if address else ""
         if not self.issuer_name or not self.issuer_address:
@@ -647,7 +652,15 @@ class CalibrationCertificate(Document):
         self.certificate_number = self.name if self.series_document_id else self.next_certificate_series_number()
         if frappe.db.exists(self.doctype, {"certificate_number": self.certificate_number}):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
-        self.update(letter_head_snapshot(self.letter_head))
+        branding = company_branding_snapshot(company)
+        if not (branding.get("letter_head_text") or branding.get("letter_head_image_snapshot")):
+            branding.update(letter_head_snapshot(self.letter_head))
+        self.update(branding)
+        self.branding_v2 = 1
+        if self.cc_number or self.ulr_number:
+            logo = read_device_type(self.device_type).nabl_logo
+            if logo:
+                self.nabl_logo_snapshot = image_snapshot(logo, _("NABL Accreditation Logo"))
         if self.customer_instrument:
             frappe.db.set_value("Calibration Instrument", self.customer_instrument,
                                 {"baseline_locked": 1, "has_issued_certificate": 1},

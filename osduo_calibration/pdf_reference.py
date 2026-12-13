@@ -9,11 +9,11 @@ from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
-    BOLD, INK, REGULAR, WIDTH, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
+    BOLD, INK, REGULAR, WIDTH, InlineSpec, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
     qr_widget, reference_table, result_text,
 )
 
@@ -25,7 +25,10 @@ TINT = colors.HexColor("#E6F0EB")
 
 def grid(headers, rows, widths, size=8.5, label_columns=()):
     cells = [[p(value, size, True, GREEN) for value in headers]] if headers else []
-    cells.extend([[p(value, size, column in label_columns) for column, value in enumerate(row)] for row in rows])
+    cells.extend([
+        [value if isinstance(value, Flowable) else p(value, size, column in label_columns)
+         for column, value in enumerate(row)] for row in rows
+    ])
     table = Table(cells, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
     style = [
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -64,41 +67,79 @@ def side_by_side(left, right, left_fraction=.5):
     return panel
 
 
+def snapshot_image(encoded):
+    return ImageReader(BytesIO(b64decode(encoded))) if encoded else None
+
+
+def draw_branding(c, image, text, align, x, top, width, height, size):
+    if not (image or text):
+        return
+    text_capacity = height * .42 if image and text else height
+    if image:
+        iw, ih = image.getSize()
+        image_height = height - text_capacity - 2 if text else height
+        scale = min(width / iw, image_height / ih)
+        w, h = iw * scale, ih * scale
+        shift = {"Center": (width - w) / 2, "Right": width - w}.get(align, 0)
+        c.drawImage(image, x + shift, top - h, width=w, height=h, mask="auto")
+        top -= h + 2
+    if text:
+        caption, used = fitted_text(text, width, size, text_capacity, color=GREEN)
+        caption.drawOn(c, x, top - used)
+
+
 def render_certificate(doc, verification_url):
     out = BytesIO()
     current = bool(doc.report_precision_v2)
     metrology = bool(doc.metrology_precision)
-    image = ImageReader(BytesIO(b64decode(doc.letter_head_image_snapshot))) if doc.letter_head_image_snapshot else None
-    branded = bool(image or doc.letter_head_text)
+    image = snapshot_image(doc.get("letter_head_image_snapshot"))
+    footer_image = snapshot_image(doc.get("letter_footer_image_snapshot"))
+    footer_text = doc.get("letter_footer_text")
+    branded_footer = bool(footer_image or footer_text)
+    has_accreditation = bool(doc.get("cc_number") or doc.ulr_number)
+    show_accreditation_slot = has_accreditation and doc.get("branding_v2")
+    logo = snapshot_image(doc.get("nabl_logo_snapshot")) if show_accreditation_slot else None
+    wide_header = bool(image and image.getSize()[0] / image.getSize()[1] > 3.5)
+    title_depth = 80 if wide_header else 47
+    signoff_top = 119 if branded_footer else 98
     report = SimpleDocTemplate(
-        out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=127 if branded else 97, bottomMargin=108,
+        out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=title_depth + 40, bottomMargin=signoff_top + 10,
         title=f"Calibration Certificate {doc.certificate_number}", author=doc.issuer_name or "",
     )
 
     def cover_header(c, _):
         page_width, page_height = A4
         left = (page_width - WIDTH) / 2
-        title_y = page_height - (91 if branded else 62)
-        if image:
-            iw, ih = image.getSize()
-            scale = min(WIDTH / iw, 43 / ih)
-            w, h = iw * scale, ih * scale
-            shift = {"Center": (WIDTH - w) / 2, "Right": WIDTH - w}.get(doc.letter_head_image_align, 0)
-            c.drawImage(image, left + shift, page_height - 18 - h, width=w, height=h, mask="auto")
-        else:
-            branded_text, used = fitted_text(doc.letter_head_text or doc.issuer_name, WIDTH, 11, 44 if branded else 23,
-                                            bold=True, color=GREEN)
-            branded_text.drawOn(c, left, page_height - 22 - used)
+        title_y = page_height - title_depth
+        draw_branding(c, image, doc.letter_head_text or (doc.issuer_name if not image else None),
+                      doc.letter_head_image_align, left, page_height - 13,
+                      WIDTH - (90 if show_accreditation_slot else 0) if wide_header else 122, 43, 9)
+        if show_accreditation_slot:
+            box_width, box_height = 68, 36
+            x, y = left + WIDTH - box_width, page_height - 13 - box_height
+            if logo:
+                draw_branding(c, logo, None, "Center", x, y + box_height, box_width, box_height, 7)
+            else:
+                c.setStrokeColor(RULE)
+                c.rect(x, y, box_width, box_height, stroke=1, fill=0)
+                c.setFillColor(GREEN)
+                c.setFont(REGULAR, 7)
+                c.drawCentredString(x + box_width / 2, y + 14, "NABL logo space")
+            if doc.get("cc_number"):
+                c.setFillColor(INK)
+                c.setFont(REGULAR, 8)
+                c.drawRightString(left + WIDTH, y - 10, doc.cc_number)
         c.setFillColor(INK)
-        c.setFont(BOLD, 18)
+        c.setFont(BOLD, 16)
         c.drawCentredString(page_width / 2, title_y, "CALIBRATION CERTIFICATE")
         c.setFont(REGULAR, 9)
-        c.drawString(left, title_y - 16, f"Certificate No. {doc.certificate_number}")
+        c.drawString(left, title_y - 21,
+                     f"ULR {doc.ulr_number}" if doc.ulr_number else f"Certificate No. {doc.certificate_number}")
         if doc.ulr_number:
-            c.drawRightString(left + WIDTH, title_y - 16, f"ULR {doc.ulr_number}")
+            c.drawCentredString(page_width / 2, title_y - 21, f"Certificate No. {doc.certificate_number}")
         c.setStrokeColor(RULE)
         c.setLineWidth(.65)
-        c.line(left, title_y - 22, left + WIDTH, title_y - 22)
+        c.line(left, title_y - 27, left + WIDTH, title_y - 27)
 
     class NumberedCanvas(Canvas):
         def __init__(self, *args, **kwargs):
@@ -125,17 +166,23 @@ def render_certificate(doc, verification_url):
             [WIDTH / 2] * 2,
         )
         _, height = signoffs.wrap(WIDTH, 54)
-        signoffs.drawOn(c, left, 98 - height)
-        address = " · ".join(part for line in (doc.issuer_address or "").splitlines()
-                             if (part := line.strip().rstrip(", \t")))
-        caption, used = fitted_text(address, WIDTH, 7, 21)
-        caption.style.alignment = TA_CENTER
-        caption.drawOn(c, left, 48 - used)
+        signoffs.drawOn(c, left, signoff_top - height)
+        available_top = signoff_top - height - 5
+        if branded_footer:
+            footer_top = min(75, available_top)
+            draw_branding(c, footer_image, footer_text, doc.get("letter_footer_image_align"),
+                          left, footer_top, WIDTH, max(10, footer_top - 26), 8)
+        else:
+            address = " · ".join(part for line in (doc.issuer_address or "").splitlines()
+                                 if (part := line.strip().rstrip(", \t")))
+            caption, used = fitted_text(address, WIDTH, 7, 21)
+            caption.style.alignment = TA_CENTER
+            caption.drawOn(c, left, min(48, available_top) - used)
         c.setStrokeColor(RULE)
         c.line(left, 22, left + WIDTH, 22)
         c.setFillColor(INK)
         c.setFont(REGULAR, 7)
-        c.drawRightString(left + WIDTH, 11, f"Page {page} of {total}")
+        c.drawCentredString(A4[0] / 2, 11, f"Page {page} of {total}")
 
     facts_width = WIDTH * .73
     qr_copy = p("Scan to verify certificate status", 7.5)
@@ -150,7 +197,8 @@ def render_certificate(doc, verification_url):
     if not doc.model_axes_v2:
         instrument.extend((label, value) for label, value in (
             ("Measuring Range", doc.measuring_range), ("Calibration Range", doc.calibration_range),
-            ("Least Count", doc.least_count), ("Thermal Expansion Coefficient", doc.thermal_expansion),
+            ("Least Count", doc.least_count), ("Thermal Expansion Coefficient",
+             InlineSpec(doc.thermal_expansion) if (doc.thermal_expansion or "").strip() else None),
         ) if value)
     method = []
     if doc.procedure_reference or doc.reference_method:
@@ -176,7 +224,7 @@ def render_certificate(doc, verification_url):
         ]),
         Spacer(1, 8), band("Features of the calibrated instrument"),
         side_by_side(facts(instrument, facts_width), qr_panel, .73),
-        Spacer(1, 8), band("Calibration details and environmental conditions"),
+        Spacer(1, 8), grid(["CALIBRATION DETAILS", "ENVIRONMENTAL CONDITIONS"], [], [WIDTH / 2] * 2),
         side_by_side(
             facts([("Location", doc.calibration_location), ("Condition on Receipt", doc.receipt_condition), *method], WIDTH / 2),
             facts([("Temperature (°C)", doc.temperature), ("Relative Humidity (%)", doc.relative_humidity)], WIDTH / 2),
