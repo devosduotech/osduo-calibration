@@ -1,6 +1,9 @@
 frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
         lock_model_tables(frm);
+        $(frm.wrapper).on("grid-row-render.calibration-readings", (_event, row) => {
+            update_reading_headings(frm, row.grid.df.fieldname);
+        });
         frm.set_query("calibrated_by_user", () => ({
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
         }));
@@ -150,6 +153,8 @@ frappe.ui.form.on("Calibration Certificate", {
         frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);
         await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1 });
         ["results", "additional_masters", "readings", "axis_2_readings"].forEach(field => frm.refresh_field(field));
+        update_reading_headings(frm, "readings");
+        update_reading_headings(frm, "axis_2_readings");
         configure_master_grid(frm);
         frm.dirty();
     },
@@ -421,6 +426,15 @@ frappe.ui.form.on("Calibration Axis Master", {
 });
 
 frappe.ui.form.on("Calibration Reading", {
+    form_render(frm, cdt, cdn) {
+        const row = locals[cdt]?.[cdn];
+        const gridRow = row && frm.get_field(row.parentfield)?.grid?.grid_rows_by_docname?.[cdn];
+        const fields = gridRow?.grid_form?.fields_dict;
+        if (!fields) return;
+        const { positionLabel, seriesLabel } = reading_headings(frm, row.parentfield);
+        fields.nominal_mm?.set_label(positionLabel);
+        fields.series_1?.set_label(seriesLabel);
+    },
     nominal_mm: preview_reading,
     self_error_length: preview_reading,
     series_1: preview_reading,
@@ -450,7 +464,39 @@ function is_squareness(setup) {
         : setup?.measurement_group === "Frontal Squareness";
 }
 
-function reading_preview(row, setup) {
+function uses_length_series(doc) {
+    return Number(doc.squareness_length_input) === 1 || !!(doc.__islocal && !doc.amended_from);
+}
+
+function reading_headings(frm, field) {
+    const setup = axis_setup(frm, field === "axis_2_readings" ? 2 : 1);
+    const squareness = is_squareness(setup);
+    const inches = setup?.unit_system === "Inches";
+    const lengthUnit = inches ? "in" : "mm";
+    const seriesUnit = squareness && !uses_length_series(frm.doc) ? (inches ? "µin" : "µm") : lengthUnit;
+    return {
+        positionLabel: squareness ? __("Height") : __("Nominal Size"),
+        seriesLabel: `${__("Series 1")} (${seriesUnit})`,
+        note: squareness ? __("Nominal squareness is zero at every height. Use Series 1 only.") : "",
+    };
+}
+
+function update_reading_headings(frm, field) {
+    if (!["readings", "axis_2_readings"].includes(field)) return;
+    const grid = frm.get_field(field)?.grid;
+    if (!grid?.wrapper) return;
+    const { positionLabel, seriesLabel, note } = reading_headings(frm, field);
+    // Both grids use the same child DocType. Keep these labels local to
+    // the actual table instead of editing shared DocField metadata.
+    const header = grid.header_row?.wrapper;
+    if (header) {
+        header.find('[data-fieldname="nominal_mm"]').attr("title", positionLabel).find(".static-area").text(positionLabel);
+        header.find('[data-fieldname="series_1"]').attr("title", seriesLabel).find(".static-area").text(seriesLabel);
+    }
+    grid.wrapper.find(".grid-description").text(note).toggle(Boolean(note));
+}
+
+function reading_preview(row, setup, squarenessLengthInput) {
     const numeric = value => {
         if (value == null || !String(value).trim()) return null;
         const number = Number(value);
@@ -466,7 +512,12 @@ function reading_preview(row, setup) {
     if (setup?.measurement_group && nominal != null && nominal >= 0 && correction != null && first != null) {
         if (is_squareness(setup)) {
             if (!String(row.series_2 ?? "").trim() && !String(row.series_3 ?? "").trim()) {
-                deviation = first / error_unit_factor(setup) - correction;
+                if (squarenessLengthInput) {
+                    avg = first;
+                    deviation = first - correction;
+                } else {
+                    deviation = first / error_unit_factor(setup) - correction;
+                }
             }
         } else if (!inputs.some((input, index) => String(input ?? "").trim() && values[index] == null)) {
             const measured = values.filter(value => value != null);
@@ -483,14 +534,15 @@ function reading_preview(row, setup) {
 
 function update_reading_preview(frm, row, axis) {
     // Desk previews immediately; the server recalculates with Decimal on save.
-    return frappe.model.set_value(row.doctype, row.name, reading_preview(row, axis_setup(frm, axis)));
+    return frappe.model.set_value(row.doctype, row.name,
+        reading_preview(row, axis_setup(frm, axis), uses_length_series(frm.doc)));
 }
 
 function preview_axis_summary(frm, axis) {
     const setup = axis_setup(frm, axis);
     if (!setup || frm.doc.docstatus !== 0) return;
     const rows = (axis === 2 ? frm.doc.axis_2_readings : frm.doc.readings) || [];
-    const deviations = rows.map(row => reading_preview(row, setup).deviation_length)
+    const deviations = rows.map(row => reading_preview(row, setup, uses_length_series(frm.doc)).deviation_length)
         .filter(value => value != null)
         .map(value => value * error_unit_factor(setup));
     const scale = 10 ** error_precision(setup);
@@ -535,17 +587,15 @@ function format_readings(frm) {
         };
         if (!isResult) {
             const axis = field === "axis_2_readings" ? 2 : 1;
-            const getResult = row => axis_setup(frm, axis)
+            const getResult = row => axis_setup(frm, row?.parentfield === "axis_2_readings" ? 2
+                : row?.parentfield === "readings" ? 1 : axis)
                 || (frm.doc.results || []).find(result => result.measurement_group === row?.measurement_group);
             const isNumber = value => value != null && String(value).trim() && Number.isFinite(Number(value));
             const microunit = setup => setup?.unit_system === "Inches" ? "µin" : "µm";
             setFormatter("nominal_mm", (value, _df, _opts, row) => {
                 if (!isNumber(value)) return "";
                 const setup = getResult(row);
-                const digits = report_precision(setup);
-                const position = Number(value).toFixed(digits);
-                if (!is_squareness(setup)) return position;
-                return `${(0).toFixed(digits)} · ${frappe.utils.escape_html(__("Height"))}: ${position}`;
+                return Number(value).toFixed(report_precision(setup));
             });
             for (const column of ["self_error_length", "self_error_um"]) {
                 setFormatter(column, (value, _df, _opts, row) => {
@@ -570,7 +620,7 @@ function format_readings(frm) {
             setFormatter(column, (value, df, options, row) => {
                 const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
                 const result = isResult ? row : axis_setup(frm, axisNo);
-                if (column === "average_mm" && is_squareness(result)) return "";
+                if (column === "average_mm" && is_squareness(result) && !uses_length_series(frm.doc)) return "";
                 const precision = isResult
                     ? (errorDisplayV2 ? 2 : frm.doc.metrology_precision ? error_precision(result)
                         : current ? report_precision(result) : 2)
@@ -585,5 +635,6 @@ function format_readings(frm) {
             });
         }
         frm.refresh_field(field);
+        update_reading_headings(frm, field);
     }
 }

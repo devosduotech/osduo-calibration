@@ -19,7 +19,7 @@
    "read_only": 1,
     "in_list_view": 1,
     "columns": 2,
-    "description": "For Squareness, nominal is zero. The height shown alongside it is the Master position."
+    "description": "For Squareness, this field is the measurement height, not the nominal squareness (zero)."
   },
   {
     "fieldname": "self_error_um",
@@ -44,7 +44,7 @@
     "reqd": 1,
     "in_list_view": 1,
     "columns": 1,
-    "description": "Required. For Squareness, enter measured squareness in µm or µin and leave Series 2 and 3 blank."
+    "description": "Required. Enter measurements in mm or in on new certificates. For Squareness, leave Series 2 and 3 blank."
   },
   {
    "fieldname": "series_2",

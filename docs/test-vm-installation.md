@@ -163,8 +163,13 @@ new branding.
    Series 1, then try with two supplied series; both should be eligible for
    approval, with the average based on the supplied values. For Squareness,
    put different heights and signed corrections on the Master. Load the
-   readings and check that nominal is zero, height is shown separately, and
-   each correction matches the corresponding height. Confirm nominal and
+   readings and check that the Squareness grid shows **Height** instead of
+   **Nominal Size**, while the Length grid keeps **Nominal Size**. On a newly
+   created Metric certificate, enter `0` and `0.002` in Series 1 against Master
+   Self Errors of `0.0032 mm` and `0.0040 mm`. Verify `−3.20 µm` and `−2.00 µm`,
+   respectively. Check that the Squareness PDF table shows **Nominal Height**,
+   **Self Error**, **Series 1–3**, **Average**, and **Deviation**, with the
+   Master listed separately in traceability. Confirm nominal and
    average use four decimals for mm or five for inches. Deviations and maximum
    error use two decimals in µm or µin in Desk and the PDF. Verify the
    signed-in engineer is selected by default. Choose a

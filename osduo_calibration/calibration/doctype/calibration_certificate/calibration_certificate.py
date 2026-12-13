@@ -93,6 +93,14 @@ class CalibrationCertificate(Document):
         self.report_precision_v2 = 1
         self.metrology_precision = 1
         self.error_display_precision_v2 = 1
+        if previous:
+            self.squareness_length_input = previous.squareness_length_input
+        elif self.amended_from:
+            self.squareness_length_input = frappe.db.get_value(
+                self.doctype, self.amended_from, "squareness_length_input",
+            )
+        else:
+            self.squareness_length_input = 1
         self.validate_dates()
         if previous:
             self.series_document_id = previous.series_document_id
@@ -485,6 +493,7 @@ class CalibrationCertificate(Document):
                     row.self_error_length = legacy_self_error_in_length(row.self_error_um, unit_system)
                 _position, average, deviation = reading_values(
                     row, calculation_method(result), unit_system, optional_series=True,
+                    squareness_length_input=bool(self.squareness_length_input),
                 )
             except ValueError as error:
                 frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))

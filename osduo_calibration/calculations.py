@@ -29,7 +29,7 @@ def decimal_value(value, label, places=8):
     return number
 
 
-def reading_values(row, group, unit_system=METRIC, *, optional_series=False):
+def reading_values(row, group, unit_system=METRIC, *, optional_series=False, squareness_length_input=False):
     def read(value, label, places=8, *, optional=False):
         if value is None or not str(value).strip():
             if optional:
@@ -48,6 +48,9 @@ def reading_values(row, group, unit_system=METRIC, *, optional_series=False):
             raise ValueError("Enter the measured squareness in Series 1 and clear Series 2 and 3.")
         # Position is the reference height. The nominal squareness error is
         # zero, so only the height-specific correction is subtracted.
+        if squareness_length_input:
+            return position, first, (first - correction) * UNITS[unit_system][2]
+        # Older certificates stored the instrument reading directly in µm/µin.
         return position, None, first - correction * UNITS[unit_system][2]
 
     second = read(row.series_2, "Series 2", optional=optional_series)

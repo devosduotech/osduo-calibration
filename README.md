@@ -114,8 +114,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
    number, select another Master, open the row, and click **Load Readings**.
    Each loaded reading retains its source; all readings on the axis contribute
-   to one result summary. The issued PDF lists each Master and identifies the
-   reading sources on axes that use the additional table.
+   to one result summary. The issued PDF lists each Master in the traceability
+   section. The readings tables do not repeat a Master column; the source
+   remains recorded on each loaded reading in Desk.
    The Model supplies the read-only MPE Constant and Divisor for each axis.
    Updating the Model does not replace limits already saved on a certificate.
    Switching models replaces both axes' setup and resets the calibration
@@ -127,12 +128,14 @@ Each nominal size must be unique within the master, whether direct or combined.
    µin (Inches) to two decimals. On the Calibration Master, edit **Self Error
    Input** in mm or inches as before; the converted display does not change
    the stored input or the calculation. Enter **Series 1** on each loaded
-   reading before saving. For length measurements, enter it in mm or inches;
-   **Series 2** and **Series 3** are optional through issuance. For Squareness,
-   enter Series 1 in µm or µin and leave Series 2 and 3 blank. In the Master,
+   reading before saving. On new certificates, enter Series 1 in mm for Metric
+   or inches for Inches, including Squareness axes. **Series 2** and
+   **Series 3** are optional for Length and stay blank for Squareness. In the Master,
    use **Nominal Size / Height** to enter each distinct measurement height with
-   its own signed Self Error. The certificate shows zero as the nominal
-   squareness value and the measurement height separately. Saved
+   its own signed Self Error. The Squareness grid shows **Height** instead of
+   Nominal Size; the zero nominal is stated in a note. The PDF uses
+   **Nominal Height**, the same Series and Average columns as other axes, and
+   no Combination column. Saved
     readings are never converted automatically. Selecting a **Calibration
     Master** fills an empty axis automatically when the units match and the
     master has valid traceability and usable dates. It copies nominal sizes,
@@ -330,7 +333,7 @@ but does not assign them to Device Types.
 ## Calculation and document scope
 
 - Length deviation is `unrounded mean of entered series − nominal size − signed self error`. A measured zero counts; a blank optional series does not. Nominal Size and Average display to four decimals in mm or five in inches. Desk and the A4 PDF display row Deviation and Maximum Error Measured to two decimals in µm or µin. Raw inputs and stored calculation precision are unchanged by formatting.
-- Squareness has a zero nominal. At each measurement height the deviation is measured squareness minus the Master correction for that height, after conversion to µm or µin. For example, `5.00 µm` with a `+1.00 µm` correction at 25 mm gives `4.00 µm`; the same measurement with `−2.00 µm` at 50 mm gives `7.00 µm`.
+- Squareness has a zero nominal. Series 1 is also its average. Subtract the signed Master Self Error from Series 1 in the same length unit, then convert the result to µm or µin. For example, `(0 − 0.0032) mm = −3.20 µm` and `(0.002 − 0.0040) mm = −2.00 µm`. Existing certificates retain their stored inputs, original input units, and issued results; create a new test certificate to use the new input convention.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.

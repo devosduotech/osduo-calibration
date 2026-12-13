@@ -258,19 +258,22 @@ def certificate_pdf(doc, verification_url):
 
 def axis_measurement_elements(doc, result, current_format, metrology, build_table=table, build_details=details):
     unit_system = result.unit_system or METRIC
-    length_unit, error_unit, _ = UNITS[unit_system]
-    length_readings = bool(result.master_name_snapshot or result.reference_standard_name)
-    reading_error_unit = length_unit if length_readings else error_unit
+    length_unit, error_unit, factor = UNITS[unit_system]
+    squareness = calculation_method(result) == SQUARENESS_METHOD
+    legacy_squareness = squareness and not doc.get("squareness_length_input")
     error_display_v2 = bool(doc.get("error_display_precision_v2"))
-    error_places = 2 if error_display_v2 else error_precision(unit_system)
     length_display_precision = (
         report_precision(unit_system) if current_format else
         (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
     )
 
     def self_error(row):
-        value = row.self_error_length if length_readings else row.self_error_um
-        return shown(value, length_display_precision if length_readings else error_places)
+        if row.self_error_length not in (None, ""):
+            return shown(row.self_error_length)
+        return shown(as_length(row.self_error_um))
+
+    def as_length(value):
+        return Decimal(str(value)) / factor if value not in (None, "") else None
 
     def shown(value, precision=length_display_precision):
         if value in (None, ""):
@@ -285,16 +288,6 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     else:
         readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
     readings = sorted(readings, key=lambda row: float(row.nominal_mm))
-    assignments = axis_masters(doc, result)
-    show_source = any(row is not result for row in assignments)
-    keys = {row.calibration_master: master_key(index) for index, row in enumerate(assignments, 1)}
-
-    def reading_source(row):
-        return (keys.get(row.source_calibration_master or result.calibration_master, ""),) if show_source else ()
-
-    source_header = ["Master"] if show_source else []
-    source_width = [WIDTH * .09] if show_source else []
-    available_width = WIDTH - sum(source_width)
     elements = []
     specifications = [
         (label, value) for label, value in (
@@ -310,28 +303,25 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     elements.append(DeviationPlot(readings, result, metrology, error_display_v2=error_display_v2))
     if result.mpe_base_um not in (None, ""):
         elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
-    if calculation_method(result) == SQUARENESS_METHOD:
-        elements.append(build_table(
-            [f"Nominal ({length_unit})", f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
-             f"Measured Squareness ({error_unit})", f"Squareness Error ({error_unit})", *source_header],
-            [(fixed(0, report_precision(unit_system)), shown(r.nominal_mm), self_error(r), shown(r.series_1, error_places),
-              deviation(r), *reading_source(r)) for r in readings],
-            [available_width * part for part in (.16, .17, .22, .25, .20)] + source_width,
-        ))
-    else:
-        average_precision = (length_display_precision if length_readings or error_display_v2
-                             else (8 if unit_system == INCHES else 5))
-        combination_width = available_width * .14 if metrology else available_width / 8
-        elements.append(build_table(
-            [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
-             f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
-             f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-             f"Deviation ({error_unit})", "Combination" if metrology else "Slip Combination", *source_header],
-            [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
-              fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
-              deviation(r), r.combination, *reading_source(r)) for r in readings],
-            [(available_width - combination_width) / 7] * 7 + [combination_width] + source_width,
-        ))
+    position_label = "Nominal Height" if squareness else "Nominal Size"
+    headers = [f"{position_label} ({length_unit})", f"Self Error ({length_unit})",
+               f"Series 1 ({length_unit})", f"Series 2 ({length_unit})", f"Series 3 ({length_unit})",
+               f"Average ({length_unit})", f"Deviation ({error_unit})"]
+    rows = []
+    for reading in readings:
+        series_1 = as_length(reading.series_1) if legacy_squareness else reading.series_1
+        values = [shown(reading.nominal_mm), self_error(reading), shown(series_1),
+                  shown(reading.series_2), shown(reading.series_3),
+                  shown(series_1 if squareness else reading.average_mm), deviation(reading)]
+        if not squareness:
+            values.append(reading.combination)
+        rows.append(values)
+    combination_width = 0 if squareness else WIDTH * .14
+    widths = [(WIDTH - combination_width) / 7] * 7
+    if not squareness:
+        headers.append("Combination")
+        widths.append(combination_width)
+    elements.append(build_table(headers, rows, widths))
     return elements
 
 

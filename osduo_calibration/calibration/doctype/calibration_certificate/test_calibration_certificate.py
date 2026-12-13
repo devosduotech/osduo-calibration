@@ -992,12 +992,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
             values.pop("name", None)
             values.pop("idx", None)
         frontal = {**height, "measurement_group": "Frontal Squareness"}
-        square_reading = {**reading, "series_1": "3.5", "series_2": None, "series_3": None}
+        square_reading = {**reading, "series_1": "0.0035", "series_2": None, "series_3": None}
         doc = self.issue(
             measuring_axes=2, results=[height, frontal],
             readings=[reading, {**reading, "nominal_mm": "20", "series_1": "20.002",
                                 "series_2": "20.002", "series_3": "20.002"}],
-            axis_2_readings=[square_reading, {**square_reading, "nominal_mm": "20", "series_1": "4"}],
+            axis_2_readings=[square_reading, {**square_reading, "nominal_mm": "20", "series_1": "0.004"}],
         )
         self.assertEqual([row.axis_number for row in doc.results], [1, 2])
         self.assertEqual([row.span_um for row in doc.results], [1, 0.5])
@@ -1404,7 +1404,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertIn("ADDITIONAL-CERT", results)
         self.assertIn(other.master_name, results)
         self.assertNotIn("Changed after issue", results)
-        self.assertIn("M2", pdf.pages[2].extract_text())
+        self.assertIn("M2", results)
+        self.assertNotIn("M2", pdf.pages[2].extract_text())
 
     def test_custom_group_copies_calculation_method_and_keeps_saved_setup(self):
         frappe.set_user(self.manager)
@@ -1415,7 +1416,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         instrument = self.make_instrument(device_model=model.name)
         frappe.set_user(self.engineer)
         values = dict(device_model=model.name, customer_instrument=instrument.name,
-                      readings=[dict(nominal_mm="10", self_error_length="0.001", series_1="5")])
+                      readings=[dict(nominal_mm="10", self_error_length="0.001", series_1="0.005")])
         draft = self.make_certificate(**values).insert()
         self.assertEqual((draft.results[0].measurement_group, draft.results[0].calculation_method,
                           draft.readings[0].deviation_um), (label, "Squareness", 4))
@@ -1427,11 +1428,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
         issued = self.action(draft, ISSUE, self.manager)
         self.assertEqual((issued.results[0].calculation_method, issued.readings[0].deviation_um), ("Squareness", 4))
         pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
-        self.assertIn("Measured Squareness", pdf.pages[2].extract_text())
+        self.assertIn("Nominal Height (mm)", " ".join(pdf.pages[2].extract_text().split()))
         frappe.set_user(self.engineer)
         fresh = self.make_certificate(**values).insert()
         self.assertEqual((fresh.results[0].calculation_method, fresh.results[0].group_requires_mpe), ("Length", 1))
-        self.assertEqual(fresh.readings[0].deviation_um, -5001)
+        self.assertEqual(fresh.readings[0].deviation_um, -9996)
 
     def test_first_series_is_required_and_other_series_are_optional_through_issue(self):
         frappe.set_user(self.engineer)
@@ -1473,29 +1474,57 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertIn("Deviation (µm)", text)
         self.assertIn("200.0020 4.00", text)
 
-    def test_squareness_uses_zero_nominal_and_master_correction_at_each_height(self):
+    def test_squareness_subtracts_height_correction_from_length_input(self):
         from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
 
         master = frappe.get_doc(
             doctype="Calibration Master", master_name="Squareness heights " + frappe.generate_hash(length=8),
             unit_system="Metric", certificate_number="HEIGHTS-1",
             calibration_date=add_days(nowdate(), -1), next_due_date=add_days(nowdate(), 10),
-            readings=[dict(nominal_size="25", self_error="0.001"), dict(nominal_size="50", self_error="-0.002")],
+            readings=[dict(nominal_size="100", self_error="0.0032"), dict(nominal_size="200", self_error="0.0040")],
         ).insert()
         frappe.set_user(self.engineer)
         template = get_axis_readings(master.name, "Metric")
         draft = self.make_certificate(results=[
-            dict(measurement_group="Frontal Squareness", uncertainty_um="1", calibration_master=master.name,
-                 loaded_master_cert_no=template["certificate_number"], loaded_master_cal_date=template["calibration_date"]),
-        ], readings=[dict(reading, series_1="5") for reading in template["readings"]]).insert()
-        self.assertEqual([reading.deviation_um for reading in draft.readings], [4, 7])
+            dict(measurement_group="Frontal Squareness", uncertainty_um="1"),
+        ], additional_masters=[
+            dict(axis_number=1, calibration_master=master.name, loaded_master_cert_no=template["certificate_number"],
+                 loaded_master_cal_date=template["calibration_date"]),
+        ], readings=[dict(reading, series_1=series)
+                     for reading, series in zip(template["readings"], ("0", "0.002"))]).insert()
+        self.assertTrue(draft.squareness_length_input)
+        self.assertEqual([reading.deviation_um for reading in draft.readings], [-3.2, -2])
+        self.assertEqual([reading.average_mm for reading in draft.readings], [0, .002])
         self.action(draft, SEND, self.engineer)
         issued = self.action(draft, ISSUE, self.manager)
         data = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        self.assertIn("HEIGHTS-1", data.pages[1].extract_text())
         text = " ".join(data.pages[2].extract_text().split())
-        for value in ("Measurement height (mm)", "Nominal (mm)", "Height (mm)", "Squareness Error (µm)",
-                      "0.0000 25.0000", "0.0000 50.0000", "4.00", "7.00"):
+        for value in ("Measurement height (mm)", "Nominal Height (mm)", "Self Error (mm)",
+                      "Series 1 (mm)", "Series 2 (mm)", "Series 3 (mm)", "Average (mm)", "Deviation (µm)",
+                      "100.0000 0.0032 0.0000 0.0000 -3.20", "200.0000 0.0040 0.0020 0.0020 -2.00"):
             self.assertIn(value, text)
+        for excluded in ("Master", "Combination", "Measured Squareness"):
+            self.assertNotIn(excluded, text)
+
+    def test_legacy_squareness_inputs_and_inches_calculation_keep_their_units(self):
+        from osduo_calibration.calculations import reading_values
+
+        row = frappe._dict(nominal_mm="1", series_1="0.000002", self_error_length="0.000004")
+        self.assertEqual(reading_values(row, "Squareness", "Inches", squareness_length_input=True)[2], -2)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(results=[dict(measurement_group="Frontal Squareness", uncertainty_um="1",
+                                                     calibration_master=self.master)], readings=[
+            dict(nominal_mm="100", self_error_length="0.0040", series_1="0.0041"),
+        ]).insert()
+        row = draft.readings[0]
+        frappe.db.set_value(draft.doctype, draft.name, "squareness_length_input", 0)
+        frappe.db.set_value(row.doctype, row.name, "series_1", "4.1")
+        draft.reload()
+        draft.squareness_length_input = 1  # The saved unit convention is authoritative.
+        draft.save()
+        self.assertFalse(draft.squareness_length_input)
+        self.assertEqual((draft.readings[0].series_1, draft.readings[0].deviation_um), ("4.1", 0.1))
 
     def test_calibration_doctypes_grant_system_manager_standard_access(self):
         doctypes = frappe.get_all("DocType", filters={"module": "Calibration", "istable": 0}, pluck="name")
@@ -1813,6 +1842,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         square.insert()
         archived = self.issue()
         frappe.set_user("Administrator")
+        frappe.db.set_value(square.doctype, square.name, "squareness_length_input", 0)
         for doc in (draft, square, archived):
             row = doc.readings[0]
             frappe.db.set_value(row.doctype, row.name, {"self_error_um": "-2", "self_error_length": None})
@@ -1904,7 +1934,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             dict(measurement_group=group, mpe_base_um="2", uncertainty_um="1",
                  coverage_factor="2", confidence_percent="95", calibration_master=self.master)
             for group in ("Height", "Frontal Squareness")
-        ], axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="3")]).insert()
+        ], axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="0.003")]).insert()
         self.action(doc, SEND, self.engineer)
         issued = self.issue()
         token, number = issued.verification_token, issued.certificate_number

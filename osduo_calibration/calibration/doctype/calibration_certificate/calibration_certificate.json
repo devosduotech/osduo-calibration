@@ -378,6 +378,14 @@
    "print_hide": 1
   },
   {
+   "fieldname": "squareness_length_input",
+   "label": "Squareness Series 1 Uses Length Units",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "read_only": 1,
+   "print_hide": 1
+  },
+  {
    "fieldname": "model_axes_v2",
    "label": "Uses Model-Controlled Axis Setup",
    "fieldtype": "Check",
@@ -659,6 +667,7 @@
   "report_precision_v2",
   "metrology_precision",
   "error_display_precision_v2",
+  "squareness_length_input",
   "model_axes_v2",
   "approval_section",
   "calibrated_by_user",
