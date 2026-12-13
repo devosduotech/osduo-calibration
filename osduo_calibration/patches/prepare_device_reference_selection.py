@@ -24,6 +24,9 @@ def execute():
                             update_modified=False)
 
     for field, (doctype, _) in CATALOGS.items():
+        if not frappe.get_meta(doctype).has_field("device_types"):
+            # Direct upgrades use the successor patch to infer Device Type defaults.
+            continue
         observed = defaultdict(set)
         for row in certificates:
             if row.device_type and row.get(field):

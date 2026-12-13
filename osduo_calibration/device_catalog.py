@@ -5,7 +5,9 @@ from frappe.utils.html_utils import sanitize_html
 from osduo_calibration.calculations import GROUPS, UNITS
 
 
-MODEL_AXIS_FIELDS = ("measurement_group", "unit_system", "measuring_range", "least_count", "thermal_expansion")
+MODEL_MPE_FIELDS = ("mpe_base_um", "mpe_divisor")
+MODEL_AXIS_FIELDS = ("measurement_group", "unit_system", "measuring_range", "least_count", "thermal_expansion",
+                     *MODEL_MPE_FIELDS)
 MODEL_HEADER_FIELDS = ("device_type", "instrument_type", "instrument_model", "brand", "discipline", "category",
                        "measuring_axes")
 

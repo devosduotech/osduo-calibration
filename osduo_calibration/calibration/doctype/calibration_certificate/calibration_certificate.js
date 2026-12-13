@@ -14,13 +14,6 @@ frappe.ui.form.on("Calibration Certificate", {
             },
         }));
         frm.set_query("letter_head", () => ({ filters: { disabled: 0 } }));
-        for (const field of ["calibration_procedure", "reference_standard"]) {
-            frm.set_query(field, () => {
-                const options = frm._device_references;
-                const matches = options && options.device === frm.doc.device_type ? (options.choices[field] || []) : [];
-                return { filters: { name: matches.length ? ["in", matches.map(row => row.name)] : ["=", ""] } };
-            });
-        }
         frm.set_query("calibration_master", "results", () => ({
             filters: { next_due_date: [">=", frappe.datetime.get_today()] },
         }));
@@ -141,7 +134,9 @@ frappe.ui.form.on("Calibration Certificate", {
         frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
         frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);
         await frm.set_value({ ...setup.header, model_axes_v2: 1 });
-        if (current() && frm._device_references?.device !== doc.device_type) await refresh_device_references(frm);
+        if (current() && frm._device_reference_type !== doc.device_type) {
+            await refresh_device_references(frm, applied?.device_type === doc.device_type);
+        }
         ["results", "readings", "axis_2_readings"].forEach(field => frm.refresh_field(field));
         frm.dirty();
     },
@@ -191,7 +186,7 @@ frappe.ui.form.on("Calibration Certificate", {
         frm._applied_instrument = frm.doc.customer_instrument;
         frm._applied_device_setup = { model: frm.doc.device_model, device_type: frm.doc.device_type };
         if (frm.doc.docstatus === 0) await set_due_date_default(frm, true);
-        if (frm.doc.docstatus === 0) await refresh_device_references(frm, true);
+        if (frm.doc.docstatus === 0) await refresh_device_references(frm, !frm.is_new() || !!frm.doc.amended_from);
         if (!frm.is_new()) return;
         if (frm.doc.amended_from && !frm._osduo_amendment_initialized) {
             frm._osduo_amendment_initialized = true;
@@ -275,19 +270,23 @@ async function refresh_device_references(frm, preserve_existing = false) {
     const token = {};
     frm._device_reference_request = token;
     const catalogs = { calibration_procedure: "Calibration Procedure", reference_standard: "Reference Standard" };
-    const { message: choices } = device ? await frappe.call({
-        method: "osduo_calibration.device_references.get_device_reference_options",
+    if (preserve_existing && Object.keys(catalogs).every(field => doc[field])) {
+        frm._device_reference_type = device;
+        return;
+    }
+    const { message: defaults } = device ? await frappe.call({
+        method: "osduo_calibration.device_references.get_device_reference_defaults",
         args: { device_type: device },
-    }) : { message: { calibration_procedure: [], reference_standard: [] } };
-    if (frm.doc !== doc || doc.device_type !== device || frm._device_reference_request !== token || !choices) return;
-    frm._device_references = { device, choices };
+    }) : { message: {} };
+    if (frm.doc !== doc || doc.device_type !== device || frm._device_reference_request !== token
+        || doc.docstatus !== 0 || (doc.workflow_state || "Draft") !== "Draft" || !defaults) return;
+    frm._device_reference_type = device;
     const fields = {};
     for (const [field, doctype] of Object.entries(catalogs)) {
-        const matches = choices[field] || [];
-        for (const row of matches) frappe.utils.add_link_title(doctype, row.name, row.label);
-        if ((preserve_existing && doc[field]) || matches.some(row => row.name === doc[field])) continue;
-        if (matches.length === 1) fields[field] = matches[0].name;
-        else if (doc[field]) fields[field] = null;
+        const reference = defaults[field];
+        if (reference) frappe.utils.add_link_title(doctype, reference.name, reference.label);
+        if (preserve_existing && doc[field]) continue;
+        if ((doc[field] || null) !== (reference?.name || null)) fields[field] = reference?.name || null;
     }
     if (Object.keys(fields).length) await frm.set_value(fields);
 }
@@ -451,6 +450,7 @@ function error_precision(result) {
 
 function format_readings(frm) {
     const current = frm.doc.docstatus === 0 || frm.doc.report_precision_v2;
+    const errorDisplayV2 = frm.doc.docstatus === 0 || frm.doc.error_display_precision_v2;
     for (const field of ["readings", "axis_2_readings", "results"]) {
         const grid = frm.get_field(field)?.grid;
         const isResult = field === "results";
@@ -463,7 +463,7 @@ function format_readings(frm) {
                     const result = isResult ? row : axis_setup(frm, axisNo);
                     if (column === "average_mm" && result?.measurement_group === "Frontal Squareness") return "";
                     const precision = isResult
-                        ? (frm.doc.docstatus === 0 || frm.doc.metrology_precision ? error_precision(result)
+                        ? (errorDisplayV2 ? 2 : frm.doc.metrology_precision ? error_precision(result)
                             : current ? report_precision(result) : 2)
                         : current ? report_precision(result)
                             : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);

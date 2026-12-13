@@ -21,11 +21,11 @@ the **Calibration** workspace. Engineers select existing records on certificates
 
 | Catalog | Use |
 |---|---|
-| **Device Types** | Populate the **Device Under Calibration** selector. |
-| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and one configuration row per axis. Measuring Range, Least Count, and Thermal Expansion Coefficient are entered only in the axis table. |
+| **Device Types** | Populate the **Device Under Calibration** selector. Select one **Calibration Procedure** and one **Reference Standard** per Device Type. |
+| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and axis settings, including **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
-| **Calibration Procedures** | Assign one or more applicable Device Types. A matching procedure appears in the certificate's **Procedure Reference** picker. |
-| **Reference Standards** | Assign one or more applicable Device Types. This certificate-level standard is separate from the Calibration Master used on each axis. |
+| **Calibration Procedures** | Maintain procedures for selection on Device Types. The selected procedure supplies the certificate's **Procedure Reference**. |
+| **Reference Standards** | Maintain standards for selection on Device Types. This certificate-level standard is separate from the Calibration Master used on each axis. |
 | **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
 New catalog records use these default series followed by a five-digit counter:
@@ -38,7 +38,12 @@ On a new **Device Model**, enter **Measuring Axes** and add one row per axis
 under **Measuring Axis Configuration**. Axis numbers must be unique and within
 the declared count; leaving a number blank uses the row position.
 Enter the measurement group and range, select **Metric** or **Inches**, and
-record least count and thermal expansion coefficient where applicable. A Model
+record least count and thermal expansion coefficient where applicable. Enter
+the **MPE Constant** in the axis's error unit (µm or µin). Leave **MPE Divisor**
+blank for a fixed limit, or set it for `constant + L / divisor`, where `L`
+is the nominal position in mm or in. For example, enter `2` and `300`
+for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
+Frontal Squareness require a constant before approval. A Model
 needs a Brand and one or two supported axes to be selected on a new certificate.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
@@ -76,9 +81,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    a **Naming Series** before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
    Certificate Number. Record the instrument's condition on receipt. The
-   **Procedure Reference** and **Reference Standard** pickers show only
-   entries assigned to the selected Device Type. If either picker has exactly
-   one match, it is filled automatically. **Calibration Date** and
+   **Procedure Reference** and **Reference Standard** fill automatically
+   from the Device Type and are read-only. If either is missing, ask a
+   manager to configure the Device Type. **Calibration Date** and
    **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
@@ -91,10 +96,8 @@ Each nominal size must be unique within the master, whether direct or combined.
    coefficient are read-only. Select one **Calibration Master** per axis and
    enter the approved uncertainty, coverage factor, and confidence level.
    **Metric** uses mm and µm; **Inches** uses in and µin.
-   Enter the MPE constant in the axis's error unit
-   and an optional divisor for the formula `constant + L / divisor`, where
-   `L` is the nominal position in the axis's length unit. For a metric axis, enter `2` and `300` for
-   `2 + L / 300`, or `8` and a blank divisor for a fixed limit of 8 µm.
+   The Model supplies the read-only MPE Constant and Divisor for each axis.
+   Updating the Model does not replace limits already saved on a certificate.
    Switching models replaces both axes' setup and resets the calibration
    ranges and axis-specific lab inputs. If readings exist, confirm before
    they are cleared. Cancelling keeps the prior model and readings.
@@ -250,8 +253,9 @@ Locked** is checked by default and locks the baseline when saved. A manager
 can uncheck it before the first save to leave it editable; the first issued
 OSDuo certificate locks it permanently in either case. A locked onboarding
 date still drives reminders until the first issuance. **Calibration History**
-shows issued and cancelled certificates, plus the current renewal date and
-its source. It may show a due date beyond the 30-day report window.
+shows issued and cancelled certificates in a sortable, read-only table with
+links. The renewal summary above it shows the current due date and its
+source, even if that date is beyond the 30-day report window.
 
 Use **Calibration Due Reminders** to see one row per instrument:
 
@@ -269,18 +273,21 @@ excluded, while **Out for Calibration** assets remain visible with their
 status. This report does not send reminders or emails.
 
 After upgrading, add any missing OEM serial numbers before using those
-instruments. Review Device Type assignments suggested from prior certificate
-usage and add applicable types on any remaining Procedures or Reference Standards.
+instruments. Review each Device Type's defaults: migration uses a single
+unambiguous legacy assignment, or prior certificate usage when there is no
+assignment. Where several records match, choose the default manually.
+Enter the approved MPE settings on each Model axis; migration does not infer
+them from old certificates.
 
 ## Calculation and document scope
 
-- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Calculated length results display four decimal places in mm or five in inches. Error summaries display two in µm or three in µin. Raw reading inputs retain their entered precision.
+- Per-row length deviation is `unrounded mean of three series − nominal size − signed self error`. Positive and negative values are kept, and measurements may repeat a nominal size. Desk and both A4 formats display Average and row length Deviation to four decimal places in mm or five in inches. Measured errors, including **Maximum Error Measured**, display two decimals in both µm and µin. This does not change stored calculations or the formatting of previously issued certificates. Raw reading inputs retain their entered precision.
 - Squareness deviation remains measured squareness minus master self error; the app converts between the entered units before taking the difference.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.
   For a maximum of `4.00 µm` and a minimum of `−4.67 µm`, the maximum error is `8.67 µm`.
-- Expanded uncertainties, MPE and report notes are entered from approved lab
+- Expanded uncertainties, Model MPE settings, and report notes come from approved lab
   data. The issuing Company's ULR and the calibrator's name are captured at
   issuance. PDFs display the approver's name and QR status link. Accreditation
   marks, digital signatures, uncertainty budgets and conformity decisions are

@@ -24,13 +24,17 @@ frappe.ui.form.on("Calibration Instrument", {
     async refresh(frm) {
         const name = frm.doc.name;
         const field = frm.get_field("calibration_history").$wrapper;
+        frm._calibration_history_table?.destroy();
+        frm._calibration_history_table = null;
         field.empty();
         if (frm.is_new()) return;
+        const request = {};
+        frm._calibration_history_request = request;
         const { message } = await frappe.call({
             method: "osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument.calibration_history",
             args: { instrument: name },
         });
-        if (frm.doc.name !== name || !message) return;
+        if (frm.doc.name !== name || frm._calibration_history_request !== request || !message) return;
         const { records: history, summary } = message;
         const escape = value => frappe.utils.escape_html(String(value ?? ""));
         const date = value => escape(value ? frappe.datetime.str_to_user(value) : "");
@@ -47,17 +51,25 @@ frappe.ui.form.on("Calibration Instrument", {
             field.append($("<p>").text(__("No issued or cancelled certificates are available for this instrument.")));
             return;
         }
-        const headings = ["Certificate", "Customer at Issue", "Calibration Date", "Issue Date", "Next Due On",
-            "Status", "Amended From"];
-        const rows = history.map(row => `<tr>
-            <td>${link(row.name, row.certificate_number)}</td>
-            <td>${escape(row.customer_name)}</td><td>${date(row.calibration_date)}</td>
-            <td>${date(row.issue_date)}</td><td>${date(row.due_date)}</td>
-            <td>${escape(__(row.workflow_state))}</td>
-            <td>${link(row.amended_from)}</td>
-        </tr>`);
-        field.append(`<div class="table-responsive"><table class="table table-bordered">
-            <thead><tr>${headings.map(label => `<th>${escape(__(label))}</th>`).join("")}</tr></thead>
-            <tbody>${rows.join("")}</tbody></table></div>`);
+        const columns = [
+            ["Certificate", 180, (value, row) => link(history[row.meta.rowIndex].name, value)],
+            ["Customer at Issue", 180, escape],
+            ["Calibration Date", 125, date],
+            ["Issue Date", 105, date],
+            ["Next Due On", 115, date],
+            ["Status", 100, escape],
+            ["Amended From", 180, value => link(value)],
+        ].map(([label, width, format]) => ({ name: escape(__(label)), width, format, editable: false }));
+        const container = $("<div>").appendTo(field);
+        frm._calibration_history_table = new frappe.DataTable(container.get(0), {
+            columns,
+            data: history.map(row => [
+                row.certificate_number || row.name, row.customer_name || "", row.calibration_date || "",
+                row.issue_date || "", row.due_date || "", __(row.workflow_state), row.amended_from || "",
+            ]),
+            serialNoColumn: false,
+            checkboxColumn: false,
+            translations: frappe.utils.datatable.get_translations(),
+        });
     },
 });

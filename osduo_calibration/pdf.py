@@ -93,13 +93,14 @@ def qr_widget(url, size):
 
 
 class DeviationPlot(Flowable):
-    def __init__(self, readings, result, metrology=False):
+    def __init__(self, readings, result, metrology=False, *, error_display_v2=False):
         super().__init__()
         self.width = WIDTH
         self.height = 155
         self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
         self.unit_system = result.unit_system or METRIC
         self.metrology = metrology
+        self.error_places = 2 if error_display_v2 else error_precision(self.unit_system)
         base, divisor = mpe_values(result)
         self.bounds = None if base is None else [
             (position, float(base) + (position / float(divisor) if divisor else 0))
@@ -134,7 +135,7 @@ class DeviationPlot(Flowable):
             c.setStrokeColor(BORDER)
             c.line(left, y(value), right, y(value))
             c.drawRightString(left - 4, y(value) - 2,
-                              fixed(value, error_precision(self.unit_system)) if self.metrology else f"{value:.3g}")
+                              fixed(value, self.error_places) if self.metrology else f"{value:.3g}")
             position = xmax * i / 5
             c.drawCentredString(x(position), bottom - 10,
                                 fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}")
@@ -169,18 +170,24 @@ def fixed(value, precision):
     return format(rounded or abs(rounded), f".{precision}f")
 
 
-def result_text(result, show_row_unit=False, current_format=False, metrology=False):
+def result_text(result, show_row_unit=False, current_format=False, metrology=False, *, error_display_v2=False):
     units = result.unit_system or METRIC
     _, error_unit, _ = UNITS[units]
-    precision = error_precision(units) if metrology else report_precision(units) if current_format else 2
+    precision = (2 if error_display_v2 else error_precision(units) if metrology
+                 else report_precision(units) if current_format else 2)
+
+    def display_error(value):
+        number = fixed(value, precision) if error_display_v2 else f"{value:.{precision}f}"
+        return number + unit_suffix
+
     base, divisor = mpe_values(result)
     limit = f"{base:g} {error_unit}" if base is not None else "—"
     if divisor:
         limit = f"{base:g} + L / {divisor:g} {error_unit}"
     unit_suffix = f" {error_unit}" if show_row_unit else ""
     return [
-        axis_label(result), limit, f"{result.minimum_um:.{precision}f}{unit_suffix}",
-        f"{result.maximum_um:.{precision}f}{unit_suffix}", f"{result.span_um:.{precision}f}{unit_suffix}",
+        axis_label(result), limit, display_error(result.minimum_um), display_error(result.maximum_um),
+        display_error(result.span_um),
         f"±{result.uncertainty_um} {error_unit}, k={result.coverage_factor}, {result.confidence_percent}%",
     ]
 
@@ -308,7 +315,8 @@ def certificate_pdf(doc, verification_url):
     story.append(table(
         ["Measurement", "MPE", f"Min.{summary_unit}", f"Max.{summary_unit}",
          f"Max. Error{summary_unit}", "Uncertainty"],
-        [result_text(row, mixed_units, current_format, metrology) for row in results],
+        [result_text(row, mixed_units, current_format, metrology, error_display_v2=doc.get("error_display_precision_v2"))
+         for row in results],
         [WIDTH * x for x in (.19, .17, .11, .11, .15, .27)],
     ))
     if doc.report_notes:
@@ -326,6 +334,8 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     length_unit, error_unit, _ = UNITS[unit_system]
     length_readings = bool(result.master_name_snapshot or result.reference_standard_name)
     reading_error_unit = length_unit if length_readings else error_unit
+    error_display_v2 = bool(doc.get("error_display_precision_v2"))
+    error_places = 2 if error_display_v2 else error_precision(unit_system)
     length_display_precision = (
         report_precision(unit_system) if current_format else
         (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
@@ -333,7 +343,7 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
 
     def self_error(row):
         value = row.self_error_length if length_readings else row.self_error_um
-        return shown(value, length_display_precision if length_readings else error_precision(unit_system))
+        return shown(value, length_display_precision if length_readings else error_places)
 
     def shown(value, precision=length_display_precision):
         return fixed(value, precision) if metrology else value
@@ -360,19 +370,20 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     ]
     if specifications:
         elements.extend([build_details(specifications), Spacer(1, 6)])
-    elements.append(DeviationPlot(readings, result, metrology))
+    elements.append(DeviationPlot(readings, result, metrology, error_display_v2=error_display_v2))
     if result.mpe_base_um not in (None, ""):
         elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
     if result.measurement_group == SQUARENESS:
         elements.append(build_table(
             [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
              f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
-            [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_precision(unit_system)),
+            [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_places),
               deviation(r)) for r in readings],
             [WIDTH / 4] * 4,
         ))
     else:
-        average_precision = length_display_precision if length_readings else (8 if unit_system == INCHES else 5)
+        average_precision = (length_display_precision if length_readings or error_display_v2
+                             else (8 if unit_system == INCHES else 5))
         combination_width = WIDTH * .14 if metrology else WIDTH / 8
         elements.append(build_table(
             [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",

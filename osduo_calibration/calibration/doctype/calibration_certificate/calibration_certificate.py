@@ -16,7 +16,7 @@ from osduo_calibration.calculations import (
     error_precision, mpe_values, reading_values, summary,
 )
 from osduo_calibration.device_catalog import (
-    MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, find_legacy_model, get_certificate_model_setup,
+    MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model, get_certificate_model_setup,
 )
 from osduo_calibration.device_references import resolve_device_reference
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
@@ -88,6 +88,7 @@ class CalibrationCertificate(Document):
         self.signed_deviation = 1
         self.report_precision_v2 = 1
         self.metrology_precision = 1
+        self.error_display_precision_v2 = 1
         self.validate_dates()
         if previous:
             self.series_document_id = previous.series_document_id
@@ -278,6 +279,12 @@ class CalibrationCertificate(Document):
             if not self.model_axes_v2:
                 # Existing open and amended legacy records retain their setup.
                 self.set_brand_snapshot()
+                old_axes = {row.axis_number or row.idx: row for row in source.results}
+                for row in self.results:
+                    old = old_axes.get(row.axis_number or row.idx)
+                    for field in MODEL_MPE_FIELDS:
+                        row.set(field, old.get(field) if old else None)
+                self.fill_missing_model_mpe()
                 return
             for field in (*MODEL_HEADER_FIELDS, "instrument_make"):
                 self.set(field, source.get(field))
@@ -293,6 +300,7 @@ class CalibrationCertificate(Document):
                     frappe.throw(_("Axis rows are supplied by the selected Model."))
                 for field in MODEL_AXIS_FIELDS:
                     row.set(field, old.get(field))
+            self.fill_missing_model_mpe()
             return
         if self.docstatus != 0 or (self.workflow_state or DRAFT) != DRAFT:
             frappe.throw(_("Change the Model in Draft before submitting for approval."))
@@ -329,6 +337,22 @@ class CalibrationCertificate(Document):
                 self.append("results", row)
             else:
                 self.append("results", spec)
+
+    def fill_missing_model_mpe(self):
+        # A draft saved before its Model was fully configured can pick up a
+        # missing required limit, but never replaces a limit it already has.
+        missing = [row for row in self.results if row.measurement_group in (HEIGHT, SQUARENESS)
+                   and row.mpe_base_um in (None, "")]
+        if not missing:
+            return
+        model = frappe.get_doc("Calibration Device Model", self.device_model)
+        model.check_permission("read")
+        axes = {row.axis_no or row.idx: row for row in model.axis_configurations}
+        for row in missing:
+            spec = axes.get(row.axis_number or row.idx)
+            if spec and (spec.measurement_group, spec.unit_system) == (row.measurement_group, row.unit_system):
+                for field in MODEL_MPE_FIELDS:
+                    row.set(field, spec.get(field))
 
     def link_archived_references(self):
         if not self.calibration_procedure and self.procedure_reference:
@@ -590,7 +614,8 @@ class CalibrationCertificate(Document):
             if not self.get(READINGS_BY_AXIS[row.axis_number]):
                 frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
             if row.measurement_group in (HEIGHT, SQUARENESS) and row.mpe_base_um in (None, ""):
-                frappe.throw(_("Enter the MPE constant for {0}.").format(row.measurement_group))
+                frappe.throw(_("Set the MPE Constant on the Model for Axis {0} ({1}).").format(
+                    row.axis_number, row.measurement_group))
 
     def before_submit(self):
         self.validate_issuance_details()

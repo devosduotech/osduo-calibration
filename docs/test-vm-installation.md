@@ -72,8 +72,10 @@ IDs and document links should be unchanged.
 Confirm **Work & Renewals**, **Instrument Setup**, and **Calibration References**
 appear in the workspace. Open **Customer Instruments** and **Calibration Due
 Reminders** under Work & Renewals. Older certificates without an instrument
-link are left unchanged. Fill missing OEM serial numbers and review Procedure
-and Standard device assignments inferred from prior certificates.
+link are left unchanged. Fill missing OEM serial numbers. Review the Procedure
+and Standard defaults on Device Types. Where legacy assignments or prior usage
+were ambiguous, choose one manually. Enter the approved MPE Constant and optional
+Divisor on each Model axis; these are not inferred from old certificates.
 
 ## Configure and verify
 
@@ -86,12 +88,12 @@ and Standard device assignments inferred from prior certificates.
    text-based HTML header. Prepare a second Letter Head to test an override.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
-   Calibration Procedure, and a Reference Standard. Assign applicable Device
-   Types on the Procedure and Standard records. Set the Model's Brand,
+   Calibration Procedure, and a Reference Standard. Select one Procedure and
+   one Standard on the Device Type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
-   Least Count, and Thermal Expansion Coefficient in the rows, not in the
-   Model header. Try Metric
+   Least Count, Thermal Expansion Coefficient, MPE Constant and optional
+   MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
    axis number is rejected. Check that newly created catalog records have
    the default series IDs listed in the [README](../README.md#set-up-the-calibration-catalogs).
@@ -113,14 +115,14 @@ and Standard device assignments inferred from prior certificates.
    Company, and fills in the customer, address, and Customer PO Number when
    present. Try linking an order for a different customer and confirm the
    certificate cannot be saved. Confirm the instrument's Model fills the Brand,
-   Discipline, Category, read-only axis count, and read-only per-axis specs.
+   Discipline, Category, read-only axis count, and read-only per-axis specs,
+   including the correct MPE settings for each axis.
    Verify **Calibration Range** defaults to each axis's Measuring Range and
    can be edited in the axis row. After entering readings, try changing the
    Customer Instrument and confirm the existing readings are preserved;
    clear them before switching instruments. Verify Procedure Reference and
-   Reference Standard show only entries for the Device Type. A sole match
-   should default, and multiple matches must be selectable. Select a
-   Calibration Master for each numbered axis.
+   Reference Standard fill from the new Device Type and are read-only. Select
+   a Calibration Master for each numbered axis.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
    Select a usable Calibration Master and verify the empty axis fills
@@ -130,8 +132,9 @@ and Standard device assignments inferred from prior certificates.
    cannot be edited but measured series can. Save a draft with a missing measured series
    and confirm the partial row stays out of results and blocks submission for
    approval. Complete the measured series and test mixed-unit axes. Confirm the
-   display uses four decimals for mm, five for inches, two for µm, and three
-   for µin. Verify the signed-in engineer is selected by default. Choose a
+   display uses four decimals for mm, five for inches, and two for measured
+   errors in either µm or µin, including Maximum Error Measured. Verify the
+   signed-in engineer is selected by default. Choose a
    naming series before first save. Verify the saved document ID uses that
    series, and confirm the Company default Letter Head appears and can be
    overridden. Select **Submit for Approval**.
@@ -143,7 +146,8 @@ and Standard device assignments inferred from prior certificates.
 5. As the manager, select **Approve & Issue**. Confirm a newly created
    certificate's printed number matches its saved series ID. Download the
    certificate and sticker. Confirm the A4 PDF shows the chosen Letter Head,
-   issued master details, and saved per-axis specs. Check that unitless numeric
+   issued master details, and saved per-axis specs and MPE. Check the same
+   display precision in the standard A4 and reference-preview PDFs. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, and the **Combination** heading fits on one line.
    If an issuer address line ends with a comma, verify the sticker joins it
@@ -162,11 +166,13 @@ and Standard device assignments inferred from prior certificates.
    due date appears before its first issuance, even with the default onboarding
    lock checked. On a second instrument, uncheck **Initial Calibration Locked**
    before first save and verify the baseline is editable until issuance.
-   After issue, confirm the certificate becomes its renewal source and the baseline can no longer be
-   edited. Cancel the latest certificate and check **Needs Review**, then issue
+   After issue, confirm the certificate becomes its renewal source and the
+   baseline can no longer be edited. Cancel the latest certificate and check **Needs Review**, then issue
    an amendment and check the replacement. Verify Retired assets are excluded
    and **Out for Calibration** assets show their status. On **Calibration
-   History**, verify a Customer transfer leaves earlier issued details intact.
+   History**, sort by Calibration Date and Status, open an issued or cancelled
+   certificate from its link, and verify a Customer transfer leaves earlier
+   issued details intact.
 
 To run the automated suite on the isolated v15 test VM:
 

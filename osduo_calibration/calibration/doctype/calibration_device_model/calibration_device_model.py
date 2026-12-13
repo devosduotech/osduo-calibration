@@ -2,6 +2,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from osduo_calibration.calculations import mpe_values
+
 
 class CalibrationDeviceModel(Document):
     def on_update(self):
@@ -38,3 +40,7 @@ class CalibrationDeviceModel(Document):
                 frappe.throw(_("Each configuration row needs a distinct Axis No. from 1 to Measuring Axes."))
             axes.add(axis)
             row.axis_no = axis
+            try:
+                mpe_values(row)
+            except ValueError as error:
+                frappe.throw(_("Axis {0}: {1}").format(axis, str(error)))

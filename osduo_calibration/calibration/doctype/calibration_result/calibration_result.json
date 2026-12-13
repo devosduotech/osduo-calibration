@@ -142,13 +142,15 @@
    "fieldname": "mpe_base_um",
     "label": "MPE Constant",
    "fieldtype": "Data",
-    "description": "Use the axis's error unit. Enter the fixed limit or the constant in constant + L / divisor."
+   "read_only": 1,
+    "description": "Copied from the Model axis in its error unit."
   },
   {
    "fieldname": "mpe_divisor",
    "label": "MPE Divisor",
    "fieldtype": "Data",
-    "description": "Leave blank for a fixed limit. L is the nominal position in the axis's length unit."
+   "read_only": 1,
+    "description": "Copied from the Model axis. Blank denotes a fixed limit."
   },
   {
    "fieldname": "uncertainty_um",

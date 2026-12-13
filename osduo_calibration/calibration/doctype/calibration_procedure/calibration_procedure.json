@@ -7,13 +7,11 @@
  "title_field": "procedure_name",
  "search_fields": "procedure_name",
  "show_title_field_in_link": 1,
- "field_order": ["procedure_name", "naming_series", "device_types", "procedure"],
+ "field_order": ["procedure_name", "naming_series", "procedure"],
  "fields": [
   {"fieldname": "procedure_name", "label": "Procedure Reference", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
   {"fieldname": "naming_series", "label": "Naming Series", "fieldtype": "Select",
    "options": "CAL-PRC-", "default": "CAL-PRC-", "no_copy": 1, "set_only_once": 1},
-  {"fieldname": "device_types", "label": "Applicable Device Types", "fieldtype": "Table MultiSelect",
-   "options": "Calibration Device Applicability"},
   {"fieldname": "procedure", "label": "Calibration Procedure", "fieldtype": "Small Text"}
  ],
  "permissions": [

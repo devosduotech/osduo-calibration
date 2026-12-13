@@ -64,7 +64,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Calibration Device Model", model=f"HG {code}", device_type=cls.device_type.name,
             brand=cls.brand, discipline_link=cls.discipline.name, category_link=cls.category.name, measuring_axes=1,
             axis_configurations=[dict(measurement_group="Height", measuring_range="10 mm",
-                                      least_count="0.001 mm", unit_system="Metric")],
+                                      least_count="0.001 mm", unit_system="Metric", mpe_base_um="2")],
         ).insert()
         cls.standard = frappe.get_doc(
             doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
@@ -76,12 +76,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         ).insert().name
         cls.procedure = frappe.get_doc(
             doctype="Calibration Procedure", procedure_name=f"LAB-01 {code}",
-            device_types=[{"device_type": cls.device_type.name}],
         ).insert()
         cls.method_standard = frappe.get_doc(
             doctype="Reference Standard", standard_name=f"ISO {code}",
-            device_types=[{"device_type": cls.device_type.name}],
         ).insert()
+        cls.device_type.update(dict(calibration_procedure=cls.procedure.name, reference_standard=cls.method_standard.name))
+        cls.device_type.save()
         cls.engineer = cls.make_user(f"cal-engineer-{code}@example.test", ENGINEER, "Sales User", "Accounts User")
         cls.manager = cls.make_user(f"cal-manager-{code}@example.test", MANAGER, "Sales User", "Accounts User")
         cls.sales_user = cls.make_user(f"cal-sales-{code}@example.test", "Sales Manager")
@@ -141,7 +141,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             least_count="0.001 mm", calibration_location="Lab", receipt_condition="Good",
             calibration_procedure=self.procedure.name, reference_standard=self.method_standard.name, temperature="20",
             relative_humidity="40",
-            results=[dict(measurement_group="Height", mpe_base_um="2", uncertainty_um="1",
+            results=[dict(measurement_group="Height", uncertainty_um="1",
                           coverage_factor="2", confidence_percent="95", calibration_master=self.master)],
             readings=[dict(nominal_mm="10", self_error_length="0",
                            series_1="10.001", series_2="10.001", series_3="10.001")],
@@ -151,7 +151,10 @@ class TestCalibrationCertificate(IntegrationTestCase):
             axes = [
                 dict(axis_no=row.get("axis_number") or pos, measurement_group=row["measurement_group"],
                      unit_system=row.get("unit_system") or "Metric", measuring_range=row.get("measuring_range") or "10 mm",
-                     least_count=row.get("least_count") or "0.001 mm", thermal_expansion=row.get("thermal_expansion"))
+                     least_count=row.get("least_count") or "0.001 mm", thermal_expansion=row.get("thermal_expansion"),
+                     mpe_base_um=row.get("mpe_base_um", "2" if row["measurement_group"] in
+                                         ("Height", "Frontal Squareness") else None),
+                     mpe_divisor=row.get("mpe_divisor"))
                 for pos, row in enumerate(values["results"], 1)
             ]
             values["device_model"] = self.make_model(axes).name
@@ -378,8 +381,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         model.save()
         self.assertEqual(instrument.reload().model_number, model.model)
 
-    def test_device_references_default_only_for_one_compatible_match(self):
-        from osduo_calibration.device_references import get_device_reference_options
+    def test_device_references_default_from_device_type_and_keep_existing(self):
+        from osduo_calibration.device_references import get_device_reference_defaults
 
         device = frappe.get_doc(doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12)).insert()
         model = self.make_model([dict(measurement_group="Height", unit_system="Metric", measuring_range="50 mm")],
@@ -387,33 +390,34 @@ class TestCalibrationCertificate(IntegrationTestCase):
         instrument = self.make_instrument(device_model=model.name)
         procedure = frappe.get_doc(
             doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
-            device_types=[{"device_type": device.name}, {"device_type": self.device_type.name}],
         ).insert()
         standard = frappe.get_doc(
             doctype="Reference Standard", standard_name=frappe.generate_hash(length=12),
-            device_types=[{"device_type": device.name}],
         ).insert()
-        frappe.set_user(self.engineer)
-        options = get_device_reference_options(device.name)
-        self.assertEqual([r["name"] for r in options["calibration_procedure"]], [procedure.name])
-        self.assertEqual([r["name"] for r in options["reference_standard"]], [standard.name])
         values = dict(customer_instrument=instrument.name, calibration_procedure=None, reference_standard=None)
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Set a Calibration Procedure"):
+            self.make_certificate(**values).insert()
+        frappe.set_user("Administrator")
+        device.update(dict(calibration_procedure=procedure.name, reference_standard=standard.name)).save()
+        frappe.set_user(self.engineer)
+        defaults = get_device_reference_defaults(device.name)
+        self.assertEqual(defaults["calibration_procedure"], {"name": procedure.name, "label": procedure.procedure_name})
+        self.assertEqual(defaults["reference_standard"]["name"], standard.name)
         doc = self.make_certificate(**values).insert()
         self.assertEqual((doc.calibration_procedure, doc.reference_standard), (procedure.name, standard.name))
 
         frappe.set_user("Administrator")
         second = frappe.get_doc(
             doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
-            device_types=[{"device_type": device.name}],
         ).insert()
+        device.calibration_procedure = second.name
+        device.save()
         frappe.set_user(self.engineer)
-        with self.assertRaisesRegex(frappe.ValidationError, "Select a Calibration Procedure"):
-            self.make_certificate(**values).insert()
-        with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard is not assigned"):
-            self.make_certificate(**{**values, "calibration_procedure": second.name,
-                                     "reference_standard": self.method_standard.name}).insert()
-        self.assertEqual(self.make_certificate(**{**values, "calibration_procedure": second.name}).insert()
-                         .calibration_procedure, second.name)
+        with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard does not match"):
+            self.make_certificate(**{**values, "reference_standard": self.method_standard.name}).insert()
+        self.assertEqual(self.make_certificate(**values).insert().calibration_procedure, second.name)
+        self.assertEqual(doc.save().calibration_procedure, procedure.name)
 
     def test_instrument_is_required_for_new_certificates_but_not_legacy_amendments(self):
         frappe.set_user(self.engineer)
@@ -493,9 +497,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
             instrument.save()
 
     def test_device_reference_migration_preserves_issued_snapshots_and_backfills_links(self):
-        from osduo_calibration.patches.prepare_device_reference_selection import execute
+        from osduo_calibration.patches.prepare_device_reference_selection import execute as prepare
+        from osduo_calibration.patches.set_device_type_reference_defaults import execute
 
-        instrument = self.make_instrument(initial_due_date=add_days(nowdate(), 5))
+        device_type = frappe.get_doc(
+            doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12),
+            calibration_procedure=self.procedure.name, reference_standard=self.method_standard.name,
+        ).insert()
+        model = self.make_model([dict(measurement_group="Height", measuring_range="10 mm",
+                                      unit_system="Metric", mpe_base_um="2")], device_type=device_type.name)
+        instrument = self.make_instrument(device_model=model.name, initial_due_date=add_days(nowdate(), 5))
         legacy_procedure = frappe.get_doc(
             doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
         ).insert()
@@ -509,13 +520,23 @@ class TestCalibrationCertificate(IntegrationTestCase):
                                                          "reference_standard": legacy_standard.name})
         frappe.db.set_value(instrument.doctype, instrument.name,
                             {"instrument_title": None, "model_number": None, "has_issued_certificate": 0})
+        frappe.db.set_value(device_type.doctype, device_type.name,
+                            {"calibration_procedure": None, "reference_standard": None})
+        for name in (legacy_standard.name, self.method_standard.name):
+            frappe.get_doc(doctype="Calibration Device Applicability", parent=name, parenttype="Reference Standard",
+                           parentfield="device_types", device_type=device_type.name).db_insert()
+        prepare()
         execute()
+        device = device_type.reload()
+        self.assertEqual(device.calibration_procedure, legacy_procedure.name)
+        self.assertFalse(device.reference_standard)
+        device.calibration_procedure = self.procedure.name
+        device.save()
         execute()
-        for reference in (legacy_procedure, legacy_standard):
-            self.assertEqual([r.device_type for r in reference.reload().device_types], [self.device_type.name])
+        self.assertEqual(device.reload().calibration_procedure, self.procedure.name)
         instrument.reload()
         self.assertTrue(instrument.has_issued_certificate)
-        self.assertEqual(instrument.model_number, self.device_model.model)
+        self.assertEqual(instrument.model_number, model.model)
         issued.reload()
         self.assertEqual((issued.procedure_reference, issued.reference_method, issued.verification_token), snapshot)
 
@@ -581,10 +602,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
                          (recent.name, "Due in 0–7 Days", 7))
 
     def test_calibration_range_prints_without_changing_axis_calculations(self):
+        model = self.make_model([dict(measurement_group="Height", measuring_range="10 mm", unit_system="Metric",
+                                      mpe_base_um="2", mpe_divisor="20")])
         frappe.set_user(self.engineer)
-        draft = self.make_certificate()
+        draft = self.make_certificate(device_model=model.name)
         draft.results[0].calibration_range = "5 to 20 mm"
-        draft.results[0].mpe_divisor = "20"
         draft.insert()
         self.assertEqual(draft.readings[0].deviation_um, 1)
         self.assertEqual(DeviationPlot(draft.readings, draft.results[0]).bounds, [(10, 2.5)])
@@ -817,6 +839,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
     def test_axis_tables_accept_multiple_points_and_group_combinations(self):
         base = self.make_certificate()
         height = base.results[0].as_dict()
+        height["mpe_base_um"] = "2"
         reading = base.readings[0].as_dict()
         for values in (height, reading):
             values.pop("name", None)
@@ -842,6 +865,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(single.readings[0].deviation_um, 3.5)
 
     def test_explicit_axis_numbers_and_mixed_units(self):
+        from osduo_calibration.pdf_reference import reference_certificate_pdf
+
         quality = dict(mpe_base_um="20", uncertainty_um="1", coverage_factor="2", confidence_percent="95",
                        calibration_master=self.master)
 
@@ -857,16 +882,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 dict(axis_number=1, measurement_group="X Axis", unit_system="Inches", measuring_range="0–20 in",
                      calibration_range="10", least_count="0.00001 in", **quality),
             ],
-            readings=[reading("1", "1.000004", "0.000001"), reading("2", "2.000008", "0.000001")],
+            readings=[reading("1", "1.000004", "0.000001"), reading("2", "2.000008", "0.000000996")],
             axis_2_readings=[{**reading("10", "10.003"), "combination": "4 + 6"}],
         )
         by_axis = {row.axis_number: row for row in doc.results}
-        self.assertEqual((by_axis[1].minimum_um, by_axis[1].maximum_um, by_axis[1].span_um), (3, 7, 4))
+        self.assertEqual((by_axis[1].minimum_um, by_axis[1].maximum_um, by_axis[1].span_um), (3, 7.004, 4.004))
         self.assertEqual(by_axis[2].maximum_um, 3)
         self.assertEqual(doc.readings[0].average_mm, 1.000004)
         pdf = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify")))
         text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
-        for label in ("Series 3 (in)", "Series 3 (mm)", "3.000 µin", "3.00 µm", "1.00000", self.standard,
+        for label in ("Series 3 (in)", "Series 3 (mm)", "3.00 µin", "4.00 µin", "3.00 µm", "1.00000", self.standard,
                       "Calibration Master", self.procedure.procedure_name, self.method_standard.standard_name,
                       "Axis Measuring Range 0–20 in", "Axis Least Count 0.00001 in", "Calibration Range 10 in",
                       "Axis Measuring Range 400 mm", "Calibration Range 50–400 mm", "Axis Least Count 0.0001 mm",
@@ -874,6 +899,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertIn(label, text)
         for invalid in ("0–20 in in", "0.00001 in in", "1.2 + L / 300 mm", "Slip Combi"):
             self.assertNotIn(invalid, text)
+        for renderer in (certificate_pdf, reference_certificate_pdf):
+            def render_text():
+                return " ".join(" ".join(page.extract_text().split()) for page in
+                                PdfReader(BytesIO(renderer(doc, "https://example.test/verify"))).pages)
+
+            self.assertIn("4.00 µin", render_text())
+            self.assertNotIn("4.004 µin", render_text())
+            doc.error_display_precision_v2 = 0  # Simulate a previously issued mixed-unit certificate.
+            self.assertIn("4.004 µin", render_text())
+            doc.error_display_precision_v2 = 1
 
     def test_reference_preview_is_a_separate_issued_pdf_with_the_same_data(self):
         from osduo_calibration.pdf_reference import reference_certificate_pdf
@@ -1318,6 +1353,38 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual([r.calibration_range for r in populated.results], ["0–150 mm", "0–6 in"])
         self.assertFalse(populated.readings)
         self.assertFalse(populated.results[0].calibration_master)
+
+    def test_model_mpe_copies_by_axis_and_preserves_saved_limits(self):
+        model = self.make_model([
+            dict(axis_no=2, measurement_group="X Axis", unit_system="Inches", measuring_range="10 in", mpe_base_um="7"),
+            dict(axis_no=1, measurement_group="Height", unit_system="Metric", measuring_range="50 mm",
+                 mpe_base_um="2", mpe_divisor="30"),
+        ])
+        model.axis_configurations[0].mpe_divisor = "0"
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 2:.*divisor"):
+            model.save()
+        model.reload()
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        doc = self.make_certificate(customer_instrument=instrument.name, device_model=model.name, readings=[], results=[
+            dict(axis_number=axis, uncertainty_um="1", mpe_base_um="99", mpe_divisor="100")
+            for axis in (1, 2)
+        ]).insert()
+
+        def limits(doc):
+            return [(row.mpe_base_um, row.mpe_divisor or None) for row in doc.results]
+
+        self.assertEqual(limits(doc), [("2", "30"), ("7", None)])
+        frappe.set_user("Administrator")
+        model.axis_configurations[1].mpe_base_um = "5"
+        model.save()
+        frappe.set_user(self.engineer)
+        doc.results[0].mpe_base_um = "99"
+        self.assertEqual(limits(doc.save().reload()), [("2", "30"), ("7", None)])
+        fresh = self.make_certificate(customer_instrument=instrument.name, device_model=model.name, readings=[], results=[
+            dict(axis_number=axis, uncertainty_um="1") for axis in (1, 2)
+        ]).insert()
+        self.assertEqual(limits(fresh), [("5", "30"), ("7", None)])
 
     def test_traceability_migration_numbers_legacy_axes_and_keeps_workflow_idempotent(self):
         from osduo_calibration.install import WORKFLOW
