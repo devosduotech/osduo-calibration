@@ -24,9 +24,10 @@ the **Calibration** workspace. Engineers select existing records on certificates
 | **Device Types** | Store the Procedure, Reference Standard, approved Expanded Uncertainty for each unit system, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
 | **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and axis settings, including **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
+| **Measurement Groups** | Choose a site-specific label, a Length or Squareness calculation method, and whether an MPE Constant is required. Select an enabled group on each Model axis. |
 | **Calibration Procedures** | Maintain procedures for selection on Device Types. The selected procedure supplies the certificate's **Procedure Reference**. |
 | **Reference Standards** | Maintain standards for selection on Device Types. The standard is displayed on each certificate axis and is separate from its Calibration Master. |
-| **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
+| **Calibration Masters** | Use one or more per axis. Each stores the unit system, nominal sizes and signed self-errors, serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
 New catalog records use these default series followed by a five-digit counter:
 `CAL-DVT-` (Device Type), `CAL-MDL-` (Model), `CAL-DIS-` (Discipline),
@@ -46,11 +47,13 @@ for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
 Frontal Squareness require a constant before approval. A Model
 needs a Brand and one or two supported axes to be selected on a new certificate.
 For a two-axis certificate, set **Measuring Axes** to `2` and configure two
-rows numbered `1` and `2`. Each row needs **Metric** or **Inches** and a
-supported **Measurement Group**: **Height**, **Frontal Squareness**,
-**X Axis**, or **Z Axis**. Catalog-only labels such as External or Depth are
-not valid certificate groups. If selection fails, check the Model linked on
-the selected Customer Instrument rather than the Customer master.
+rows numbered `1` and `2`. Each row needs **Metric** or **Inches** and an enabled
+**Measurement Group**. The supplied groups are **Height**, **Frontal Squareness**,
+**X Axis**, and **Z Axis**. To use a custom label such as External or Depth,
+create it in **Measurement Groups** and select its calculation method. Use
+**Length** for three-reading length deviation or **Squareness** for one reading
+in the axis error unit. If selection fails, check the Model linked on
+the Customer Instrument rather than the Customer master.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
 axis setup and A4 axis sections, not in the Instrument header.
@@ -102,8 +105,14 @@ Each nominal size must be unique within the master, whether direct or combined.
    Reference**, **Reference Standard**, and **Expanded Uncertainty** copied
    from the Device Type. Configure the approved uncertainty in **µm** for
    Metric axes and **µin** for Inches axes; the app does not convert between
-   them. Select a **Calibration Master** and enter the approved coverage
-   factor and confidence level per axis.
+   them. Select a primary **Calibration Master** and enter the approved coverage
+   factor and confidence level per axis. To use more than one Master on an
+   axis, click **Add Calibration Master** below **Measurement Axes, Reference
+   and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
+   number, select another Master, open the row, and click **Load Readings**.
+   Each loaded reading retains its source; all readings on the axis contribute
+   to one result summary. The issued PDF lists each Master and identifies the
+   reading sources on axes that use the additional table.
    The Model supplies the read-only MPE Constant and Divisor for each axis.
    Updating the Model does not replace limits already saved on a certificate.
    Switching models replaces both axes' setup and resets the calibration
@@ -111,17 +120,19 @@ Each nominal size must be unique within the master, whether direct or combined.
    they are cleared. Cancelling keeps the prior model and readings.
 4. Enter measured values in **Axis 1 Readings**, and in **Axis 2 Readings**
    if the device has two axes. Nominal Size, Self Error, and Combination are
-   read-only on the certificate. Enter the three measured series in the axis's
-   length unit (mm or in). For Frontal Squareness, enter the measured value in the error
+   read-only on the certificate. Desk displays Self Error in µm (Metric) or
+   µin (Inches) to two decimals. On the Calibration Master, edit **Self Error
+   Input** in mm or inches as before; the converted display does not change
+   the stored input or the calculation. Enter the three measured series in the axis's
+   length unit (mm or in). For groups that use Squareness, enter the measured value in the error
    unit in **Series 1** and leave **Series 2** and **Series 3** blank. Saved
     readings are never converted automatically. Selecting a **Calibration
     Master** fills an empty axis automatically when the units match and the
     master has valid traceability and usable dates. It copies nominal sizes,
     signed self-errors, and combination labels, but not measured series.
-    Existing readings are never overwritten. Clear the axis readings before
-    switching masters, or clear and reselect the same master to reload it.
-    Master traceability is retained for the A4 PDF without extra fields in
-    the axis setup. In the
+    Existing readings are never overwritten. Clear readings from a Master
+    before removing or replacing that assignment. To reload an additional
+    Master, remove only its readings and use **Load Readings** again. In the
    master catalog itself, clear saved master readings before
    changing their unit system; the app never converts stored readings
    automatically. You can save an incomplete Draft and finish the measured
@@ -129,7 +140,7 @@ Each nominal size must be unique within the master, whether direct or combined.
    must be complete to submit for approval or issue.
 5. Average and deviation update while you enter readings and are recalculated
    on save. Before **Submit for Approval** and again at **Approve & Issue**,
-   each axis's master must have a certificate number, calibration date, and
+   every assigned Master must have a certificate number, calibration date, and
    next due date. The certificate's **Calibration Date** must fall within
     the master's date range, including both dates. The master must also still
     be usable today. If the master certificate
@@ -206,6 +217,9 @@ Each nominal size must be unique within the master, whether direct or combined.
   error inputs and returns affected pending certificates to Draft. Check the
   self error sign against the source before resubmitting, especially if the draft
   was converted by the earlier addition-based release.
+- The Measurement Group catalog links the four supplied legacy group names.
+  For other labels, select an approved catalog group on the Model axis.
+  Existing certificates retain their recorded measurement groups and calculations.
 - The catalogs update copies old axis references to Calibration Masters and
   converts existing procedure and method text into selectable records. Open
    certificates are linked to those records. Complete missing traceability and

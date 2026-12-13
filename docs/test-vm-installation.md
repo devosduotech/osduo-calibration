@@ -107,9 +107,11 @@ new branding.
    another type. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows, using axis numbers **1**
-   and **2** for a two-axis Model. Certificate
-   Measurement Groups are **Height**, **Frontal Squareness**, **X Axis**, and
-   **Z Axis**; each row needs **Metric** or **Inches**. Enter Measuring
+   and **2** for a two-axis Model. Select an enabled **Measurement Group**
+   and **Metric** or **Inches** on each row. Create a custom group in the
+   Calibration workspace with a **Length** or **Squareness** method and select
+   it on the Model. After migration, map any other legacy labels explicitly;
+   the four original group labels link automatically. Enter Measuring
    Range, Least Count, Thermal Expansion Coefficient, MPE Constant and optional
    MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
@@ -117,7 +119,9 @@ new branding.
    the default series IDs listed in the [README](../README.md#set-up-the-calibration-catalogs).
    Prepare two Calibration Masters with
    appropriate test values, one Metric and one Inches. Add nominal sizes and
-   signed self-errors to their Master Readings. Set a certificate number,
+   signed self-errors to their Master Readings. Verify the read-only Self Error
+   display uses two decimal places in µm or µin while the editable input
+   retains its original mm or inch value. Set a certificate number,
    calibration date, and next due date covering both today and the test's
    calibration date. Check **Enabled & Usable for Calibration** with a due date
    of today, a past date, and no date. Add a combination row using two distinct
@@ -141,14 +145,20 @@ new branding.
    clear them before switching instruments. Verify Procedure Reference,
    Reference Standard, and the corresponding µm or µin Expanded Uncertainty
    fill from the Device Type on each axis and are read-only. Select a
-   Calibration Master for each numbered axis.
+   Calibration Master for each numbered axis. Click **Add Calibration Master**
+   below the Model-controlled results table and verify it opens a row in
+   **Additional Calibration Masters**, not another result row. Choose a
+   different Master for the same axis and click **Load Readings**. Confirm both sets of readings remain, each
+   identifies its source, and the summary combines them. Reject a duplicate
+   assignment and removing a Master with readings still attached to it.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
    Select a usable Calibration Master and verify the empty axis fills
    automatically, including any combination labels. Confirm expired masters
    are unavailable and switching a master with existing readings or selecting
    one with mismatched units is rejected. Verify Nominal Size and Self Error
-   cannot be edited but measured series can. Save a draft with a missing measured series
+   cannot be edited but measured series can. On both axes, confirm Self Error
+   displays two decimals in the appropriate error unit. Save a draft with a missing measured series
    and confirm the partial row stays out of results and blocks submission for
    approval. Complete the measured series and test mixed-unit axes. Confirm the
    display uses four decimals for mm, five for inches, and two for measured

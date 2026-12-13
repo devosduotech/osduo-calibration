@@ -5,6 +5,9 @@ HEIGHT = "Height"
 SQUARENESS = "Frontal Squareness"
 AXES = ("X Axis", "Z Axis")
 GROUPS = (HEIGHT, SQUARENESS, *AXES)
+LENGTH_METHOD = "Length"
+SQUARENESS_METHOD = "Squareness"
+METHODS = (LENGTH_METHOD, SQUARENESS_METHOD)
 METRIC = "Metric"
 INCHES = "Inches"
 # Older certificates have no Unit System and were always measured in metric.
@@ -39,7 +42,7 @@ def reading_values(row, group, unit_system=METRIC, *, allow_incomplete=False):
         raise ValueError("Nominal position must be zero or greater.")
     correction = read(row.self_error_length, "Self error", places=14)
     first = read(row.series_1, "Series 1 / measured squareness")
-    if group == SQUARENESS:
+    if group in (SQUARENESS, SQUARENESS_METHOD):
         if row.series_2 not in (None, "") or row.series_3 not in (None, ""):
             raise ValueError("Enter the measured squareness in Series 1 and clear Series 2 and 3.")
         # Squareness Series 1 remains in the axis's error unit.
@@ -54,6 +57,15 @@ def reading_values(row, group, unit_system=METRIC, *, allow_incomplete=False):
     average = (first + second + third) / 3
     deviation = average - position - correction
     return position, average, deviation * UNITS[unit_system][2]
+
+
+def calculation_method(result):
+    # Historical issued rows have only the standard group label.
+    return result.get("calculation_method") or (SQUARENESS_METHOD if result.measurement_group == SQUARENESS else LENGTH_METHOD)
+
+
+def requires_mpe(result):
+    return result.group_requires_mpe if result.get("calculation_method") else result.measurement_group in (HEIGHT, SQUARENESS)
 
 
 def legacy_self_error_in_length(value, unit_system):

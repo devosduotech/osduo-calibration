@@ -317,11 +317,19 @@
    "options": "Calibration Traceability"
   },
   {
+   "fieldname": "additional_masters",
+   "label": "Additional Calibration Masters",
+   "fieldtype": "Table",
+   "options": "Calibration Axis Master",
+   "depends_on": "eval:doc.docstatus === 0 || !!doc.additional_masters?.length",
+   "description": "Add another Master to Axis 1 or 2. Open its row and use Load Readings. Results are still summarized once per axis."
+  },
+  {
    "fieldname": "results",
     "label": "Measurement Axes, Reference and Results",
    "fieldtype": "Table",
    "reqd": 1,
-    "description": "Use one row per measuring axis. Axis No. matches the readings table. Choose the measurement group, unit system, and reference standard for each axis.",
+   "description": "The Model supplies one result row per axis. Use Add Calibration Master for another Master on an existing axis.",
    "options": "Calibration Result"
   },
   {
@@ -643,6 +651,7 @@
   "report_notes",
   "readings_section",
   "results",
+  "additional_masters",
   "readings",
   "axis_2_readings",
   "traceability",

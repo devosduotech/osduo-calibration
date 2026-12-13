@@ -20,7 +20,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    INCHES, METRIC, SQUARENESS, UNITS, error_precision, mpe_values, report_precision,
+    INCHES, METRIC, SQUARENESS_METHOD, UNITS, calculation_method, error_precision, mpe_values, report_precision,
 )
 
 FONT_DIR = Path(__file__).with_name("fonts")
@@ -207,16 +207,34 @@ def result_text(result, show_row_unit=False, current_format=False, metrology=Fal
     ]
 
 
+def axis_masters(doc, result):
+    primary = [result] if result.calibration_master or result.master_name_snapshot else []
+    return primary + [row for row in (doc.get("additional_masters") or []) if row.axis_number == result.axis_number]
+
+
+def master_key(index):
+    return f"M{index}"
+
+
 def reference_table(doc, current_format, build_table=table):
     results = sorted(doc.results, key=lambda row: row.axis_number)
-    if any(row.master_name_snapshot for row in results):
+    snapshots = [
+        (f"{axis_label(result)} · {master_key(index)}" if len(assignments) > 1 or assignment is not result
+         else axis_label(result), assignment)
+        for result in results
+        for assignments in (axis_masters(doc, result),)
+        for index, assignment in enumerate(assignments, 1) if assignment.master_name_snapshot
+    ]
+    if snapshots and not doc.get("additional_masters"):
+        snapshots = [(axis_label(row), row) for row in results]
+    if snapshots:
         return build_table(
             ["Measurement Axis", "Calibration Master", "Certificate No.", "Master Validity"],
-            [(axis_label(row),
+            [(label,
               (row.master_name_snapshot or "") + (f"\nSerial No.: {row.master_serial_no_snapshot}" if row.master_serial_no_snapshot else ""),
               row.master_certificate_no_snapshot,
               f"Calibrated: {pdf_date(row.master_calibration_date_snapshot)}\nNext Due: {pdf_date(row.master_next_due_date_snapshot)}")
-             for row in results],
+             for label, row in snapshots],
             [WIDTH * x for x in (.19, .28, .26, .27)],
         )
     standards = [(axis_label(row), row.reference_standard_name) for row in results if row.reference_standard_name]
@@ -266,6 +284,16 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     else:
         readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
     readings = sorted(readings, key=lambda row: float(row.nominal_mm))
+    assignments = axis_masters(doc, result)
+    show_source = any(row is not result for row in assignments)
+    keys = {row.calibration_master: master_key(index) for index, row in enumerate(assignments, 1)}
+
+    def reading_source(row):
+        return (keys.get(row.source_calibration_master or result.calibration_master, ""),) if show_source else ()
+
+    source_header = ["Master"] if show_source else []
+    source_width = [WIDTH * .09] if show_source else []
+    available_width = WIDTH - sum(source_width)
     elements = []
     specifications = [
         (label, value) for label, value in (
@@ -281,27 +309,27 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     elements.append(DeviationPlot(readings, result, metrology, error_display_v2=error_display_v2))
     if result.mpe_base_um not in (None, ""):
         elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
-    if result.measurement_group == SQUARENESS:
+    if calculation_method(result) == SQUARENESS_METHOD:
         elements.append(build_table(
             [f"Height ({length_unit})", f"Master Self Error ({reading_error_unit})",
-             f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})"],
+             f"Measured Squareness ({error_unit})", f"Squareness Error ({reading_error_unit})", *source_header],
             [(shown(r.nominal_mm), self_error(r), shown(r.series_1, error_places),
-              deviation(r)) for r in readings],
-            [WIDTH / 4] * 4,
+              deviation(r), *reading_source(r)) for r in readings],
+            [available_width / 4] * 4 + source_width,
         ))
     else:
         average_precision = (length_display_precision if length_readings or error_display_v2
                              else (8 if unit_system == INCHES else 5))
-        combination_width = WIDTH * .14 if metrology else WIDTH / 8
+        combination_width = available_width * .14 if metrology else available_width / 8
         elements.append(build_table(
             [f"{'Nominal Size' if metrology else 'Nominal'} ({length_unit})",
              f"Self Error ({reading_error_unit})", f"Series 1 ({length_unit})",
              f"Series 2 ({length_unit})", f"Series 3 ({length_unit})", f"Average ({length_unit})",
-             f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination"],
+             f"Deviation ({reading_error_unit})", "Combination" if metrology else "Slip Combination", *source_header],
             [(shown(r.nominal_mm), self_error(r), shown(r.series_1), shown(r.series_2), shown(r.series_3),
               fixed(r.average_mm, average_precision) if metrology else f"{r.average_mm:.{average_precision}f}",
-              deviation(r), r.combination) for r in readings],
-            [(WIDTH - combination_width) / 7] * 7 + [combination_width],
+              deviation(r), r.combination, *reading_source(r)) for r in readings],
+            [(available_width - combination_width) / 7] * 7 + [combination_width] + source_width,
         ))
     return elements
 

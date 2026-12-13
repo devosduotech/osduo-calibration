@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 
+from osduo_calibration.measurement_groups import seed_measurement_groups
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
 )
@@ -13,6 +14,7 @@ RETURN_TRANSITION = {"state": PENDING, "action": RETURN, "next_state": DRAFT, "a
 
 def setup_calibration():
     ensure_workflow()
+    seed_measurement_groups()
     position_workspace()
 
 

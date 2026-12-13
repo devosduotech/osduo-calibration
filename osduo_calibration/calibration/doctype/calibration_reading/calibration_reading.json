@@ -60,10 +60,9 @@
   },
   {
    "fieldname": "source_calibration_master",
-   "label": "Loaded From Calibration Master",
+   "label": "Calibration Master Source",
    "fieldtype": "Link",
    "options": "Calibration Master",
-   "hidden": 1,
    "read_only": 1
   },
   {

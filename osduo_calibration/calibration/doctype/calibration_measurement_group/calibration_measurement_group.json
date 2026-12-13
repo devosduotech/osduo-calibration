@@ -1,0 +1,23 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Measurement Group",
+ "module": "Calibration",
+ "autoname": "field:group_name",
+ "title_field": "group_name",
+ "show_title_field_in_link": 1,
+ "search_fields": "group_name",
+ "field_order": ["group_name", "calculation_method", "requires_mpe", "disabled"],
+ "fields": [
+  {"fieldname": "group_name", "label": "Group Name", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "calculation_method", "label": "Calculation Method", "fieldtype": "Select",
+   "options": "\nLength\nSquareness", "reqd": 1, "in_list_view": 1,
+   "description": "Length uses the average of three series. Squareness uses one reading in the axis error unit."},
+  {"fieldname": "requires_mpe", "label": "Require MPE Constant", "fieldtype": "Check"},
+  {"fieldname": "disabled", "label": "Disabled", "fieldtype": "Check"}
+ ],
+ "permissions": [
+  {"role": "Calibration Engineer", "read": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "System Manager", "read": 1, "create": 1, "write": 1}
+ ]
+}

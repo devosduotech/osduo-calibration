@@ -210,6 +210,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(shortcuts["Reference Standards"].link_to, "Reference Standard")
         self.assertEqual(shortcuts["Calibration Masters"].link_to, "Calibration Master")
         self.assertEqual(shortcuts["Calibration Procedures"].link_to, "Calibration Procedure")
+        self.assertEqual(shortcuts["Measurement Groups"].link_to, "Calibration Measurement Group")
         for label, field, value in (
             ("Pending Approval", "workflow_state", PENDING),
             ("Issued Certificates", "docstatus", 1),
@@ -242,7 +243,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             elif field.fieldtype == "Table":
                 self.assertEqual(columns, 1, field.fieldname)
                 tables.add(field.fieldname)
-        self.assertEqual(tables, {"readings", "axis_2_readings", "results", "traceability"})
+        self.assertEqual(tables, {"readings", "axis_2_readings", "results", "additional_masters", "traceability"})
         axes_meta = frappe.get_meta("Calibration Result")
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
@@ -1357,6 +1358,80 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.set("readings", [])
         draft.save()
         self.assertEqual(draft.reload().results[0].calibration_master, other.name)
+
+    def test_additional_masters_preserve_provenance_and_share_an_axis_summary(self):
+        from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+
+        other = frappe.get_doc(
+            doctype="Calibration Master", master_name="Additional master " + frappe.generate_hash(length=8),
+            unit_system="Metric", certificate_number="ADDITIONAL-CERT",
+            calibration_date=add_days(nowdate(), -2), next_due_date=add_days(nowdate(), 10),
+            readings=[dict(nominal_size="10", self_error="0.002")],
+        ).insert()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate()
+        template = get_axis_readings(other.name, "Metric")
+        draft.append("additional_masters", dict(axis_number=1, calibration_master=other.name,
+                                                loaded_master_cert_no=template["certificate_number"],
+                                                loaded_master_cal_date=template["calibration_date"]))
+        loaded = draft.append("readings", dict(template["readings"][0], series_1="10.006",
+                                               series_2="10.006", series_3="10.006"))
+        loaded.self_error_length = "0"
+        with self.assertRaisesRegex(frappe.ValidationError, "from the selected Calibration Master"):
+            draft.insert()
+        loaded.self_error_length = "0.002"
+        draft.append("additional_masters", dict(axis_number=1, calibration_master=self.master))
+        with self.assertRaisesRegex(frappe.ValidationError, "once per axis"):
+            draft.insert()
+        draft.remove(draft.additional_masters[-1])
+        draft.insert().reload()
+        result = draft.results[0]
+        self.assertEqual((len(draft.results), result.minimum_um, result.maximum_um, result.span_um), (1, 1, 4, 3))
+        self.assertEqual(draft.readings[1].source_calibration_master, other.name)
+        draft.set("additional_masters", [])
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear the saved readings for Axis 1"):
+            draft.save()
+        self.action(draft.reload(), SEND, self.engineer)
+        frappe.db.set_value(other.doctype, other.name, "certificate_number", "DIFFERENT-REVISION")
+        with self.assertRaisesRegex(frappe.ValidationError, "revision for Axis 1 has changed"):
+            self.action(draft.reload(), ISSUE, self.manager)
+        frappe.db.set_value(other.doctype, other.name, "certificate_number", "ADDITIONAL-CERT")
+        issued = self.action(draft.reload(), ISSUE, self.manager)
+        self.assertEqual(issued.additional_masters[0].master_certificate_no_snapshot, "ADDITIONAL-CERT")
+        frappe.db.set_value(other.doctype, other.name, "master_name", "Changed after issue")
+        pdf = PdfReader(BytesIO(certificate_pdf(issued.reload(), "https://example.test/verify")))
+        results = " ".join(pdf.pages[1].extract_text().split())
+        self.assertIn("ADDITIONAL-CERT", results)
+        self.assertIn(other.master_name, results)
+        self.assertNotIn("Changed after issue", results)
+        self.assertIn("M2", pdf.pages[2].extract_text())
+
+    def test_custom_group_copies_calculation_method_and_keeps_saved_setup(self):
+        frappe.set_user(self.manager)
+        label = "Parallelism " + frappe.generate_hash(length=6)
+        group = frappe.get_doc(doctype="Calibration Measurement Group", group_name=label,
+                               calculation_method="Squareness", requires_mpe=0).insert()
+        model = self.make_model([dict(measurement_group_link=group.name, unit_system="Metric", measuring_range="50 mm")])
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        values = dict(device_model=model.name, customer_instrument=instrument.name,
+                      readings=[dict(nominal_mm="10", self_error_length="0.001", series_1="5")])
+        draft = self.make_certificate(**values).insert()
+        self.assertEqual((draft.results[0].measurement_group, draft.results[0].calculation_method,
+                          draft.readings[0].deviation_um), (label, "Squareness", 4))
+        frappe.set_user(self.manager)
+        group.calculation_method = "Length"
+        group.requires_mpe = 1
+        group.save()
+        self.action(draft, SEND, self.engineer)
+        issued = self.action(draft, ISSUE, self.manager)
+        self.assertEqual((issued.results[0].calculation_method, issued.readings[0].deviation_um), ("Squareness", 4))
+        pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        self.assertIn("Measured Squareness", pdf.pages[2].extract_text())
+        frappe.set_user(self.engineer)
+        fresh = self.make_certificate(**values).insert()
+        self.assertEqual((fresh.results[0].calculation_method, fresh.results[0].group_requires_mpe), ("Length", 1))
+        self.assertIsNone(fresh.readings[0].deviation_um)
 
     def test_incomplete_draft_rows_are_excluded_and_block_both_workflow_steps(self):
         frappe.set_user(self.engineer)

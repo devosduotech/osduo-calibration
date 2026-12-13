@@ -7,22 +7,24 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.model.document import Document
 from frappe.model.naming import get_default_naming_series, make_autoname, validate_name
-from frappe.utils import add_days, add_years, get_fullname, getdate, nowdate
+from frappe.utils import add_days, add_years, cint, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
 from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import (
-    GROUPS, HEIGHT, METRIC, SQUARENESS, UNITS, decimal_value, legacy_self_error_in_length,
-    error_precision, mpe_values, reading_values, summary,
+    GROUPS, METHODS, METRIC, UNITS, calculation_method, decimal_value, legacy_self_error_in_length,
+    error_precision, mpe_values, reading_values, requires_mpe, summary,
 )
 from osduo_calibration.device_catalog import (
-    MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model, get_certificate_model_setup,
+    MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model,
+    get_certificate_model_setup,
 )
 from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, UNCERTAINTY_FIELDS,
     read_device_type, read_reference,
 )
 from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
+from osduo_calibration.measurement_groups import model_group_snapshot
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
     require_role, require_workflow_action,
@@ -146,6 +148,16 @@ class CalibrationCertificate(Document):
             {reading.name: reading for table in READINGS_BY_AXIS.values() for reading in previous.get(table)}
             if previous else {}
         )
+        additional = self.additional_masters_by_axis()
+        old_additional = previous.additional_masters_by_axis() if previous_setup else {}
+        master_names = {row.calibration_master for row in self.results if row.calibration_master}
+        master_names.update(name for assignments in additional.values() for name in assignments)
+        # Certificates can share masters across axes. Acquire all issuance
+        # locks in the same order even if axes or assignment rows are reversed.
+        masters = {name: frappe.get_doc("Calibration Master", name, for_update=approving)
+                   for name in sorted(master_names)}
+        for master in masters.values():
+            master.check_permission("read")
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
             if axis in axes or not 1 <= axis <= self.measuring_axes:
@@ -157,47 +169,32 @@ class CalibrationCertificate(Document):
             if row.unit_system not in UNITS:
                 frappe.throw(_("Select Metric or Inches for Axis {0}.").format(axis))
             table = READINGS_BY_AXIS[axis]
+            readings = self.get(table)
             new_readings = []
-            for reading in self.get(table):
+            for reading in readings:
                 old_reading = saved_readings.get(reading.name)
                 if old_reading:
                     if any((reading.get(field) or "") != (old_reading.get(field) or "") for field in REFERENCE_READING_FIELDS):
                         frappe.throw(_("Axis {0}: Nominal Size, Self Error, and Combination are read-only. "
-                                       "Clear and reload the readings from the Calibration Master.").format(axis))
+                                           "Clear and reload the readings from the Calibration Master.").format(axis))
+                    if ((old_reading.source_calibration_master or "") != (reading.source_calibration_master or "")
+                            or old_reading.parentfield != table):
+                        frappe.throw(_("Clear the saved readings for Axis {0} before changing their master source or axis.")
+                                     .format(axis))
                 else:
                     new_readings.append(reading)
             old_setup = previous_setup.get(axis)
-            if old_setup and previous.get(table) and self.get(table):
+            if old_setup and previous.get(table) and readings:
                 if (old_setup.unit_system or METRIC) != row.unit_system:
                     frappe.throw(_(
                         "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
                     ).format(axis))
-                saved_names = {reading.name for reading in previous.get(table)}
+                saved_names = {reading.name for reading in previous.get(table) if not reading.source_calibration_master}
                 if (old_setup.calibration_master and old_setup.calibration_master != row.calibration_master
-                        and any(reading.name in saved_names for reading in self.get(table))):
+                        and any(reading.name in saved_names for reading in readings)):
                     frappe.throw(_("Clear the saved readings for Axis {0} before changing its Calibration Master.").format(axis))
-                saved_sources = {reading.name: reading.source_calibration_master for reading in previous.get(table)
-                                 if reading.source_calibration_master}
-                if any(reading.name in saved_sources and reading.source_calibration_master != saved_sources[reading.name]
-                       for reading in self.get(table)):
-                    frappe.throw(_("Clear the saved readings for Axis {0} before changing their master source.").format(axis))
-            if any(reading.source_calibration_master and reading.source_calibration_master != row.calibration_master
-                   for reading in self.get(table)):
-                frappe.throw(_("Axis {0} has readings loaded from another Calibration Master. Clear them before changing the master.").format(axis))
-            loaded = any(reading.source_calibration_master for reading in self.get(table))
-            if not loaded:
-                row.loaded_master_cert_no = row.loaded_master_cal_date = None
-            if old_setup and (
-                old_setup.loaded_master_cert_no != row.loaded_master_cert_no
-                or str(old_setup.loaded_master_cal_date or "") != str(row.loaded_master_cal_date or "")
-            ):
-                saved_loaded = {reading.name for reading in previous.get(table) if reading.source_calibration_master}
-                if saved_loaded.intersection(reading.name for reading in self.get(table)):
-                    frappe.throw(_("Clear and reload the readings for Axis {0} before changing the recorded master revision.").format(axis))
-            for field in MASTER_SNAPSHOT_FIELDS:
-                row.set(field, None)
             try:
-                if group not in GROUPS:
+                if not (row.calculation_method or group in GROUPS) or calculation_method(row) not in METHODS:
                     raise ValueError("Choose a valid measurement group.")
                 if decimal_value(row.uncertainty_um, "Expanded uncertainty") <= 0:
                     raise ValueError("Expanded uncertainty must be greater than zero.")
@@ -208,30 +205,90 @@ class CalibrationCertificate(Document):
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Result row {0}: {1}").format(row.idx, str(error)))
-            row.reference_standard_name = None
-            if row.calibration_master:
-                master = frappe.get_doc("Calibration Master", row.calibration_master, for_update=approving)
-                master.check_permission("read")
-                if master.readings and master.unit_system not in UNITS:
-                    frappe.throw(_("The Calibration Master for Axis {0} has readings but no valid unit system.").format(axis))
-                if master.unit_system and master.unit_system != row.unit_system:
-                    frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
-                if master.readings and new_readings and not (self.is_new() and self.amended_from):
-                    self.validate_new_reference_readings(master, new_readings, axis)
-                row.reference_standard_name = master.master_name
-                if approving:
-                    self.validate_master_traceability(row, master, loaded)
-                    if self.docstatus == 1:
-                        for field, master_field in MASTER_SNAPSHOT_FIELDS.items():
-                            row.set(field, master.get(master_field))
-                master.require_usable_for_calibration()
-            deviations = self.calculate_readings(axis, group, row.unit_system)
+            self.validate_axis_masters(row, additional.get(axis, {}), old_setup, old_additional.get(axis, {}),
+                                       readings, new_readings, saved_readings, masters, approving)
+            deviations = self.calculate_readings(axis, row)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations, error_precision(row.unit_system))))
                 if deviations else (None, None, None)
             )
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
+
+    def additional_masters_by_axis(self):
+        assignments = {}
+        for row in self.additional_masters:
+            axis = cint(row.axis_number)
+            if not 1 <= axis <= self.measuring_axes or not row.calibration_master:
+                frappe.throw(_("Additional Master row {0}: select a Calibration Master and a configured Axis No.")
+                             .format(row.idx))
+            axis_masters = assignments.setdefault(axis, {})
+            if row.calibration_master in axis_masters:
+                frappe.throw(_("Select each Calibration Master only once per axis (Axis {0}).").format(axis))
+            axis_masters[row.calibration_master] = row
+        return assignments
+
+    def validate_axis_masters(self, row, additional, old_setup, old_additional, readings, new_readings,
+                              saved_readings, masters, approving):
+        axis, primary = row.axis_number, row.calibration_master
+        assignments = dict(additional)
+        previous = dict(old_additional)
+        if primary:
+            if primary in assignments:
+                frappe.throw(_("Select each Calibration Master only once per axis (Axis {0}).").format(axis))
+            assignments[primary] = row
+        if old_setup and old_setup.calibration_master:
+            previous[old_setup.calibration_master] = old_setup
+        row.reference_standard_name = None
+        for field in MASTER_SNAPSHOT_FIELDS:
+            row.set(field, None)
+        if not primary:
+            row.loaded_master_cert_no = row.loaded_master_cal_date = None
+        for reading in readings:
+            source = reading.source_calibration_master
+            if source and source not in assignments:
+                if reading.name in saved_readings:
+                    frappe.throw(_("Clear the saved readings for Axis {0} before removing or changing their Calibration Master.")
+                                 .format(axis))
+                frappe.throw(_("Axis {0} has readings loaded from another Calibration Master. "
+                               "Clear those readings before removing or changing their master.").format(axis))
+            if not source and not primary and additional:
+                frappe.throw(_("Axis {0} has readings without a Calibration Master source. "
+                               "Select a primary Master or replace those readings with readings loaded from their Master.")
+                             .format(axis))
+
+        # Track revisions per assignment rather than per axis.
+        for name in sorted(assignments):
+            assignment = assignments[name]
+            old = previous.get(name)
+            loaded = [reading for reading in readings if reading.source_calibration_master == name]
+            if not loaded:
+                assignment.loaded_master_cert_no = assignment.loaded_master_cal_date = None
+            if old and any(reading.name in saved_readings for reading in loaded) and (
+                old.loaded_master_cert_no != assignment.loaded_master_cert_no
+                or str(old.loaded_master_cal_date or "") != str(assignment.loaded_master_cal_date or "")
+            ):
+                frappe.throw(_("Clear and reload the readings for Axis {0} before changing the recorded master revision.")
+                             .format(axis))
+            for field in MASTER_SNAPSHOT_FIELDS:
+                assignment.set(field, None)
+            master = masters[name]
+            if master.readings and master.unit_system not in UNITS:
+                frappe.throw(_("The Calibration Master for Axis {0} has readings but no valid unit system.").format(axis))
+            if master.unit_system and master.unit_system != row.unit_system:
+                frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
+            new_from_master = [reading for reading in new_readings
+                               if (reading.source_calibration_master or primary) == name]
+            if master.readings and new_from_master and not (self.is_new() and self.amended_from):
+                self.validate_new_reference_readings(master, new_from_master, axis)
+            if name == primary or (not primary and not row.reference_standard_name):
+                row.reference_standard_name = master.master_name
+            if approving:
+                self.validate_master_traceability(assignment, master, loaded)
+                if self.docstatus == 1:
+                    for field, master_field in MASTER_SNAPSHOT_FIELDS.items():
+                        assignment.set(field, master.get(master_field))
+            master.require_usable_for_calibration()
 
     def validate_master_traceability(self, row, master, loaded):
         if not ((master.certificate_number or "").strip() and master.calibration_date and master.next_due_date):
@@ -287,8 +344,11 @@ class CalibrationCertificate(Document):
                 old_axes = {row.axis_number or row.idx: row for row in source.results}
                 for row in self.results:
                     old = old_axes.get(row.axis_number or row.idx)
-                    for field in MODEL_MPE_FIELDS:
-                        row.set(field, old.get(field) if old else None)
+                    if old:
+                        for field in (*MODEL_MPE_FIELDS, *MODEL_GROUP_FIELDS):
+                            row.set(field, old.get(field))
+                    else:
+                        row.calculation_method = row.group_requires_mpe = None
                 self.fill_missing_model_mpe()
                 return
             for field in (*MODEL_HEADER_FIELDS, "instrument_make"):
@@ -346,8 +406,7 @@ class CalibrationCertificate(Document):
     def fill_missing_model_mpe(self):
         # A draft saved before its Model was fully configured can pick up a
         # missing required limit, but never replaces a limit it already has.
-        missing = [row for row in self.results if row.measurement_group in (HEIGHT, SQUARENESS)
-                   and row.mpe_base_um in (None, "")]
+        missing = [row for row in self.results if requires_mpe(row) and row.mpe_base_um in (None, "")]
         if not missing:
             return
         model = frappe.get_doc("Calibration Device Model", self.device_model)
@@ -355,7 +414,12 @@ class CalibrationCertificate(Document):
         axes = {row.axis_no or row.idx: row for row in model.axis_configurations}
         for row in missing:
             spec = axes.get(row.axis_number or row.idx)
-            if spec and (spec.measurement_group, spec.unit_system) == (row.measurement_group, row.unit_system):
+            if spec and spec.unit_system == row.unit_system:
+                group = model_group_snapshot(spec)
+                if (group["measurement_group"], group["calculation_method"]) != (
+                    row.measurement_group, calculation_method(row)
+                ):
+                    continue
                 for field in MODEL_MPE_FIELDS:
                     row.set(field, spec.get(field))
 
@@ -407,8 +471,9 @@ class CalibrationCertificate(Document):
         self.branding_v2 = 0
         self.nabl_logo_snapshot = None
 
-    def calculate_readings(self, axis, group, unit_system):
+    def calculate_readings(self, axis, result):
         deviations = []
+        group, unit_system = result.measurement_group, result.unit_system
         allow_incomplete = self.docstatus == 0 and self.workflow_state == DRAFT
         for row in self.get(READINGS_BY_AXIS[axis]):
             try:
@@ -419,7 +484,7 @@ class CalibrationCertificate(Document):
                 if (self.is_new() and self.amended_from and row.self_error_length in (None, "")
                         and row.self_error_um not in (None, "")):
                     row.self_error_length = legacy_self_error_in_length(row.self_error_um, unit_system)
-                values = reading_values(row, group, unit_system, allow_incomplete=allow_incomplete)
+                values = reading_values(row, calculation_method(result), unit_system, allow_incomplete=allow_incomplete)
             except ValueError as error:
                 frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
             if values is None:
@@ -627,12 +692,13 @@ class CalibrationCertificate(Document):
                 frappe.throw(_("Issued certificate rows cannot be changed."), frappe.UpdateAfterSubmitError)
 
     def validate_issuance_details(self):
+        additional = self.additional_masters_by_axis()
         for row in self.results:
-            if not row.calibration_master:
+            if not row.calibration_master and not additional.get(row.axis_number):
                 frappe.throw(_("Select a Calibration Master for Axis {0}.").format(row.axis_number))
             if not self.get(READINGS_BY_AXIS[row.axis_number]):
                 frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
-            if row.measurement_group in (HEIGHT, SQUARENESS) and row.mpe_base_um in (None, ""):
+            if requires_mpe(row) and row.mpe_base_um in (None, ""):
                 frappe.throw(_("Set the MPE Constant on the Model for Axis {0} ({1}).").format(
                     row.axis_number, row.measurement_group))
 

@@ -2,14 +2,16 @@ import frappe
 from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
-from osduo_calibration.calculations import GROUPS, UNITS
+from osduo_calibration.calculations import UNITS
 from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, UNCERTAINTY_FIELDS, read_device_type, read_reference,
 )
+from osduo_calibration.measurement_groups import model_group_snapshot
 
 
 MODEL_MPE_FIELDS = ("mpe_base_um", "mpe_divisor")
-MODEL_AXIS_FIELDS = ("measurement_group", "unit_system", "measuring_range", "least_count", "thermal_expansion",
+MODEL_GROUP_FIELDS = ("measurement_group", "calculation_method", "group_requires_mpe")
+MODEL_AXIS_FIELDS = (*MODEL_GROUP_FIELDS, "unit_system", "measuring_range", "least_count", "thermal_expansion",
                      *MODEL_MPE_FIELDS)
 MODEL_HEADER_FIELDS = ("device_type", "instrument_type", "instrument_model", "brand", "discipline", "category",
                        "measuring_axes")
@@ -52,20 +54,17 @@ def read_certificate_model(model_name):
                      .format(", ".join(map(str, expected))))
     for axis in axes:
         axis_no = axis.axis_no or axis.idx
-        if axis.measurement_group not in GROUPS:
-            frappe.throw(_("Axis {0} on the selected Model has an unsupported Measurement Group. Choose one of: {1}.")
-                         .format(axis_no, ", ".join(_(group) for group in GROUPS)))
         if axis.unit_system not in UNITS:
             frappe.throw(_("Axis {0} on the selected Model needs a Measuring Unit System of Metric or Inches.")
                          .format(axis_no))
     if not model.brand:
         frappe.throw(_("Set the Make (Brand) on the selected Model."))
-    return model, axes
+    return model, axes, [model_group_snapshot(axis) for axis in axes]
 
 
 @frappe.whitelist()
 def get_certificate_model_setup(model_name: str):
-    model, axes = read_certificate_model(model_name)
+    model, axes, groups = read_certificate_model(model_name)
     device = read_device_type(model.device_type)
     references = {
         field: read_reference(field, device.get(field))
@@ -92,8 +91,8 @@ def get_certificate_model_setup(model_name: str):
         "axes": [
             dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
                  uncertainty_um=device.get(UNCERTAINTY_FIELDS[row.unit_system]),
-                 **{field: row.get(field) for field in MODEL_AXIS_FIELDS})
-            for row in axes
+                 **{field: row.get(field) for field in MODEL_AXIS_FIELDS if field not in MODEL_GROUP_FIELDS}, **group)
+            for row, group in zip(axes, groups)
         ],
         "accreditation": {field: device.get(field) for field in ACCREDITATION_FIELDS},
         "references": references,

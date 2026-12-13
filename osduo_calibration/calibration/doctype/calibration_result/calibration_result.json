@@ -18,13 +18,14 @@
    {
     "fieldname": "measurement_group",
     "label": "Measurement Group",
-    "fieldtype": "Select",
+    "fieldtype": "Data",
     "reqd": 1,
     "read_only": 1,
-    "options": "Height\nFrontal Squareness\nX Axis\nZ Axis",
     "in_list_view": 1,
     "columns": 2
    },
+   {"fieldname": "calculation_method", "fieldtype": "Data", "label": "Calculation Method at Selection", "hidden": 1, "read_only": 1},
+   {"fieldname": "group_requires_mpe", "fieldtype": "Check", "label": "Group Requires MPE Constant", "hidden": 1, "read_only": 1},
    {
     "fieldname": "unit_system",
     "label": "Unit System",
@@ -228,7 +229,9 @@
  ],
   "field_order": [
    "axis_number",
-   "measurement_group",
+  "measurement_group",
+  "calculation_method",
+  "group_requires_mpe",
    "unit_system",
   "calibration_master",
   "calibration_procedure",

@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Axis Master",
+ "module": "Calibration",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": ["axis_number", "calibration_master", "load_readings", "loaded_master_cert_no", "loaded_master_cal_date",
+                 "master_name_snapshot", "master_serial_no_snapshot", "master_certificate_no_snapshot",
+                 "master_calibration_date_snapshot", "master_next_due_date_snapshot"],
+ "fields": [
+  {"fieldname": "axis_number", "label": "Axis No.", "fieldtype": "Int", "reqd": 1, "default": "1", "in_list_view": 1},
+  {"fieldname": "calibration_master", "label": "Calibration Master", "fieldtype": "Link", "options": "Calibration Master",
+   "reqd": 1, "in_list_view": 1},
+  {"fieldname": "load_readings", "label": "Load Readings", "fieldtype": "Button"},
+  {"fieldname": "loaded_master_cert_no", "label": "Loaded Master Certificate", "fieldtype": "Data", "read_only": 1, "hidden": 1},
+  {"fieldname": "loaded_master_cal_date", "label": "Loaded Master Calibration Date", "fieldtype": "Date", "read_only": 1, "hidden": 1},
+  {"fieldname": "master_name_snapshot", "label": "Master Name at Issue", "fieldtype": "Data", "read_only": 1, "hidden": 1},
+  {"fieldname": "master_serial_no_snapshot", "label": "Master Serial at Issue", "fieldtype": "Data", "read_only": 1, "hidden": 1},
+  {"fieldname": "master_certificate_no_snapshot", "label": "Master Certificate at Issue", "fieldtype": "Data", "read_only": 1, "hidden": 1},
+  {"fieldname": "master_calibration_date_snapshot", "label": "Master Calibration Date at Issue", "fieldtype": "Date", "read_only": 1, "hidden": 1},
+  {"fieldname": "master_next_due_date_snapshot", "label": "Master Next Due Date at Issue", "fieldtype": "Date", "read_only": 1, "hidden": 1}
+ ],
+ "permissions": []
+}
