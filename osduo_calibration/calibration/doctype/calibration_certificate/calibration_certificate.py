@@ -18,6 +18,7 @@ from osduo_calibration.calculations import (
 from osduo_calibration.device_catalog import (
     MODEL_AXIS_FIELDS, MODEL_HEADER_FIELDS, find_legacy_model, get_certificate_model_setup,
 )
+from osduo_calibration.device_references import resolve_device_reference
 from osduo_calibration.install import ULR_FIELD, ULR_VALID_TILL_FIELD
 from osduo_calibration.letterhead import get_letter_head, letter_head_snapshot
 from osduo_calibration.workflow import (
@@ -122,12 +123,7 @@ class CalibrationCertificate(Document):
             map_legacy_axes(self)
             self.link_archived_references()
         self.set_device_snapshots()
-        self.procedure_reference = reference_label(
-            "Calibration Procedure", self.calibration_procedure, "procedure_name", _("Select a Procedure Reference.")
-        )
-        self.reference_method = reference_label(
-            "Reference Standard", self.reference_standard, "standard_name", _("Select a Reference Standard.")
-        )
+        self.set_device_references(previous)
         if self.measuring_axes not in (1, 2):
             frappe.throw(_("Enter one or two measuring axes."))
         if len(self.results) != self.measuring_axes:
@@ -467,6 +463,8 @@ class CalibrationCertificate(Document):
         instrument.check_permission("read")
         if instrument.instrument_status == "Retired":
             frappe.throw(_("A retired Customer Instrument cannot be used for calibration."))
+        if not instrument.oem_serial:
+            frappe.throw(_("Enter the OEM Serial Number on the Customer Instrument before using it."))
         if previous and (
             previous.customer_instrument != instrument.name or previous.device_model != instrument.device_model
             or (previous.oem_serial or "") != (instrument.oem_serial or "")
@@ -484,6 +482,18 @@ class CalibrationCertificate(Document):
         self.device_type = instrument.device_type
         self.oem_serial = instrument.oem_serial
         self.asset_tag = instrument.asset_tag
+
+    def set_device_references(self, previous):
+        source = previous
+        if not source and self.amended_from:
+            source = frappe.db.get_value(self.doctype, self.amended_from,
+                                         ["device_type", "calibration_procedure", "reference_standard"], as_dict=True)
+        for field, snapshot in (("calibration_procedure", "procedure_reference"), ("reference_standard", "reference_method")):
+            name = self.get(field)
+            unchanged = bool(source and source.device_type == self.device_type and name == source.get(field))
+            link, title = resolve_device_reference(field, name, self.device_type, keep_existing=unchanged)
+            self.set(field, link)
+            self.set(snapshot, title)
 
     def validate_calibrator(self):
         if not self.calibrated_by_user:
@@ -599,16 +609,9 @@ class CalibrationCertificate(Document):
             frappe.throw(_("This series would reuse a Certificate Number. Adjust its counter in Document Naming Settings."))
         self.update(letter_head_snapshot(self.letter_head))
         if self.customer_instrument:
-            frappe.db.set_value("Calibration Instrument", self.customer_instrument, "baseline_locked", 1,
+            frappe.db.set_value("Calibration Instrument", self.customer_instrument,
+                                {"baseline_locked": 1, "has_issued_certificate": 1},
                                 update_modified=False)
-
-
-def reference_label(doctype, name, fieldname, missing_message):
-    if not name:
-        frappe.throw(missing_message)
-    reference = frappe.get_doc(doctype, name)
-    reference.check_permission("read")
-    return reference.get(fieldname)
 
 
 def default_due_date(calibration_date):

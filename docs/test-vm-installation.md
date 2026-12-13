@@ -69,8 +69,11 @@ selecting them can fill an axis. Review duplicate nominal sizes on older
 masters; auto-fill rejects them. Older loaded readings without a recorded
 master revision must be cleared and reloaded before approval. Existing catalog
 IDs and document links should be unchanged.
-Confirm **Customer Instruments** and **Calibration Due Reminders** appear in the
-workspace. Older certificates without an instrument link are left unchanged.
+Confirm **Work & Renewals**, **Instrument Setup**, and **Calibration References**
+appear in the workspace. Open **Customer Instruments** and **Calibration Due
+Reminders** under Work & Renewals. Older certificates without an instrument
+link are left unchanged. Fill missing OEM serial numbers and review Procedure
+and Standard device assignments inferred from prior certificates.
 
 ## Configure and verify
 
@@ -83,7 +86,8 @@ workspace. Older certificates without an instrument link are left unchanged.
    text-based HTML header. Prepare a second Letter Head to test an override.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
-   Calibration Procedure, and a Reference Standard. Set the Model's Brand,
+   Calibration Procedure, and a Reference Standard. Assign applicable Device
+   Types on the Procedure and Standard records. Set the Model's Brand,
    Discipline, Category, and **Measuring Axes** and add the same
    number of **Measuring Axis Configuration** rows. Enter Measuring Range,
    Least Count, and Thermal Expansion Coefficient in the rows, not in the
@@ -101,7 +105,8 @@ workspace. Older certificates without an instrument link are left unchanged.
    Verify a populated master's unit system cannot change while its saved rows remain.
 3. As the engineer,
    select a **Customer Instrument** created by the manager for the chosen Model,
-   Customer, and site. Confirm it fills the customer, site, serial, asset tag,
+   Customer, site, and required serial. Find it once by Model and once by
+   serial. Confirm it shows a readable title and fills the customer, site, serial, asset tag,
    and model setup. Save a draft without a Sales Order using an issuing
    Company and an eligible **Calibrated By** user. Also
    try selecting a submitted Sales Order and verify it replaces and locks the
@@ -111,10 +116,11 @@ workspace. Older certificates without an instrument link are left unchanged.
    Discipline, Category, read-only axis count, and read-only per-axis specs.
    Verify **Calibration Range** defaults to each axis's Measuring Range and
    can be edited in the axis row. After entering readings, try changing the
-   Model: cancel once and verify everything stays intact, then confirm and
-   verify the readings are cleared and the new model's setup replaces the old.
-   Select a Procedure Reference, a Reference Standard, and a Calibration
-   Master for each numbered axis.
+   Customer Instrument and confirm the existing readings are preserved;
+   clear them before switching instruments. Verify Procedure Reference and
+   Reference Standard show only entries for the Device Type. A sole match
+   should default, and multiple matches must be selectable. Select a
+   Calibration Master for each numbered axis.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
    Select a usable Calibration Master and verify the empty axis fills
@@ -153,8 +159,10 @@ workspace. Older certificates without an instrument link are left unchanged.
    original QR URL now shows **Cancelled**. Use disposable records for this
    check.
 7. In **Calibration Due Reminders**, verify a new instrument with an initial
-   due date appears before its first issuance. After issue, confirm the
-   certificate becomes its renewal source and the baseline can no longer be
+   due date appears before its first issuance, even with the default onboarding
+   lock checked. On a second instrument, uncheck **Initial Calibration Locked**
+   before first save and verify the baseline is editable until issuance.
+   After issue, confirm the certificate becomes its renewal source and the baseline can no longer be
    edited. Cancel the latest certificate and check **Needs Review**, then issue
    an amendment and check the replacement. Verify Retired assets are excluded
    and **Out for Calibration** assets show their status. On **Calibration

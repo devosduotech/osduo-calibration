@@ -4,6 +4,20 @@ from frappe.model.document import Document
 
 
 class CalibrationDeviceModel(Document):
+    def on_update(self):
+        previous = self.get_doc_before_save()
+        if not previous or (previous.model, previous.device_type) == (self.model, self.device_type):
+            return
+        from osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument import (
+            instrument_display_values,
+        )
+
+        for instrument in frappe.get_all(
+            "Calibration Instrument", filters={"device_model": self.name}, fields=["name", "oem_serial"],
+        ):
+            frappe.db.set_value("Calibration Instrument", instrument.name,
+                                instrument_display_values(self, instrument.oem_serial), update_modified=False)
+
     def validate(self):
         if not self.measuring_axes or self.measuring_axes < 1:
             frappe.throw(_("Measuring Axes must be at least 1."))

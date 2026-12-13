@@ -26,7 +26,7 @@ def latest_event_certificate(history):
 def effective_calibration(instrument, history, *, complete=True):
     summary = dict(certificate=None, certificate_number=None, calibration_date=None, due_date=None,
                    source=None, needs_review=False)
-    if not complete or (not history and instrument.baseline_locked):
+    if not complete or (not history and instrument.has_issued_certificate):
         summary["needs_review"] = True
     elif history:
         latest = latest_event_certificate(history)

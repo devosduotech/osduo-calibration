@@ -23,7 +23,7 @@ def execute(filters=None):
     instruments = frappe.get_list(
         INSTRUMENT, filters=query, limit_page_length=0,
         fields=["name", "customer", "customer_address", "device_model", "oem_serial", "asset_tag",
-                "instrument_status", "initial_due_date", "initial_calibration_date", "baseline_locked"],
+                "instrument_status", "initial_due_date", "initial_calibration_date", "has_issued_certificate"],
     )
     names = [instrument.name for instrument in instruments]
     counts = {}

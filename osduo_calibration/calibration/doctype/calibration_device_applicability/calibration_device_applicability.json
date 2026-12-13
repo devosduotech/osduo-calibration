@@ -1,0 +1,13 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Device Applicability",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": ["device_type"],
+ "fields": [
+  {"fieldname": "device_type", "label": "Device Under Calibration", "fieldtype": "Link",
+   "options": "Calibration Device Type", "reqd": 1, "in_list_view": 1, "search_index": 1}
+ ],
+ "permissions": []
+}

@@ -14,6 +14,13 @@ frappe.ui.form.on("Calibration Certificate", {
             },
         }));
         frm.set_query("letter_head", () => ({ filters: { disabled: 0 } }));
+        for (const field of ["calibration_procedure", "reference_standard"]) {
+            frm.set_query(field, () => {
+                const options = frm._device_references;
+                const matches = options && options.device === frm.doc.device_type ? (options.choices[field] || []) : [];
+                return { filters: { name: matches.length ? ["in", matches.map(row => row.name)] : ["=", ""] } };
+            });
+        }
         frm.set_query("calibration_master", "results", () => ({
             filters: { next_due_date: [">=", frappe.datetime.get_today()] },
         }));
@@ -28,6 +35,13 @@ frappe.ui.form.on("Calibration Certificate", {
                 ? { customer: frm.doc.customer, company: frm.doc.company, docstatus: 1 }
                 : { name: ["=", ""] },
         }));
+    },
+
+    device_type(frm) {
+        const applied = frm._applied_device_setup;
+        if (frm.doc.device_model && applied?.model === frm.doc.device_model
+            && applied.device_type !== frm.doc.device_type) return;
+        return refresh_device_references(frm);
     },
 
     async customer_instrument(frm) {
@@ -124,7 +138,10 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.clear_table("results");
         for (const axis of setup.axes) frm.add_child("results", axis);
         frm._applied_device_setup = { model, device_type: setup.header.device_type };
+        frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
+        frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);
         await frm.set_value({ ...setup.header, model_axes_v2: 1 });
+        if (current() && frm._device_references?.device !== doc.device_type) await refresh_device_references(frm);
         ["results", "readings", "axis_2_readings"].forEach(field => frm.refresh_field(field));
         frm.dirty();
     },
@@ -174,6 +191,7 @@ frappe.ui.form.on("Calibration Certificate", {
         frm._applied_instrument = frm.doc.customer_instrument;
         frm._applied_device_setup = { model: frm.doc.device_model, device_type: frm.doc.device_type };
         if (frm.doc.docstatus === 0) await set_due_date_default(frm, true);
+        if (frm.doc.docstatus === 0) await refresh_device_references(frm, true);
         if (!frm.is_new()) return;
         if (frm.doc.amended_from && !frm._osduo_amendment_initialized) {
             frm._osduo_amendment_initialized = true;
@@ -249,6 +267,30 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.add_custom_button(__("Sticker PDF"), () => openPdf("sticker"));
     },
 });
+
+async function refresh_device_references(frm, preserve_existing = false) {
+    const doc = frm.doc;
+    if (doc.docstatus !== 0 || (doc.workflow_state || "Draft") !== "Draft") return;
+    const device = doc.device_type;
+    const token = {};
+    frm._device_reference_request = token;
+    const catalogs = { calibration_procedure: "Calibration Procedure", reference_standard: "Reference Standard" };
+    const { message: choices } = device ? await frappe.call({
+        method: "osduo_calibration.device_references.get_device_reference_options",
+        args: { device_type: device },
+    }) : { message: { calibration_procedure: [], reference_standard: [] } };
+    if (frm.doc !== doc || doc.device_type !== device || frm._device_reference_request !== token || !choices) return;
+    frm._device_references = { device, choices };
+    const fields = {};
+    for (const [field, doctype] of Object.entries(catalogs)) {
+        const matches = choices[field] || [];
+        for (const row of matches) frappe.utils.add_link_title(doctype, row.name, row.label);
+        if ((preserve_existing && doc[field]) || matches.some(row => row.name === doc[field])) continue;
+        if (matches.length === 1) fields[field] = matches[0].name;
+        else if (doc[field]) fields[field] = null;
+    }
+    if (Object.keys(fields).length) await frm.set_value(fields);
+}
 
 function set_due_date_default(frm, initializing = false) {
     const calibration = frm.doc.calibration_date;

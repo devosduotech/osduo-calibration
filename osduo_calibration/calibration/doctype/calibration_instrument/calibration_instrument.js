@@ -13,7 +13,12 @@ frappe.ui.form.on("Calibration Instrument", {
     async device_model(frm) {
         const model = frm.doc.device_model;
         const { message } = model ? await frappe.db.get_value("Calibration Device Model", model, "device_type") : {};
-        if (frm.doc.device_model === model) await frm.set_value("device_type", message?.device_type || null);
+        if (frm.doc.device_model !== model) return;
+        const type = message?.device_type;
+        const { message: label } = type ? await frappe.db.get_value("Calibration Device Type", type, "device_type") : {};
+        if (frm.doc.device_model === model) {
+            await frm.set_value({ device_type: type || null, device_type_title: label?.device_type || null });
+        }
     },
 
     async refresh(frm) {

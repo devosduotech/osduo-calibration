@@ -24,8 +24,8 @@ the **Calibration** workspace. Engineers select existing records on certificates
 | **Device Types** | Populate the **Device Under Calibration** selector. |
 | **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and one configuration row per axis. Measuring Range, Least Count, and Thermal Expansion Coefficient are entered only in the axis table. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
-| **Calibration Procedures** | Populate the certificate's **Procedure Reference**. |
-| **Reference Standards** | Populate the certificate-level **Reference Standard**. This is separate from the reference instrument or artifact used on each axis. |
+| **Calibration Procedures** | Assign one or more applicable Device Types. A matching procedure appears in the certificate's **Procedure Reference** picker. |
+| **Reference Standards** | Assign one or more applicable Device Types. This certificate-level standard is separate from the Calibration Master used on each axis. |
 | **Calibration Masters** | Select one per axis. Store the unit system, nominal sizes and signed self-errors, and optional serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
 New catalog records use these default series followed by a five-digit counter:
@@ -75,8 +75,10 @@ Each nominal size must be unique within the master, whether direct or combined.
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series** before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
-   Certificate Number. Record the instrument's condition on receipt. Select a **Procedure Reference** for the device and a
-   **Reference Standard** for the calibration. **Calibration Date** and
+   Certificate Number. Record the instrument's condition on receipt. The
+   **Procedure Reference** and **Reference Standard** pickers show only
+   entries assigned to the selected Device Type. If either picker has exactly
+   one match, it is filled automatically. **Calibration Date** and
    **Issue Date** default to today.
    Calibration Date cannot be in the future, and Issue Date cannot precede it.
    **Next Due On** defaults to the day before the next calibration anniversary
@@ -232,15 +234,22 @@ the default PDF or calibration sticker.
 
 ## Track instruments and renewals
 
-Managers maintain **Customer Instruments** in the Calibration workspace. Each
-physical asset receives a stable `CAL-INS-` ID. A Model and OEM serial number,
-when a serial is available, identify the asset across customers. Change the
+Managers maintain **Customer Instruments** under **Work & Renewals** in the
+Calibration workspace. **Instrument Setup** holds device, model, and
+classification catalogs; **Calibration References** holds masters, procedures,
+and standards. Each physical asset receives a stable `CAL-INS-` ID. Model
+and OEM Serial Number are required and identify the asset across customers.
+Search the certificate's Instrument picker by either value; the picker
+shows the model and serial rather than only the ID. Change the
 registered Customer and site together when ownership moves. Issued certificates
 continue to show the customer and other details captured at issuance.
 
 For instruments calibrated before onboarding, enter the previous certificate,
-lab, Last Calibration Date, and Next Due On where known. The first issued
-OSDuo certificate permanently locks this baseline. **Calibration History**
+lab, Last Calibration Date, and Next Due On where known. **Initial Calibration
+Locked** is checked by default and locks the baseline when saved. A manager
+can uncheck it before the first save to leave it editable; the first issued
+OSDuo certificate locks it permanently in either case. A locked onboarding
+date still drives reminders until the first issuance. **Calibration History**
 shows issued and cancelled certificates, plus the current renewal date and
 its source. It may show a due date beyond the 30-day report window.
 
@@ -258,6 +267,10 @@ An amendment replaces its own calibration event; it does not leapfrog newer
 work. Drafts and pending approvals do not affect renewals. Retired assets are
 excluded, while **Out for Calibration** assets remain visible with their
 status. This report does not send reminders or emails.
+
+After upgrading, add any missing OEM serial numbers before using those
+instruments. Review Device Type assignments suggested from prior certificate
+usage and add applicable types on any remaining Procedures or Reference Standards.
 
 ## Calculation and document scope
 

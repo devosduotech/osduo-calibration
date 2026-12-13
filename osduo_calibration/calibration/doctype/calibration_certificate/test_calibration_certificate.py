@@ -74,8 +74,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
             serial_number=f"SERIAL-{code}", calibration_date=add_days(nowdate(), -365),
             next_due_date=add_days(nowdate(), 365),
         ).insert().name
-        cls.procedure = frappe.get_doc(doctype="Calibration Procedure", procedure_name=f"LAB-01 {code}").insert()
-        cls.method_standard = frappe.get_doc(doctype="Reference Standard", standard_name=f"ISO {code}").insert()
+        cls.procedure = frappe.get_doc(
+            doctype="Calibration Procedure", procedure_name=f"LAB-01 {code}",
+            device_types=[{"device_type": cls.device_type.name}],
+        ).insert()
+        cls.method_standard = frappe.get_doc(
+            doctype="Reference Standard", standard_name=f"ISO {code}",
+            device_types=[{"device_type": cls.device_type.name}],
+        ).insert()
         cls.engineer = cls.make_user(f"cal-engineer-{code}@example.test", ENGINEER, "Sales User", "Accounts User")
         cls.manager = cls.make_user(f"cal-manager-{code}@example.test", MANAGER, "Sales User", "Accounts User")
         cls.sales_user = cls.make_user(f"cal-sales-{code}@example.test", "Sales Manager")
@@ -190,6 +196,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertLess(workspace.sequence_id, support_sequence)
         shortcuts = {row.label: row for row in workspace.shortcuts}
         blocks = json.loads(workspace.content)
+        headers = [block["data"]["text"] for block in blocks if block["type"] == "header"]
+        for title in ("Work &amp; Renewals", "Instrument Setup", "Calibration References"):
+            self.assertTrue(any(title in header for header in headers))
         self.assertEqual(set(shortcuts), {
             block["data"]["shortcut_name"] for block in blocks if block["type"] == "shortcut"
         })
@@ -348,7 +357,63 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.make_instrument(customer=self.other_customer, customer_address=None, oem_serial="oem-123")
         with self.assertRaisesRegex(frappe.ValidationError, "active site address"):
             self.make_instrument(customer=self.other_customer)
-        self.assertNotEqual(self.make_instrument(oem_serial=None).name, self.make_instrument(oem_serial=None).name)
+        with self.assertRaisesRegex(frappe.ValidationError, "Enter an OEM Serial Number"):
+            self.make_instrument(oem_serial="   ")
+
+    def test_instrument_shows_device_title_and_is_searchable_by_serial_and_model(self):
+        from frappe.desk.search import search_link
+
+        model = self.make_model([dict(measurement_group="Height", unit_system="Metric", measuring_range="50 mm")],
+                                model="Gauge Search " + frappe.generate_hash(length=8))
+        instrument = self.make_instrument(device_model=model.name, oem_serial="SN-" + frappe.generate_hash(length=8))
+        instrument.reload()
+        self.assertEqual(instrument.device_type_title, self.device_type.device_type)
+        self.assertEqual(instrument.instrument_title, f"{model.model} · {instrument.oem_serial}")
+        frappe.set_user(self.engineer)
+        for term in (instrument.oem_serial, model.model):
+            match = next(row for row in search_link("Calibration Instrument", term) if row["value"] == instrument.name)
+            self.assertEqual(match["label"], instrument.instrument_title)
+        frappe.set_user("Administrator")
+        model.model = "Updated " + model.model
+        model.save()
+        self.assertEqual(instrument.reload().model_number, model.model)
+
+    def test_device_references_default_only_for_one_compatible_match(self):
+        from osduo_calibration.device_references import get_device_reference_options
+
+        device = frappe.get_doc(doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12)).insert()
+        model = self.make_model([dict(measurement_group="Height", unit_system="Metric", measuring_range="50 mm")],
+                                device_type=device.name)
+        instrument = self.make_instrument(device_model=model.name)
+        procedure = frappe.get_doc(
+            doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
+            device_types=[{"device_type": device.name}, {"device_type": self.device_type.name}],
+        ).insert()
+        standard = frappe.get_doc(
+            doctype="Reference Standard", standard_name=frappe.generate_hash(length=12),
+            device_types=[{"device_type": device.name}],
+        ).insert()
+        frappe.set_user(self.engineer)
+        options = get_device_reference_options(device.name)
+        self.assertEqual([r["name"] for r in options["calibration_procedure"]], [procedure.name])
+        self.assertEqual([r["name"] for r in options["reference_standard"]], [standard.name])
+        values = dict(customer_instrument=instrument.name, calibration_procedure=None, reference_standard=None)
+        doc = self.make_certificate(**values).insert()
+        self.assertEqual((doc.calibration_procedure, doc.reference_standard), (procedure.name, standard.name))
+
+        frappe.set_user("Administrator")
+        second = frappe.get_doc(
+            doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
+            device_types=[{"device_type": device.name}],
+        ).insert()
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Select a Calibration Procedure"):
+            self.make_certificate(**values).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "Reference Standard is not assigned"):
+            self.make_certificate(**{**values, "calibration_procedure": second.name,
+                                     "reference_standard": self.method_standard.name}).insert()
+        self.assertEqual(self.make_certificate(**{**values, "calibration_procedure": second.name}).insert()
+                         .calibration_procedure, second.name)
 
     def test_instrument_is_required_for_new_certificates_but_not_legacy_amendments(self):
         frappe.set_user(self.engineer)
@@ -398,7 +463,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Initial Next Due On must be after"):
             self.make_instrument(initial_calibration_date=today, initial_due_date=today)
         instrument = self.make_instrument(initial_calibration_date=add_days(today, -180),
-                                          initial_due_date=add_days(today, 7), initial_lab="Initial Lab")
+                                          initial_due_date=add_days(today, 7), initial_lab="Initial Lab",
+                                          baseline_locked=0)
         frappe.set_user(self.manager)
         instrument.initial_due_date = add_days(today, 10)
         instrument.save()
@@ -407,9 +473,51 @@ class TestCalibrationCertificate(IntegrationTestCase):
         doc.cancel()
         instrument.baseline_locked = 0
         instrument.initial_due_date = add_days(today, 20)
-        with self.assertRaisesRegex(frappe.ValidationError, "locked after the first"):
+        with self.assertRaisesRegex(frappe.ValidationError, "Initial calibration details are locked"):
             instrument.save()
         self.assertEqual(getdate(instrument.reload().initial_due_date), add_days(today, 10))
+
+    def test_default_onboarding_lock_does_not_disable_initial_reminders(self):
+        from osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument import calibration_history
+
+        due = add_days(getdate(), 4)
+        instrument = self.make_instrument(initial_due_date=due)
+        self.assertTrue(instrument.reload().baseline_locked)
+        self.assertFalse(instrument.has_issued_certificate)
+        summary = calibration_history(instrument.name)["summary"]
+        self.assertEqual(getdate(summary["due_date"]), getdate(due))
+        self.assertFalse(summary["needs_review"])
+        instrument.baseline_locked = 0
+        instrument.initial_due_date = add_days(getdate(), 5)
+        with self.assertRaisesRegex(frappe.ValidationError, "locked"):
+            instrument.save()
+
+    def test_device_reference_migration_preserves_issued_snapshots_and_backfills_links(self):
+        from osduo_calibration.patches.prepare_device_reference_selection import execute
+
+        instrument = self.make_instrument(initial_due_date=add_days(nowdate(), 5))
+        legacy_procedure = frappe.get_doc(
+            doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
+        ).insert()
+        legacy_standard = frappe.get_doc(
+            doctype="Reference Standard", standard_name=frappe.generate_hash(length=12),
+        ).insert()
+        issued = self.issue(customer_instrument=instrument.name)
+        snapshot = (issued.procedure_reference, issued.reference_method, issued.verification_token)
+        frappe.set_user("Administrator")
+        frappe.db.set_value(issued.doctype, issued.name, {"calibration_procedure": legacy_procedure.name,
+                                                         "reference_standard": legacy_standard.name})
+        frappe.db.set_value(instrument.doctype, instrument.name,
+                            {"instrument_title": None, "model_number": None, "has_issued_certificate": 0})
+        execute()
+        execute()
+        for reference in (legacy_procedure, legacy_standard):
+            self.assertEqual([r.device_type for r in reference.reload().device_types], [self.device_type.name])
+        instrument.reload()
+        self.assertTrue(instrument.has_issued_certificate)
+        self.assertEqual(instrument.model_number, self.device_model.model)
+        issued.reload()
+        self.assertEqual((issued.procedure_reference, issued.reference_method, issued.verification_token), snapshot)
 
     def test_due_report_uses_non_overlapping_buckets_and_keeps_out_for_calibration(self):
         from osduo_calibration.calibration.report.calibration_due_reminders.calibration_due_reminders import execute
