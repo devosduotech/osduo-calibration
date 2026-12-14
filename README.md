@@ -5,8 +5,9 @@ certificates, and prints a certificate and sticker from the same submitted
 record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
 The Bench app identifier is `osduo_calibration`. Use branch **`version-15`**
-(app version **15.0.0**) on Frappe/ERPNext v15. `develop` is the integration
-branch, not the v15 release branch.
+(app version **15.0.0**) on Frappe/ERPNext v15. GitHub defaults to
+`version-16`, so select `version-15` explicitly when installing on v15.
+Use `develop` for integration and development testing.
 
 ## Installation and testing
 
