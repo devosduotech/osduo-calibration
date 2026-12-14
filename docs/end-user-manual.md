@@ -4,7 +4,7 @@
 |---|---|
 | Manual revision | 1.3 |
 | Applies to | OSDuo Calibration 15.0.0 on ERPNext v15 and 16.0.0 on ERPNext v16 |
-| Checkout | Use the matching branch (`version-15` or `version-16`) or pin the corresponding UAT release tag: `v15.0.0-uat.2` or `v16.0.0-uat.2`. |
+| Checkout | Use the matching branch (`version-15` or `version-16`) or pin the corresponding release tag: `v15.0.0` or `v16.0.0`. |
 | Audience | System Managers, Calibration Managers, and Calibration Engineers |
 
 This manual starts **after your ERPNext administrator has installed and migrated
