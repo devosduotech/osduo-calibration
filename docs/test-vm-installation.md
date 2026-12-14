@@ -95,6 +95,11 @@ procedure. Generate a PDF from a **newly issued** test certificate; downloading
 an old PDF or reprinting a certificate issued before the update does not add
 new branding.
 
+After updating, review migrated **Calibration Procedures** and submit the
+approved rich-text revisions; the migration does not approve them. Set Model
+axis **Expanded Uncertainty** separately where axes differ. Device Type values
+are defaults when a Model axis is blank.
+
 Migration also installs the editable **OSDuo Calibration A4 Starter** and
 **OSDuo Calibration Sticker Starter** Print Formats. Leave the two new Company
 fields blank to keep the built-in PDFs. To test an override, follow
@@ -114,9 +119,10 @@ uses the built-in layout. Then enable the sticker override, check for one
    blank custom header and a **Default Letter Head** to test the fallback.
 2. As the manager, open the **Calibration** workspace above **Support** and
    create or select a Device Type, a Discipline, a Category, a Model, a
-   Calibration Procedure, and a Reference Standard. Select one Procedure and
-   one Standard on the Device Type. Enter different approved test uncertainties
-   in µm and µin, plus ULR Number, Valid Till, and CC Number for an accredited
+   Calibration Procedure, and a Reference Standard. Enter rich-text
+   instructions and submit the Procedure before selecting it on the Device
+   Type with the Standard. Set optional uncertainty defaults for µm and µin,
+   plus ULR Number, Valid Till, and CC Number for an accredited
    test type. Enter the assigned **CC Number** and attach the approved
    black-and-white calibration symbol in **NABL Accreditation Logo**, without
    the CC number already in the artwork. Leave accreditation blank on
@@ -152,7 +158,9 @@ uses the built-in layout. Then enable the sticker override, check for one
    try selecting a submitted Sales Order and verify it replaces and locks the
    Company, and fills in the customer, address, and Customer PO Number when
    present. Try linking an order for a different customer and confirm the
-   certificate cannot be saved. Confirm the instrument's Model fills the Brand,
+   certificate cannot be saved. Select an alternate active **Company Address**
+   linked to the issuing Company and reject a customer or another Company's
+   address. Confirm the instrument's Model fills the Brand,
    Discipline, Category, read-only axis count, and read-only per-axis specs,
    including the correct MPE settings for each axis.
    Verify **Calibration Range** defaults to each axis's Measuring Range and

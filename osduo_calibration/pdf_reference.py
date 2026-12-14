@@ -14,7 +14,7 @@ from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTempl
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
     BOLD, INK, REGULAR, WIDTH, InlineSpec, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
-    qr_widget, reference_table, result_text,
+    procedure_caption, qr_widget, reference_table, result_text,
 )
 
 
@@ -249,6 +249,7 @@ def render_certificate(doc, verification_url):
         Spacer(1, 8), band("Issuer and customer"),
         facts([
             ("Issuing Company", doc.issuer_name), ("Customer", customer_block(doc.customer_name, doc.customer_address)),
+            *([("Company Address", doc.issuer_address)] if doc.get("company_address") and branded_footer else []),
             ("Customer PO Number" if doc.calibrated_by_user else "Customer DC / PO Number", doc.customer_reference),
         ]),
         Spacer(1, 8), band("Features of the calibrated instrument"),
@@ -269,7 +270,7 @@ def render_certificate(doc, verification_url):
         story.append(KeepTogether([
             Spacer(1, 9), band(f"{axis_label(result)} — calibration results"),
             grid(None, [
-                *([("Procedure Reference", result.procedure_name_snapshot, "Reference Standard",
+                *([("Procedure Reference", procedure_caption(result), "Reference Standard",
                     result.standard_name_snapshot)] if result.procedure_name_snapshot or result.standard_name_snapshot else []),
                 ("Maximum Permissible Error", mpe, "Maximum Error Measured", span),
                 ("Minimum Deviation", minimum, "Maximum Deviation", maximum),

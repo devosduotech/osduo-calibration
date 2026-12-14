@@ -79,9 +79,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             serial_number=f"SERIAL-{code}", calibration_date=add_days(nowdate(), -365),
             next_due_date=add_days(nowdate(), 365),
         ).insert().name
-        cls.procedure = frappe.get_doc(
-            doctype="Calibration Procedure", procedure_name=f"LAB-01 {code}",
-        ).insert()
+        cls.procedure = cls.make_procedure(f"LAB-01 {code}")
         cls.method_standard = frappe.get_doc(
             doctype="Reference Standard", standard_name=f"ISO {code}",
         ).insert()
@@ -112,6 +110,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="User", email=email.lower(), first_name=email.split("@")[0], send_welcome_email=0,
             roles=[{"role": role} for role in roles], user_type="System User",
         ).insert().name
+
+    @staticmethod
+    def make_procedure(name=None, *, submit=True):
+        doc = frappe.get_doc(
+            doctype="Calibration Procedure", procedure_name=name or frappe.generate_hash(length=12),
+            procedure="<h2>Measurement</h2><p>Record a reading at each approved point.</p>",
+        ).insert()
+        return doc.submit() if submit else doc
 
     @staticmethod
     def make_customer(name):
@@ -389,9 +395,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         model = self.make_model([dict(measurement_group_link="Height", unit_system="Metric", measuring_range="50 mm")],
                                 device_type=device.name)
         instrument = self.make_instrument(device_model=model.name)
-        procedure = frappe.get_doc(
-            doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
-        ).insert()
+        procedure = self.make_procedure()
         standard = frappe.get_doc(
             doctype="Reference Standard", standard_name=frappe.generate_hash(length=12),
         ).insert()
@@ -417,9 +421,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                          (procedure.name, standard.name, "1.5"))
 
         frappe.set_user("Administrator")
-        second = frappe.get_doc(
-            doctype="Calibration Procedure", procedure_name=frappe.generate_hash(length=12),
-        ).insert()
+        second = self.make_procedure()
         device.calibration_procedure = second.name
         device.expanded_uncertainty_um = "2.5"
         device.save()
@@ -432,6 +434,150 @@ class TestCalibrationCertificate(IntegrationTestCase):
                          (second.name, standard.name, "2.5"))
         axis = doc.save().results[0]
         self.assertEqual((axis.calibration_procedure, axis.uncertainty_um), (procedure.name, "1.5"))
+
+    def test_controlled_procedure_amendment_preserves_issued_reference(self):
+        frappe.set_user(self.manager)
+        procedure = self.make_procedure(submit=False)
+        device = frappe.get_doc(
+            doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12),
+            calibration_procedure=procedure.name, reference_standard=self.method_standard.name,
+            expanded_uncertainty_um="1",
+        )
+        with self.assertRaisesRegex(frappe.ValidationError, "submitted Calibration Procedure"):
+            device.insert()
+        self.assertEqual(frappe.get_meta(procedure.doctype).get_field("procedure").fieldtype, "Text Editor")
+        procedure.procedure += "<p><strong>Review the reference certificate.</strong></p>"
+        procedure.save().submit()
+        procedure.procedure = "<p>Unapproved alteration</p>"
+        with self.assertRaises(frappe.UpdateAfterSubmitError):
+            procedure.save()
+        device.insert()
+        model = self.make_model([dict(measurement_group_link="Height", unit_system="Metric",
+                                      measuring_range="10 mm", mpe_base_um="2")], device_type=device.name)
+        instrument = self.make_instrument(device_model=model.name)
+        issued = self.issue(customer_instrument=instrument.name, device_model=model.name)
+        frappe.set_user(self.engineer)
+        pending = self.make_certificate(customer_instrument=instrument.name, device_model=model.name).insert()
+        self.action(pending, SEND, self.engineer)
+
+        frappe.set_user(self.manager)
+        procedure.reload().cancel()
+        self.assertEqual(issued.reload().workflow_state, ISSUED)
+        self.assertEqual(issued.results[0].procedure_revision_snapshot, procedure.name)
+        with self.assertRaisesRegex(frappe.ValidationError, "submitted Calibration Procedure"):
+            self.action(pending, ISSUE, self.manager)
+        self.action(pending.reload(), RETURN, self.manager)
+
+        revision = frappe.copy_doc(procedure)
+        revision.docstatus = 0
+        revision.amended_from = procedure.name
+        revision.procedure = "<p>Revised instructions.</p>"
+        revision.insert().submit()
+        self.assertNotEqual(revision.name, procedure.name)
+        self.assertEqual(revision.procedure_name, procedure.procedure_name)
+        device.calibration_procedure = revision.name
+        device.save()
+        frappe.set_user(self.engineer)
+        pending.set("readings", [])
+        pending.save()
+        self.assertEqual(pending.results[0].calibration_procedure, revision.name)
+        newer = self.issue(customer_instrument=instrument.name, device_model=model.name)
+        self.assertEqual(newer.results[0].procedure_revision_snapshot, revision.name)
+        url = "https://example.test/verify"
+        original_pdf = PdfReader(BytesIO(certificate_pdf(issued.reload(), url)))
+        self.assertIn(procedure.name, " ".join(original_pdf.pages[1].extract_text().split()))
+        self.assertNotIn(revision.name, " ".join(original_pdf.pages[1].extract_text().split()))
+
+    def test_procedure_body_migration_preserves_plain_text_and_draft_status(self):
+        from osduo_calibration.patches.convert_procedure_bodies_to_rich_text import execute
+
+        draft = self.make_procedure(submit=False)
+        frappe.db.set_value(draft.doctype, draft.name, "procedure", "First line\n\nCheck A < B")
+        frappe.db.savepoint("procedure_body_migration")
+        try:
+            execute()
+            execute()
+            self.assertEqual(draft.reload().procedure, "<p>First line</p><p><br></p><p>Check A &lt; B</p>")
+            self.assertEqual(draft.docstatus, 0)
+        finally:
+            frappe.db.rollback(save_point="procedure_body_migration")
+
+    def test_model_supplies_distinct_uncertainties_on_same_unit_axes(self):
+        from osduo_calibration.device_catalog import get_certificate_model_setup
+        from osduo_calibration.print_formats import calibration_print_data
+
+        model = self.make_model([
+            dict(measurement_group_link="Height", unit_system="Metric", measuring_range="10 mm",
+                 mpe_base_um="2", expanded_uncertainty="1.25"),
+            dict(measurement_group_link="X Axis", unit_system="Metric", measuring_range="20 mm",
+                 expanded_uncertainty="2.75"),
+        ])
+        self.assertEqual([axis["uncertainty_um"] for axis in get_certificate_model_setup(model.name)["axes"]],
+                         ["1.25", "2.75"])
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(
+            device_model=model.name, customer_instrument=instrument.name,
+            results=[dict(axis_number=1, calibration_master=self.master, uncertainty_um="99"),
+                     dict(axis_number=2, calibration_master=self.master, uncertainty_um="99")],
+            axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="10.001")],
+        ).insert()
+        self.assertEqual([row.uncertainty_um for row in draft.results], ["1.25", "2.75"])
+        frappe.set_user(self.manager)
+        model.axis_configurations[0].expanded_uncertainty = "3"
+        model.save()
+        self.action(draft, SEND, self.engineer)
+        issued = self.action(draft, ISSUE, self.manager)
+        self.assertEqual([row.uncertainty_um for row in issued.results], ["1.25", "2.75"])
+        self.assertEqual([axis["uncertainty"].split()[0] for axis in calibration_print_data(issued.name)["axes"]],
+                         ["±1.25", "±2.75"])
+        text = " ".join(PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+                        .pages[1].extract_text().split())
+        self.assertIn("±1.25 µm", text)
+        self.assertIn("±2.75 µm", text)
+
+    def test_selected_company_address_is_validated_and_printed_from_snapshot(self):
+        from osduo_calibration.print_formats import calibration_print_data
+
+        address = frappe.get_doc(
+            doctype="Address", address_title="Other Issuer Site", address_type="Office",
+            address_line1="Issuer Branch at Issue", city="Pune", country="India",
+            links=[dict(link_doctype="Company", link_name=self.company)],
+        ).insert()
+        wrong = self.make_address(self.other_company, "Company", "Unrelated Company Site")
+        disabled = frappe.copy_doc(address)
+        disabled.address_title = "Inactive Company Site"
+        disabled.disabled = 1
+        disabled.insert()
+        frappe.set_user(self.engineer)
+        for invalid in (self.address, wrong, disabled.name):
+            with self.assertRaisesRegex(frappe.ValidationError, "active Company Address"):
+                self.make_certificate(company_address=invalid).insert()
+        draft = self.make_certificate(company_address=address.name).insert()
+        self.action(draft, SEND, self.engineer)
+        self.assertEqual(draft.company, self.company)  # From the Sales Order.
+
+        get_doc = frappe.get_doc
+
+        def company_with_footer(*args, **kwargs):
+            doc = get_doc(*args, **kwargs)
+            if doc.doctype == "Company" and doc.name == self.company:
+                doc.custom_footer_html = "<p>Approved lab footer</p>"
+            return doc
+
+        with patch.object(frappe, "get_doc", side_effect=company_with_footer):
+            issued = self.action(draft, ISSUE, self.manager)
+        frappe.db.set_value(address.doctype, address.name, "address_line1", "Changed live address")
+        issued.reload()
+        self.assertEqual(issued.company_address, address.name)
+        self.assertIn("Issuer Branch at Issue", issued.issuer_address)
+        self.assertEqual(issued.letter_footer_text, "Approved lab footer")
+        url = calibration_print_data(issued.name)["verification_url"]
+        for render in (certificate_pdf, sticker_pdf):
+            pdf = PdfReader(BytesIO(render(issued, url)))
+            text = " ".join(" ".join(page.extract_text().split()) for page in pdf.pages)
+            self.assertIn("Issuer Branch at Issue", text)
+            self.assertNotIn("Changed live address", text)
 
     def test_instrument_is_required_for_new_certificates_but_not_legacy_amendments(self):
         frappe.set_user(self.engineer)
@@ -810,7 +956,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(meta.get_field("conditions_section").label, "Calibration and Environment Details")
         expected = {
             "customer_sales_section": [["customer", "address"], ["sales_order", "customer_reference", "sales_invoice"],
-                                       ["company"]],
+                                       ["company", "company_address"]],
             "device_section": [["customer_instrument"],
                                ["device_type", "instrument_type", "brand", "instrument_make", "device_model",
                                 "instrument_model"], ["oem_serial", "asset_tag"], ["measuring_axes", "receipt_condition"]],
@@ -1680,9 +1826,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
         issued = self.action(draft, ISSUE, self.manager)
         data = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
         self.assertIn("HEIGHTS-1", data.pages[1].extract_text())
+        plot = DeviationPlot(issued.readings, issued.results[0], True, error_display_v2=True)
+        self.assertEqual(plot.points, [(100, -3.2), (200, -2)])
+        self.assertEqual(plot.deviation_ticks([-3.2, -2, 0, 2]), [-6, -4, -2, 0, 2, 4, 6])
+        self.assertEqual(plot.deviation_ticks([0]), [-.03, -.02, -.01, 0, .01, .02, .03])
         text = " ".join(data.pages[2].extract_text().split())
         for value in ("Measurement height (mm)", "Nominal Height (mm)", "Self Error (mm)",
                       "Series 1 (mm)", "Series 2 (mm)", "Series 3 (mm)", "Average (mm)", "Deviation (µm)",
+                      "-6.00", "6.00", "0.00",
                       "100.0000 0.0032 0.0000 0.0000 -3.20", "200.0000 0.0040 0.0020 0.0020 -2.00"):
             self.assertIn(value, text)
         for excluded in ("Master", "Combination", "Measured Squareness"):

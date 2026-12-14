@@ -2,7 +2,7 @@ import re
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
-from math import ceil, floor
+from math import ceil, floor, log10
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -105,6 +105,22 @@ class DeviationPlot(Flowable):
         if self.points:
             self.build_chart(font)
 
+    def deviation_ticks(self, values):
+        if self.is_squareness:
+            # Frontal squareness is an error about zero, not the measurement
+            # height. Keep signed ticks balanced and large enough to display.
+            target = max(10 ** -self.error_places, max(map(abs, values)) / 3)
+            magnitude = 10 ** floor(log10(target))
+            step = next(multiple * magnitude for multiple in (1, 2, 2.5, 5, 10)
+                        if multiple * magnitude >= target)
+            return [index * step for index in range(-3, 4)]
+        low, high = min(values), max(values)
+        step = max(0.1, (high - low) / 5)
+        low, high = floor(low / step) * step, ceil(high / step) * step
+        if high == low:
+            low, high = -1, 1
+        return [low + (high - low) * i / 5 for i in range(6)]
+
     def draw(self):
         self.drawing.drawOn(self.canv, 0, 0)
 
@@ -117,11 +133,8 @@ class DeviationPlot(Flowable):
         if self.bounds:
             limit = self.bounds[-1][1]
             values.extend((-limit, limit))
-        low, high = min(values), max(values)
-        step = max(0.1, (high - low) / 5)
-        low, high = floor(low / step) * step, ceil(high / step) * step
-        if high == low:
-            low, high = -1, 1
+        ticks = self.deviation_ticks(values)
+        low, high = ticks[0], ticks[-1]
 
         def x(position):
             return left + position / xmax * (right - left)
@@ -132,10 +145,11 @@ class DeviationPlot(Flowable):
         def text(x, y, value, anchor="start"):
             add(String(x, y, value, fontName=font, fontSize=7, fillColor=INK, textAnchor=anchor))
 
-        for i in range(6):
-            value = low + (high - low) * i / 5
-            add(Line(left, y(value), right, y(value), strokeColor=BORDER))
+        for i, value in enumerate(ticks):
+            add(Line(left, y(value), right, y(value),
+                     strokeColor=ACCENT if self.is_squareness and value == 0 else BORDER))
             text(left - 4, y(value) - 2, fixed(value, self.error_places) if self.metrology else f"{value:.3g}", "end")
+        for i in range(6):
             position = xmax * i / 5
             text(x(position), bottom - 10,
                  fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}", "middle")
@@ -160,6 +174,11 @@ class DeviationPlot(Flowable):
 
 def axis_label(result):
     return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
+
+
+def procedure_caption(result):
+    label, revision = result.procedure_name_snapshot, result.get("procedure_revision_snapshot")
+    return f"{label} ({revision})" if label and revision and revision != label else label or revision
 
 
 def fixed(value, precision):
