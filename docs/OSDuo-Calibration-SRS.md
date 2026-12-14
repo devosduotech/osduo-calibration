@@ -5,7 +5,7 @@
 | Scope | Current `develop` baseline: instrument registration and renewal reporting, model-controlled calibration, traceability, and certificate issuance |
 | Application | OSDuo Calibration, Bench app `osduo_calibration`, version `0.1.0` |
 | Repository | [devosduotech/osduo-calibration](https://github.com/devosduotech/osduo-calibration) |
-| Platform | Frappe 15.129.0 / ERPNext 15.128.0 is the tested baseline. `develop` is for test-VM acceptance; `main` is for reviewed releases. |
+| Platform | Frappe 15.129.0 / ERPNext 15.128.0 is the tested baseline for `develop`. Use `version-15` for v15 installations and `version-16` for v16 installations. |
 | Document status | As-built requirements for review and test-VM acceptance; not a production release approval |
 
 ## 1. Purpose and scope
