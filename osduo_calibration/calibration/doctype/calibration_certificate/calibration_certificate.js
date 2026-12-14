@@ -30,6 +30,10 @@ frappe.ui.form.on("Calibration Certificate", {
             query: "frappe.contacts.doctype.address.address.address_query",
             filters: { link_doctype: "Customer", link_name: frm.doc.customer, disabled: 0 },
         }) : { filters: { name: ["=", ""] } });
+        frm.set_query("company_address", () => frm.doc.company ? ({
+            query: "frappe.contacts.doctype.address.address.address_query",
+            filters: { link_doctype: "Company", link_name: frm.doc.company, disabled: 0 },
+        }) : { filters: { name: ["=", ""] } });
         frm.set_query("sales_invoice", () => ({
             filters: frm.doc.sales_order && frm.doc.company
                 ? { customer: frm.doc.customer, company: frm.doc.company, docstatus: 1 }
@@ -127,12 +131,11 @@ frappe.ui.form.on("Calibration Certificate", {
             if (!current()) return;
         }
         const sameType = applied?.device_type === setup.header.device_type;
-        const oldAxes = new Map((sameType ? doc.results || [] : []).map(row => [row.axis_number, row]));
         const references = {
             calibration_procedure: ["calibration_procedure", "Calibration Procedure"],
             reference_standard: ["device_reference_standard", "Reference Standard"],
         };
-        const oldReference = oldAxes.values().next().value;
+        const oldReference = sameType ? doc.results?.[0] : null;
         const referenceValues = {};
         for (const [field, [target, doctype]] of Object.entries(references)) {
             const reference = setup.references[field];
@@ -144,9 +147,7 @@ frappe.ui.form.on("Calibration Certificate", {
         frm.clear_table("results");
         frm.clear_table("additional_masters");
         for (const axis of setup.axes) {
-            const old = oldAxes.get(axis.axis_number);
-            const uncertainty = old?.unit_system === axis.unit_system ? old.uncertainty_um : null;
-            frm.add_child("results", { ...axis, ...referenceValues, uncertainty_um: uncertainty || axis.uncertainty_um });
+            frm.add_child("results", { ...axis, ...referenceValues });
         }
         frm._applied_device_setup = { model, device_type: setup.header.device_type };
         frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
@@ -187,6 +188,10 @@ frappe.ui.form.on("Calibration Certificate", {
     async company(frm) {
         if (frm.doc.docstatus !== 0) return;
         const company = frm.doc.company;
+        if (frm._issuer_company !== undefined && frm._issuer_company !== company) {
+            await frm.set_value("company_address", null);
+        }
+        frm._issuer_company = company;
         const { message } = company
             ? await frappe.db.get_value("Company", company, "default_letter_head")
             : {};
@@ -201,6 +206,7 @@ frappe.ui.form.on("Calibration Certificate", {
     async onload(frm) {
         frm._applied_instrument = frm.doc.customer_instrument;
         frm._applied_device_setup = { model: frm.doc.device_model, device_type: frm.doc.device_type };
+        frm._issuer_company = frm.doc.company;
         if (frm.doc.docstatus === 0) await set_due_date_default(frm, true);
         if (!frm.is_new()) return;
         if (frm.doc.amended_from && !frm._osduo_amendment_initialized) {

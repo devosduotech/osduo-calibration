@@ -10,6 +10,9 @@ branch, not the v15 release branch.
 
 ## Installation and testing
 
+New to the app? Start with the [end-user manual](docs/end-user-manual.md) for
+the setup order, a first-certificate walkthrough, and a UAT sign-off checklist.
+
 Follow the [test VM guide](docs/test-vm-installation.md) to install or update
 the app on an ERPNext v15 Bench, configure QR verification and roles, and run
 the smoke checks. See the [Software Requirements Specification](docs/OSDuo-Calibration-SRS.md)
@@ -25,11 +28,11 @@ still require their assigned Calibration Engineer or Calibration Manager role.
 
 | Catalog | Use |
 |---|---|
-| **Device Types** | Store the Procedure, Reference Standard, approved Expanded Uncertainty for each unit system, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
-| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and axis settings, including **MPE Constant** and optional **MPE Divisor**. |
+| **Device Types** | Store the submitted Procedure, Reference Standard, fallback Expanded Uncertainty by unit system, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
+| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and each axis's **Expanded Uncertainty**, **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
 | **Measurement Groups** | Choose a site-specific label, a Length or Squareness calculation method, and whether an MPE Constant is required. Select an enabled group on each Model axis. |
-| **Calibration Procedures** | Maintain procedures for selection on Device Types. The selected procedure supplies the certificate's **Procedure Reference**. |
+| **Calibration Procedures** | Write the full procedure in the rich-text editor, save as Draft, and submit when approved. Select the submitted revision on the Device Type. To revise it, cancel and amend, then submit and select the replacement. Existing issued certificates keep the original revision. |
 | **Reference Standards** | Maintain standards for selection on Device Types. The standard is displayed on each certificate axis and is separate from its Calibration Master. |
 | **Calibration Masters** | Use one or more per axis. Each stores the unit system, nominal sizes and signed self-errors, serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
@@ -43,8 +46,10 @@ On a new **Device Model**, enter **Measuring Axes** and add one row per axis
 under **Measuring Axis Configuration**. Axis numbers must be unique and within
 the declared count; leaving a number blank uses the row position.
 Enter the measurement group and range, select **Metric** or **Inches**, and
-record least count and thermal expansion coefficient where applicable. Enter
-the **MPE Constant** in the axis's error unit (µm or µin). Leave **MPE Divisor**
+record least count and thermal expansion coefficient where applicable. Enter the
+approved **Expanded Uncertainty** and **MPE Constant** for each axis in its
+error unit (µm or µin). Blank Model uncertainty uses the Device Type's default
+for that unit. Leave **MPE Divisor**
 blank for a fixed limit, or set it for `constant + L / divisor`, where `L`
 is the nominal position in mm or in. For example, enter `2` and `300`
 for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
@@ -55,8 +60,8 @@ rows numbered `1` and `2`. Each row needs **Metric** or **Inches** and an enable
 **Measurement Group**. The supplied groups are **Height**, **Frontal Squareness**,
 **X Axis**, and **Z Axis**. To use a custom label such as External or Depth,
 create it in **Measurement Groups** and select its calculation method. Use
-**Length** for three-reading length deviation or **Squareness** for one reading
-in the axis error unit. If selection fails, check the Model linked on
+**Length** for one to three length readings or **Squareness** for one reading
+in the axis length unit. If selection fails, check the Model linked on
 the Customer Instrument rather than the Customer master.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
@@ -77,8 +82,8 @@ Each nominal size must be unique within the master, whether direct or combined.
 1. Assign **Calibration Engineer** to staff who prepare drafts and
    **Calibration Manager** to staff who issue them and update invoice links.
    Grant the appropriate ERPNext read permissions for Customer, Address,
-   Company, and the sales documents they need to work with. Set an active
-   primary address on the issuing Company. For an accredited device, configure
+   Company, and the sales documents they need to work with. Set up an active
+   address linked to the issuing Company. For an accredited device, configure
    **Calibration ULR Number**, **Calibration ULR Valid Till**, and **CC Number**
    as applicable on the **Device Type**, not Company. When a ULR is configured,
    its validity date is required and must cover the certificate's issue date.
@@ -90,7 +95,10 @@ Each nominal size must be unique within the master, whether direct or combined.
    Order is optional, but its customer must match the instrument's owner.
    A submitted order supplies the **Customer PO Number**, can supply the
    address when none is selected, and supplies and locks **Issuing Company**;
-   without an order the Company is selectable. **Calibrated By** defaults to the signed-in
+   without an order the Company is selectable. Select **Company Address** to
+   print a particular active address for that Company on both PDFs; a blank
+   selection uses the default active Company address. The customer address is
+   separate. **Calibrated By** defaults to the signed-in
    Calibration Engineer and can be changed to another enabled engineer. Select
    a **Naming Series** before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
@@ -119,9 +127,10 @@ Each nominal size must be unique within the master, whether direct or combined.
    group, unit system, measuring range, least count and thermal expansion
    coefficient are read-only. Each axis also shows the read-only **Procedure
    Reference**, **Reference Standard**, and **Expanded Uncertainty** copied
-   from the Device Type. Configure the approved uncertainty in **µm** for
-   Metric axes and **µin** for Inches axes; the app does not convert between
-   them. Select a primary **Calibration Master** and enter the approved coverage
+   from the configured catalogs. Procedure and Standard come from Device Type;
+   Expanded Uncertainty comes from each Model axis, with Device Type as a
+   fallback. Configure **µm** for Metric and **µin** for Inches; the app does not
+   convert between them. Select a primary **Calibration Master** and enter the approved coverage
    factor and confidence level per axis. To use more than one Master on an
    axis, click **Add Calibration Master** below **Measurement Axes, Reference
    and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
@@ -204,6 +213,12 @@ Each nominal size must be unique within the master, whether direct or combined.
 
 ## Moving an existing site to Phase 1
 
+- Existing Calibration Procedures remain Draft after migration; their text is
+  carried into the rich-text editor without automatic approval. Review and
+  submit the linked procedure before sending or issuing certificates. If a
+  selected revision is cancelled, update the Device Type to the newly submitted
+  revision and clear any draft readings taken against the old revision before
+  updating the draft. Issued certificates keep their recorded references.
 - Before migrating, review any custom certificate Workflow or Role Permissions.
   Phase 1 installs its own standard Frappe Workflow and does not overwrite a
   different active workflow. Assign the new **Calibration Manager** role
@@ -375,6 +390,9 @@ but does not assign them to Device Types.
 
 - Length deviation is `unrounded mean of entered series − nominal size − signed self error`. A measured zero counts; a blank optional series does not. Nominal Size and Average display to four decimals in mm or five in inches. Desk and the A4 PDF display row Deviation and Maximum Error Measured to two decimals in µm or µin. Raw inputs and stored calculation precision are unchanged by formatting.
 - Squareness has a zero nominal. Series 1 is also its average. Subtract the signed Master Self Error from Series 1 in the same length unit, then convert the result to µm or µin. For example, `(0 − 0.0032) mm = −3.20 µm` and `(0.002 − 0.0040) mm = −2.00 µm`. Existing certificates retain their stored inputs, original input units, and issued results; create a new test certificate to use the new input convention.
+- The Frontal Squareness **Freedom from Bias** chart plots height on X and
+  stored signed deviations on Y. The Y scale is centered on zero and includes
+  all readings and any configured MPE limits.
 - The axis summary updates in Desk and is recalculated on save. It rounds the
   signed minimum and maximum to two decimals in µm or three in µin.
   **Maximum Error Measured** is the absolute difference between those extrema.

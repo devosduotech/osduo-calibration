@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 
 
 CATALOGS = {
@@ -14,10 +15,13 @@ UNCERTAINTY_FIELDS = {"Metric": "expanded_uncertainty_um", "Inches": "expanded_u
 ACCREDITATION_FIELDS = ("ulr_number", "ulr_valid_till", "cc_number")
 
 
-def read_reference(field, name):
+def read_reference(field, name, *, require_submitted=False, for_update=False):
     doctype, title_field = CATALOGS[field]
-    reference = frappe.get_doc(doctype, name)
+    reference = frappe.get_doc(doctype, name, for_update=for_update)
     reference.check_permission("read")
+    if field == "calibration_procedure" and require_submitted and reference.docstatus != 1:
+        frappe.throw(_("Use a submitted Calibration Procedure. If it was cancelled, update the Device Type, "
+                       "then clear and reload any readings taken against the old procedure."))
     return {"name": reference.name, "label": reference.get(title_field)}
 
 

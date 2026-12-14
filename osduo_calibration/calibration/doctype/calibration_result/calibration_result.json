@@ -66,6 +66,14 @@
     "read_only": 1
    },
    {
+    "fieldname": "procedure_revision_snapshot",
+    "label": "Calibration Procedure Revision at Issue",
+    "fieldtype": "Data",
+    "hidden": 1,
+    "read_only": 1,
+    "no_copy": 1
+   },
+   {
     "fieldname": "standard_name_snapshot",
     "fieldtype": "Data",
     "hidden": 1,
@@ -186,7 +194,7 @@
    "read_only": 1,
     "in_list_view": 1,
     "columns": 1,
-    "description": "Copied from the Device Type for this axis's error unit."
+    "description": "Copied from this Model axis in its error unit. A blank Model value uses the Device Type default."
   },
   {
    "fieldname": "coverage_factor",
@@ -236,7 +244,8 @@
   "calibration_master",
   "calibration_procedure",
   "device_reference_standard",
-  "procedure_name_snapshot",
+   "procedure_name_snapshot",
+   "procedure_revision_snapshot",
   "standard_name_snapshot",
    "reference_standard",
    "reference_standard_name",

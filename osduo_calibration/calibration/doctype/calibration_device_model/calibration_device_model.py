@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from osduo_calibration.calculations import mpe_values
+from osduo_calibration.calculations import decimal_value, mpe_values
 
 
 class CalibrationDeviceModel(Document):
@@ -41,6 +41,10 @@ class CalibrationDeviceModel(Document):
             axes.add(axis)
             row.axis_no = axis
             try:
+                if row.expanded_uncertainty not in (None, "") and decimal_value(
+                    row.expanded_uncertainty, "Expanded uncertainty",
+                ) <= 0:
+                    raise ValueError(_("Expanded uncertainty must be greater than zero."))
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Axis {0}: {1}").format(axis, str(error)))
