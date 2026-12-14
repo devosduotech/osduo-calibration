@@ -14,6 +14,12 @@ UNCERTAINTY_FIELDS = {"Metric": "expanded_uncertainty_um", "Inches": "expanded_u
 ACCREDITATION_FIELDS = ("ulr_number", "ulr_valid_till", "cc_number")
 
 
+def legacy_reference_title(label):
+    # These labels are plain text, not HTML. Preserve angle-bracket text
+    # rather than letting the v16 HTML sanitizer interpret and remove it.
+    return label.replace("<", "&lt;").replace(">", "&gt;")
+
+
 def read_reference(field, name):
     doctype, title_field = CATALOGS[field]
     reference = frappe.get_doc(doctype, name)

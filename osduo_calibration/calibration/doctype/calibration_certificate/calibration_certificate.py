@@ -9,7 +9,6 @@ from frappe.model.document import Document
 from frappe.model.naming import get_default_naming_series, make_autoname, validate_name
 from frappe.utils import add_days, add_years, cint, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
-from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import (
     GROUPS, METHODS, METRIC, UNITS, calculation_method, decimal_value, legacy_self_error_in_length,
@@ -21,7 +20,7 @@ from osduo_calibration.device_catalog import (
 )
 from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, UNCERTAINTY_FIELDS,
-    read_device_type, read_reference,
+    legacy_reference_title, read_device_type, read_reference,
 )
 from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
 from osduo_calibration.measurement_groups import model_group_snapshot
@@ -445,7 +444,7 @@ class CalibrationCertificate(Document):
                 label = frappe.db.get_value("Calibration Reference Standard", row.reference_standard, "standard_name")
                 if label:
                     row.calibration_master = frappe.db.get_value(
-                        "Calibration Master", {"master_name": sanitize_html(label)}, "name"
+                        "Calibration Master", {"master_name": legacy_reference_title(label)}, "name"
                     )
 
     def validate_dates(self):
@@ -609,7 +608,9 @@ class CalibrationCertificate(Document):
             doctype, title_field = CATALOGS[field]
             saved = next((row for row in old_axes.values() if row.get(link_field)), None)
             legacy_label = source.get(LEGACY_LABELS[field]) if source else None
-            legacy_name = frappe.db.get_value(doctype, {title_field: sanitize_html(legacy_label)}) if legacy_label else None
+            legacy_name = (
+                frappe.db.get_value(doctype, {title_field: legacy_reference_title(legacy_label)}) if legacy_label else None
+            )
             name = (saved.get(link_field) if saved else legacy_name) or device.get(field)
             if not name:
                 frappe.throw(_("Set a {0} on the selected Device Type.").format(_(doctype)))

@@ -1,12 +1,12 @@
 # Install OSDuo Calibration on the test VM
 
-Use a dedicated Frappe/ERPNext v15 Bench. Phase 1 model-controlled axes and master traceability
-were tested with Frappe **15.129.0** and ERPNext **15.128.0**. Complete ERPNext site setup and confirm
+Use a dedicated Frappe/ERPNext v16 Bench. This branch targets
+Frappe **16.62.2** and ERPNext **16.62.0**. Complete ERPNext site setup and confirm
 that you can sign in to Desk before installing the add-on. Run the commands
 as the Bench owner from the Bench root. Replace `calibration.test.example`
 and its HTTPS URL with the actual test site name and URL.
 
-## Install `develop` on an existing ERPNext site
+## Install `version-16` on an existing ERPNext v16 site
 
 ```sh
 SITE=calibration.test.example
@@ -22,10 +22,10 @@ bench --site "$SITE" backup --with-files
 ```
 
 If `apps/osduo_calibration` is not already present, install the app from
-`develop`:
+`version-16`:
 
 ```sh
-git clone --branch develop --single-branch \
+git clone --branch version-16 --single-branch \
   https://github.com/devosduotech/osduo-calibration.git apps/osduo_calibration
 bench pip install -e apps/osduo_calibration
 grep -qxF osduo_calibration sites/apps.txt || printf '\nosduo_calibration\n' >> sites/apps.txt
@@ -42,14 +42,22 @@ DNS or TLS. Make `/calibration-verification` reachable without a login from
 the devices that will scan the PDFs or stickers. Keep the rest of the test
 site restricted as appropriate.
 
-## Update an existing `develop` checkout
+## Update an existing `version-16` checkout
 
-Back up the site, confirm the app checkout is clean and on `develop`, then
+If this v16 site currently uses another app branch, back it up before
+switching. On a clean checkout, fetch and switch to the v16 release branch:
+
+```sh
+git -C apps/osduo_calibration fetch origin version-16:refs/remotes/origin/version-16
+git -C apps/osduo_calibration switch --track origin/version-16
+```
+
+Back up the site, confirm the app checkout is clean and on `version-16`, then
 run:
 
 ```sh
 git -C apps/osduo_calibration status --short --branch
-git -C apps/osduo_calibration pull --ff-only origin develop
+git -C apps/osduo_calibration pull --ff-only origin version-16
 bench pip install -e apps/osduo_calibration
 bench --site "$SITE" migrate
 ```
@@ -80,7 +88,7 @@ Review the approved accreditation and expanded uncertainty for each Device
 Type. Old Company ULR values are retained but hidden, and are not copied to
 Device Types.
 
-For the letterhead and logo update, pull the updated `develop` branch into the
+For the letterhead and logo update, pull the updated `version-16` branch into the
 installed checkout, run `bench --site "$SITE" migrate` from the Bench root, and
 restart the site's web and worker processes using your deployment's normal
 procedure. Generate a PDF from a **newly issued** test certificate; downloading
@@ -240,17 +248,18 @@ uses the built-in layout. Then enable the sticker override, check for one
    certificate from its link, and verify a Customer transfer leaves earlier
    issued details intact.
 
-To run the automated suite on the isolated v15 test VM, make sure the site's
+To run the automated suite on the isolated v16 test VM, make sure the site's
 web process is running and its configured `host_name` is reachable from the
 Bench environment. The Print Format test uses wkhtmltopdf and loads ERPNext's
 print stylesheet from the site.
 
 ```sh
 bench --site "$SITE" set-config allow_tests true
-bench --site "$SITE" run-tests --app osduo_calibration --skip-test-records
+bench --site "$SITE" run-tests --app osduo_calibration
 bench --site "$SITE" set-config allow_tests false
 ```
 
-Disable `allow_tests` after the run, even if a test fails. For the measurement
+On v16, omit the deprecated `--skip-test-records` option. Disable `allow_tests`
+after the run, even if a test fails. For the measurement
 workflow and supported outputs, see [Issue a certificate](../README.md#issue-a-certificate)
 and the [SRS acceptance checklist](OSDuo-Calibration-SRS.md#6-acceptance-checklist).

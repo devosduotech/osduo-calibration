@@ -1,7 +1,6 @@
 import frappe
-from frappe.utils.html_utils import sanitize_html
 
-from osduo_calibration.device_references import AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS
+from osduo_calibration.device_references import AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, legacy_reference_title
 from osduo_calibration.install import WORKFLOW
 from osduo_calibration.workflow import DOCTYPE
 
@@ -35,7 +34,7 @@ def move_open_references():
             name = certificate.get(field)
             title = frappe.db.get_value(doctype, name, title_field) if name else None
             if not title and label:
-                title = sanitize_html(label)
+                title = legacy_reference_title(label)
                 name = frappe.db.get_value(doctype, {title_field: title}, "name")
             if name and title:
                 defaults[target] = (name, snapshot, label or title)

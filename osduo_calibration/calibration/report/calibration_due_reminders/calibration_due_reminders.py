@@ -2,6 +2,7 @@ from collections import defaultdict
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Count
 from frappe.utils import getdate
 
 from osduo_calibration.instrument_renewals import effective_calibration
@@ -28,16 +29,19 @@ def execute(filters=None):
     names = [instrument.name for instrument in instruments]
     counts = {}
     histories = defaultdict(list)
+    certificate = frappe.qb.DocType(CERTIFICATE)
     for offset in range(0, len(names), 500):
-        scope = {"customer_instrument": ["in", names[offset:offset + 500]], "docstatus": ["in", [1, 2]]}
+        batch = names[offset:offset + 500]
+        scope = {"customer_instrument": ["in", batch], "docstatus": ["in", [1, 2]]}
         # Counts are only used to suppress dates based on incomplete history.
         # Certificate fields below are subject to the requesting user's permissions.
-        counts.update({
-            row.customer_instrument: row.total for row in frappe.get_all(
-                CERTIFICATE, filters=scope, fields=["customer_instrument", "count(name) as total"],
-                group_by="customer_instrument", order_by="customer_instrument",
-            )
-        })
+        counts.update(
+            frappe.qb.from_(certificate)
+            .select(certificate.customer_instrument, Count(certificate.name))
+            .where(certificate.customer_instrument.isin(batch) & certificate.docstatus.isin([1, 2]))
+            .groupby(certificate.customer_instrument)
+            .run()
+        )
         if frappe.has_permission(CERTIFICATE, "read"):
             for row in frappe.get_list(
                 CERTIFICATE, filters=scope, limit_page_length=0,

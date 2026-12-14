@@ -1,9 +1,8 @@
 from collections import defaultdict
 
 import frappe
-from frappe.utils.html_utils import sanitize_html
 
-from osduo_calibration.device_references import CATALOGS, LEGACY_LABELS
+from osduo_calibration.device_references import CATALOGS, LEGACY_LABELS, legacy_reference_title
 
 
 def execute():
@@ -25,7 +24,7 @@ def execute():
                 assigned[row.device_type].add(row.parent)
         for row in certificates:
             label = row.get(LEGACY_LABELS[field])
-            name = row.get(field) if row.get(field) in valid else catalog.get(sanitize_html(label)) if label else None
+            name = row.get(field) if row.get(field) in valid else catalog.get(legacy_reference_title(label)) if label else None
             if name:
                 observed[row.device_type].add(name)
         for name, device in devices.items():

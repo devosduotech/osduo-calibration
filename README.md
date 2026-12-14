@@ -1,16 +1,17 @@
 # OSDuo Calibration
 
-A custom app for ERPNext v15 that records measurements, approves calibration
+A custom app for ERPNext v16 that records measurements, approves calibration
 certificates, and prints a certificate and sticker from the same submitted
 record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
-The Bench app identifier is `osduo_calibration`. Use **`develop`** for the test
-VM. **`main`** is reserved for reviewed releases.
+The Bench app identifier is `osduo_calibration`. Use branch **`version-16`**
+(app version **16.0.0**) on Frappe/ERPNext v16. For Frappe/ERPNext v15,
+use `version-15`.
 
 ## Installation and testing
 
 Follow the [test VM guide](docs/test-vm-installation.md) to install or update
-the app on an ERPNext v15 Bench, configure QR verification and roles, and run
+the app on an ERPNext v16 Bench, configure QR verification and roles, and run
 the smoke checks. See the [Software Requirements Specification](docs/OSDuo-Calibration-SRS.md)
 for the current Phase 1 requirements, calculation examples, and acceptance criteria.
 
@@ -317,7 +318,7 @@ upgrade does not add a symbol to older certificates. The built-in sticker is unc
    Leave either blank to keep that built-in PDF. The existing **Certificate
    PDF** and **Sticker PDF** buttons use the issuing Company's selections.
 
-Custom downloads use ERPNext's PDF renderer (wkhtmltopdf on the tested v15
+Custom downloads use ERPNext's PDF renderer (wkhtmltopdf on the tested v16
 stack). The starter layouts are installed by `migrate`; later migrations do
 not overwrite them. Reprints keep the stored certificate data and QR token,
 but use the Company's **current** format and template. Archive the issued

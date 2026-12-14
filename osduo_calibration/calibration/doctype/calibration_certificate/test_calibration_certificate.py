@@ -25,10 +25,14 @@ try:
 except ImportError:  # Frappe v15
     from frappe.tests.utils import FrappeTestCase as IntegrationTestCase
 
-# The suite builds its own sales/accounting fixtures. Avoid loading unrelated
-# ERPNext test datasets on a restored site.
-IGNORE_TEST_RECORD_DEPENDENCIES = ["Workflow State", "Sales Order", "Company", "Customer", "Address",
-                                   "Sales Invoice", "User", "Calibration Reference Standard"]
+# The suite builds its own fixtures. Skip first-level links as well as
+# ERPNext links: Frappe v16 follows Calibration Instrument into ERPNext's
+# Customer and stock fixtures otherwise.
+IGNORE_TEST_RECORD_DEPENDENCIES = [
+    "Address", "Brand", "Calibration Device Model", "Calibration Device Type", "Calibration Instrument",
+    "Calibration Master", "Calibration Procedure", "Calibration Reference Standard", "Company", "Customer",
+    "Letter Head", "Reference Standard", "Sales Invoice", "Sales Order", "User", "Workflow State",
+]
 
 
 class TestCalibrationCertificate(IntegrationTestCase):

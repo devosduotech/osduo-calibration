@@ -1,12 +1,13 @@
 import frappe
-from frappe.utils.html_utils import sanitize_html
+
+from osduo_calibration.device_references import legacy_reference_title
 
 
 def execute():
     def ensure(doctype, label_field, label):
         if not label or not label.strip():
             return None
-        label = sanitize_html(label)
+        label = legacy_reference_title(label)
         return (
             frappe.db.get_value(doctype, {label_field: label}, "name")
             or frappe.get_doc({"doctype": doctype, label_field: label}).insert(ignore_permissions=True).name
