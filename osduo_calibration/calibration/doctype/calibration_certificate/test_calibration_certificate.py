@@ -523,10 +523,10 @@ class TestCalibrationCertificate(IntegrationTestCase):
             axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="10.001")],
         ).insert()
         self.assertEqual([row.uncertainty_um for row in draft.results], ["1.25", "2.75"])
+        self.action(draft, SEND, self.engineer)
         frappe.set_user(self.manager)
         model.axis_configurations[0].expanded_uncertainty = "3"
         model.save()
-        self.action(draft, SEND, self.engineer)
         issued = self.action(draft, ISSUE, self.manager)
         self.assertEqual([row.uncertainty_um for row in issued.results], ["1.25", "2.75"])
         self.assertEqual([axis["uncertainty"].split()[0] for axis in calibration_print_data(issued.name)["axes"]],
@@ -535,6 +535,41 @@ class TestCalibrationCertificate(IntegrationTestCase):
                         .pages[1].extract_text().split())
         self.assertIn("±1.25 µm", text)
         self.assertIn("±2.75 µm", text)
+
+    def test_saved_draft_refreshes_model_axis_uncertainty_before_approval(self):
+        model = self.make_model([
+            dict(measurement_group_link="Height", unit_system="Metric", measuring_range="10 mm", mpe_base_um="2"),
+            dict(measurement_group_link="X Axis", unit_system="Metric", measuring_range="20 mm"),
+        ])
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(
+            device_model=model.name, customer_instrument=instrument.name,
+            results=[dict(axis_number=1, calibration_master=self.master),
+                     dict(axis_number=2, calibration_master=self.master)],
+            axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="10.003")],
+        ).insert()
+        self.assertEqual([row.uncertainty_um for row in draft.results], ["1", "1"])
+        readings = [row.name for row in draft.readings + draft.axis_2_readings]
+
+        frappe.set_user(self.manager)
+        model.axis_configurations[0].expanded_uncertainty = "1.7"
+        model.axis_configurations[1].expanded_uncertainty = "2.9"
+        model.save()
+        frappe.set_user(self.engineer)
+        draft.results[0].uncertainty_um = "99"  # The server uses the Model, not a client value.
+        draft.save().reload()
+        self.assertEqual([row.uncertainty_um for row in draft.results], ["1.7", "2.9"])
+        self.assertEqual([row.name for row in draft.readings + draft.axis_2_readings], readings)
+
+        frappe.set_user(self.manager)
+        model.axis_configurations[0].expanded_uncertainty = "1.8"
+        # Changing the catalog unit must not affect the original Metric axis.
+        model.axis_configurations[1].update({"unit_system": "Inches", "expanded_uncertainty": "42"})
+        model.save()
+        pending = self.action(draft, SEND, self.engineer)
+        self.assertEqual([(row.unit_system, row.uncertainty_um) for row in pending.results],
+                         [("Metric", "1.8"), ("Metric", "2.9")])
 
     def test_selected_company_address_is_validated_and_printed_from_snapshot(self):
         from osduo_calibration.print_formats import calibration_print_data

@@ -130,7 +130,11 @@ Each nominal size must be unique within the master, whether direct or combined.
    from the configured catalogs. Procedure and Standard come from Device Type;
    Expanded Uncertainty comes from each Model axis, with Device Type as a
    fallback. Configure **µm** for Metric and **µin** for Inches; the app does not
-   convert between them. Select a primary **Calibration Master** and enter the approved coverage
+   convert between them. On an existing Draft, use **Save & Refresh Uncertainty**
+   after updating the Model. Saving or sending the Draft for approval refreshes
+   its configured, same-unit Model values without removing any readings. A
+   Pending Approval certificate keeps its submitted values; return it to Draft
+   to refresh them. Select a primary **Calibration Master** and enter the approved coverage
    factor and confidence level per axis. To use more than one Master on an
    axis, click **Add Calibration Master** below **Measurement Axes, Reference
    and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
