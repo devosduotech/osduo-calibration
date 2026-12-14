@@ -89,14 +89,16 @@ new branding.
 
 After updating, review migrated **Calibration Procedures** and submit the
 approved rich-text revisions; the migration does not approve them. Set Model
-axis **Expanded Uncertainty** separately where axes differ. Device Type values
-are defaults when a Model axis is blank.
+axis **Expanded Uncertainty** on every axis used for certification. Legacy
+Device Type uncertainty is hidden and no longer copied.
 
-Save a Draft that uses the Device Type default. Enter an uncertainty for its
-Model axis, then use **Save & Refresh Uncertainty** on the Draft. Verify that
-the Model value replaces the fallback without clearing readings. Confirm
-submitting for approval also refreshes the Draft and a later Model edit does
-not change the pending certificate.
+Set a two-axis Model to Metric with **Height** `4.52` and **Frontal Squareness**
+`4.08`. Select its instrument on a new certificate and verify both values in
+the grid before first save. A blank Model axis must stay blank in the preview
+and block saving. On an existing Draft, use **Save & Refresh Uncertainty** after
+correcting the Model. Confirm submitting for approval also refreshes the Draft
+without clearing readings, and a later Model edit does not change the pending
+certificate.
 
 Migration also installs the editable **OSDuo Calibration A4 Starter** and
 **OSDuo Calibration Sticker Starter** Print Formats. Leave the two new Company
@@ -119,8 +121,7 @@ uses the built-in layout. Then enable the sticker override, check for one
    create or select a Device Type, a Discipline, a Category, a Model, a
    Calibration Procedure, and a Reference Standard. Enter rich-text
    instructions and submit the Procedure before selecting it on the Device
-   Type with the Standard. Set optional uncertainty defaults for µm and µin,
-   plus ULR Number, Valid Till, and CC Number for an accredited
+   Type with the Standard. Set ULR Number, Valid Till, and CC Number for an accredited
    test type. Enter the assigned **CC Number** and attach the approved
    black-and-white calibration symbol in **NABL Accreditation Logo**, without
    the CC number already in the artwork. Leave accreditation blank on

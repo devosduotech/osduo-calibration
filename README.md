@@ -27,7 +27,7 @@ still require their assigned Calibration Engineer or Calibration Manager role.
 
 | Catalog | Use |
 |---|---|
-| **Device Types** | Store the submitted Procedure, Reference Standard, fallback Expanded Uncertainty by unit system, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
+| **Device Types** | Store the submitted Procedure, Reference Standard, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
 | **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and each axis's **Expanded Uncertainty**, **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
 | **Measurement Groups** | Choose a site-specific label, a Length or Squareness calculation method, and whether an MPE Constant is required. Select an enabled group on each Model axis. |
@@ -47,8 +47,9 @@ the declared count; leaving a number blank uses the row position.
 Enter the measurement group and range, select **Metric** or **Inches**, and
 record least count and thermal expansion coefficient where applicable. Enter the
 approved **Expanded Uncertainty** and **MPE Constant** for each axis in its
-error unit (µm or µin). Blank Model uncertainty uses the Device Type's default
-for that unit. Leave **MPE Divisor**
+error unit (µm or µin). Enter and save the uncertainty on **every** Model
+axis used for certification. The app does not use Device Type uncertainty.
+Leave **MPE Divisor**
 blank for a fixed limit, or set it for `constant + L / divisor`, where `L`
 is the nominal position in mm or in. For example, enter `2` and `300`
 for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
@@ -127,11 +128,15 @@ Each nominal size must be unique within the master, whether direct or combined.
    coefficient are read-only. Each axis also shows the read-only **Procedure
    Reference**, **Reference Standard**, and **Expanded Uncertainty** copied
    from the configured catalogs. Procedure and Standard come from Device Type;
-   Expanded Uncertainty comes from each Model axis, with Device Type as a
-   fallback. Configure **µm** for Metric and **µin** for Inches; the app does not
+   Expanded Uncertainty comes only from the corresponding Model axis.
+   For example, a Metric Height axis set to `4.52` and a Metric Frontal
+   Squareness axis set to `4.08` show `4.52` and `4.08` on a new certificate.
+   A missing value stays blank in the preview and blocks saving. Configure
+   **µm** for Metric and **µin** for Inches; the app does not
    convert between them. On an existing Draft, use **Save & Refresh Uncertainty**
    after updating the Model. Saving or sending the Draft for approval refreshes
    its configured, same-unit Model values without removing any readings. A
+   Model axis with a mismatched unit blocks saving rather than converting the value. A
    Pending Approval certificate keeps its submitted values; return it to Draft
    to refresh them. Select a primary **Calibration Master** and enter the approved coverage
    factor and confidence level per axis. To use more than one Master on an
@@ -385,8 +390,10 @@ unambiguous legacy assignment, or prior certificate usage when there is no
 assignment. Where several records match, choose the default manually.
 Enter the approved MPE settings on each Model axis; migration does not infer
 them from old certificates.
-Review each Device Type's accreditation and expanded uncertainty before
-creating certificates. The upgrade retains old Company ULR values for reference
+Review each Device Type's accreditation and enter the approved uncertainty
+on each Model axis before creating certificates. Old Device Type uncertainty
+values are retained for reference but no longer used. The upgrade retains
+old Company ULR values for reference
 but does not assign them to Device Types.
 
 ## Calculation and document scope

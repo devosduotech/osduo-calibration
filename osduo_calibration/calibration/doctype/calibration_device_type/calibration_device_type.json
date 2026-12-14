@@ -22,9 +22,9 @@
   {"fieldname": "cc_number", "label": "CC Number", "fieldtype": "Data"},
   {"fieldname": "nabl_logo", "label": "NABL Accreditation Logo", "fieldtype": "Attach Image",
    "description": "Upload the approved PNG or JPEG for this Device Type's accreditation. Saved on the certificate at issuance."},
-  {"fieldname": "uncertainty_section", "label": "Expanded Uncertainty Defaults", "fieldtype": "Section Break"},
-  {"fieldname": "expanded_uncertainty_um", "label": "Default Expanded Uncertainty (µm)", "fieldtype": "Data"},
-  {"fieldname": "expanded_uncertainty_uin", "label": "Default Expanded Uncertainty (µin)", "fieldtype": "Data"}
+  {"fieldname": "uncertainty_section", "label": "Archived Expanded Uncertainty", "fieldtype": "Section Break", "hidden": 1},
+  {"fieldname": "expanded_uncertainty_um", "label": "Archived Expanded Uncertainty (µm)", "fieldtype": "Data", "hidden": 1, "read_only": 1},
+  {"fieldname": "expanded_uncertainty_uin", "label": "Archived Expanded Uncertainty (µin)", "fieldtype": "Data", "hidden": 1, "read_only": 1}
  ],
  "permissions": [
   {"role": "Calibration Engineer", "read": 1},
