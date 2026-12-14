@@ -267,6 +267,13 @@ frappe.ui.form.on("Calibration Certificate", {
         const canEditIssuedInvoice = frappe.user.has_role("Calibration Manager");
         frm.set_df_property("sales_invoice", "read_only",
             frm.doc.docstatus === 1 && !canEditIssuedInvoice ? 1 : 0);
+        if (!frm.is_new() && frm.doc.docstatus === 0 && frm.doc.workflow_state === "Draft"
+            && frm.doc.device_model && frappe.user.has_role("Calibration Engineer")) {
+            frm.add_custom_button(__("Save & Refresh Uncertainty"), () => {
+                frm.dirty();
+                return frm.save();
+            });
+        }
         if (frm.doc.docstatus !== 1) return;
 
         const method = "/api/method/osduo_calibration.api.download_pdf";

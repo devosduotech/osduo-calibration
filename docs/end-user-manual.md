@@ -2,7 +2,7 @@
 
 | Document control | Details |
 |---|---|
-| Manual revision | 1.1 |
+| Manual revision | 1.2 |
 | Applies to | OSDuo Calibration 15.0.0 on ERPNext v15 and 16.0.0 on ERPNext v16 |
 | Checkout | Use the current `version-15` or `version-16` branch. The original `uat.1` tags predate the procedure, uncertainty, address, and chart updates. |
 | Audience | System Managers, Calibration Managers, and Calibration Engineers |
@@ -196,6 +196,11 @@ combination when your procedure permits it.
    actual calibrated range differs from the Model's Measuring Range. Enter or
    confirm the approved **Coverage Factor** and **Confidence (%)** for each axis.
    Do not substitute training values or an assumed uncertainty on live work.
+   If Expanded Uncertainty still shows an older value, enter it on the
+   corresponding Device Model axis first, then use **Save & Refresh Uncertainty**
+   on the saved Draft. The action saves the Draft and updates same-unit Model
+   values without clearing readings. For a certificate in **Pending Approval**,
+   ask a manager to **Return to Draft** first. Issued certificates are unchanged.
 2. Select the primary **Calibration Master** for axis 1. Desk loads its reference
    readings into an empty axis if its units match and its traceability is
    complete. Repeat on axis 2 if configured. **Nominal Size / Height**,
@@ -349,7 +354,7 @@ certificates keep their recorded customer details.
 | **Calibration** is missing from Desk, or a workflow action is missing | Search for **Calibration Certificate**. Ask your administrator to check your role and permissions, then sign in again. Check the document status and that the manager is not approving their own document. |
 | Instrument or Model is not selectable | Check that the instrument is not **Retired**, the customer matches the selected Sales Order, and the Model has a Brand and one or two fully configured axes. Check the OEM serial is recorded. |
 | No Primary Master readings load | Confirm the target axis is empty for that Master, the Master has reading rows, units match, traceability is complete, and the Master is usable. Use the **Load Readings** button for an additional Master. |
-| Missing Procedure, Standard, uncertainty, or MPE | Check that the Device Type links a submitted Procedure and a Reference Standard. Check Expanded Uncertainty and MPE on the Model axis, plus the Device Type uncertainty default if the Model value is blank. Saved axis values are not overwritten by later Model edits. |
+| Missing Procedure, Standard, uncertainty, or MPE | Check that the Device Type links a submitted Procedure and a Reference Standard. Check Expanded Uncertainty and MPE on the corresponding Model axis. If uncertainty was set after the Draft was created, use **Save & Refresh Uncertainty**. A blank Model value uses the Device Type default when no value has been saved; a Model value in a different unit does not overwrite the saved value. |
 | Master changed, expired, or is not valid for the calibration date | Use an eligible Master. If pending, return the certificate to Draft. Remove and reload the affected reference rows before re-entering measured values. Do not change dates to bypass validity checks. |
 | Series 1 is rejected or the result is unexpected | Use a decimal number without a unit suffix. Recheck the axis unit, signed correction, and whether an optional Series is blank or `0`. For Squareness enter Series 1 only. |
 | Approval fails with an issuer or address message | Check the Company has a legal name. The selected Company Address must be active and linked to the issuing Company (including the one supplied by a Sales Order). The separate Customer Address must be linked to the customer. |

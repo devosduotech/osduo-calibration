@@ -92,6 +92,12 @@ approved rich-text revisions; the migration does not approve them. Set Model
 axis **Expanded Uncertainty** separately where axes differ. Device Type values
 are defaults when a Model axis is blank.
 
+Save a Draft that uses the Device Type default. Enter an uncertainty for its
+Model axis, then use **Save & Refresh Uncertainty** on the Draft. Verify that
+the Model value replaces the fallback without clearing readings. Confirm
+submitting for approval also refreshes the Draft and a later Model edit does
+not change the pending certificate.
+
 Migration also installs the editable **OSDuo Calibration A4 Starter** and
 **OSDuo Calibration Sticker Starter** Print Formats. Leave the two new Company
 fields blank to keep the built-in PDFs. To test an override, follow

@@ -630,19 +630,30 @@ class CalibrationCertificate(Document):
             references.update({link_field: reference["name"], snapshot_field: label})
 
         model_axes = None
+
+        def get_model_axis(axis, unit):
+            nonlocal model_axes
+            if model_axes is None:
+                model = frappe.get_doc("Calibration Device Model", self.device_model)
+                model.check_permission("read")
+                model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
+            spec = model_axes.get(axis)
+            # Existing drafts retain their axis unit. A Model edit in another
+            # unit must not be applied to that saved setup as if it had converted.
+            return spec if spec and spec.unit_system == unit else None
+
+        refresh_from_model = not previous or previous.workflow_state != PENDING
         for index, row in enumerate(self.results, 1):
             row.update(references)
             unit = row.unit_system or METRIC
             axis = row.axis_number or index
             old = old_axes.get(axis) if source and source.device_model == self.device_model else None
             saved_value = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
-            if saved_value in (None, ""):
-                if model_axes is None:
-                    model = frappe.get_doc("Calibration Device Model", self.device_model)
-                    model.check_permission("read")
-                    model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
-                saved_value = axis_uncertainty(model_axes.get(axis), device, unit)
-            row.uncertainty_um = saved_value
+            spec = get_model_axis(axis, unit) if refresh_from_model or saved_value in (None, "") else None
+            if spec and spec.expanded_uncertainty not in (None, ""):
+                row.uncertainty_um = spec.expanded_uncertainty
+            else:
+                row.uncertainty_um = saved_value if saved_value not in (None, "") else axis_uncertainty(spec, device, unit)
             if unit in UNITS and row.uncertainty_um in (None, ""):
                 frappe.throw(_("Set Expanded Uncertainty ({0}) for Axis {1} on the selected Model or Device Type default.")
                              .format(UNITS[unit][1], axis))
