@@ -2,10 +2,10 @@
 
 | Item | Baseline |
 |---|---|
-| Scope | Current `develop` baseline: instrument registration and renewal reporting, model-controlled calibration, traceability, and certificate issuance |
-| Application | OSDuo Calibration, Bench app `osduo_calibration`, version `0.1.0` |
+| Scope | `version-15`: instrument registration and renewal reporting, model-controlled calibration, traceability, and certificate issuance |
+| Application | OSDuo Calibration, Bench app `osduo_calibration`, version `15.0.0` |
 | Repository | [devosduotech/osduo-calibration](https://github.com/devosduotech/osduo-calibration) |
-| Platform | Frappe 15.129.0 / ERPNext 15.128.0 is the tested baseline. `develop` is for test-VM acceptance; `main` is for reviewed releases. |
+| Platform | Frappe 15.129.0 / ERPNext 15.128.0 is the tested baseline. Use `version-15` on v15. |
 | Document status | As-built requirements for review and test-VM acceptance; not a production release approval |
 
 ## 1. Purpose and scope
@@ -111,7 +111,6 @@ For those rows, the axis summary shall show **−4.67 µm minimum**, **4.00 µm 
 - Backfill readable instrument titles and the issued-history marker. Seed each blank Device Type reference from an unambiguous legacy assignment, falling back to certificate usage only where there is no assignment. Do not replace existing defaults or rewrite certificates. Review unresolved defaults, configure Model MPE limits from approved data (not past certificates), and complete missing OEM serials.
 - Move legacy procedure and standard links to open certificate axes where known. Hide the former Company ULR fields without copying their values to Device Types. Configure Device Type accreditation and both applicable uncertainty units from approved lab data.
 - A Model axis requires a Measurement Group link. The legacy free-text field is not part of the form. New standalone Calibration DocTypes shall grant standard System Manager permissions. The upgrade updates those standard permissions without overwriting site-specific custom permissions.
-- An isolated restore to Frappe 16.62.2 / ERPNext 16.62.0 was exercised on an earlier Phase 1 revision. This SRS does not claim v16 acceptance for the current baseline; rerun that verification before targeting v16.
 
 ## 6. Acceptance checklist
 
@@ -137,4 +136,4 @@ The current baseline passed **78 automated integration tests** on the stated v15
 - Selecting a usable Calibration Master fills an empty axis but never replaces existing readings. Model-level assignment of per-axis masters is not implemented.
 - Do not require an issued certificate to create an ERPNext invoice in Phase 1.
 - Direct XLSX import, accreditation marks, digital signatures, calculated uncertainty budgets, and pass/fail or conformity decisions are outside this baseline.
-- Production rollout, browser acceptance on the target VM, concurrency/load acceptance, and verification of this revision on v16 remain separate activities.
+- Production rollout, browser acceptance on the target VM, and concurrency/load acceptance remain separate activities.

@@ -4,8 +4,9 @@ A custom app for ERPNext v15 that records measurements, approves calibration
 certificates, and prints a certificate and sticker from the same submitted
 record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
-The Bench app identifier is `osduo_calibration`. Use **`develop`** for the test
-VM. **`main`** is reserved for reviewed releases.
+The Bench app identifier is `osduo_calibration`. Use branch **`version-15`**
+(app version **15.0.0**) on Frappe/ERPNext v15. `develop` is the integration
+branch, not the v15 release branch.
 
 ## Installation and testing
 

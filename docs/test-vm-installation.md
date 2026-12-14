@@ -6,7 +6,7 @@ that you can sign in to Desk before installing the add-on. Run the commands
 as the Bench owner from the Bench root. Replace `calibration.test.example`
 and its HTTPS URL with the actual test site name and URL.
 
-## Install `develop` on an existing ERPNext site
+## Install `version-15` on an existing ERPNext v15 site
 
 ```sh
 SITE=calibration.test.example
@@ -22,10 +22,10 @@ bench --site "$SITE" backup --with-files
 ```
 
 If `apps/osduo_calibration` is not already present, install the app from
-`develop`:
+`version-15`:
 
 ```sh
-git clone --branch develop --single-branch \
+git clone --branch version-15 --single-branch \
   https://github.com/devosduotech/osduo-calibration.git apps/osduo_calibration
 bench pip install -e apps/osduo_calibration
 grep -qxF osduo_calibration sites/apps.txt || printf '\nosduo_calibration\n' >> sites/apps.txt
@@ -42,14 +42,22 @@ DNS or TLS. Make `/calibration-verification` reachable without a login from
 the devices that will scan the PDFs or stickers. Keep the rest of the test
 site restricted as appropriate.
 
-## Update an existing `develop` checkout
+## Update an existing `version-15` checkout
 
-Back up the site, confirm the app checkout is clean and on `develop`, then
+If the site currently uses `develop`, back it up before switching. On a
+clean checkout, fetch and switch to the v15 release branch:
+
+```sh
+git -C apps/osduo_calibration fetch origin version-15:refs/remotes/origin/version-15
+git -C apps/osduo_calibration switch --track origin/version-15
+```
+
+Back up the site, confirm the app checkout is clean and on `version-15`, then
 run:
 
 ```sh
 git -C apps/osduo_calibration status --short --branch
-git -C apps/osduo_calibration pull --ff-only origin develop
+git -C apps/osduo_calibration pull --ff-only origin version-15
 bench pip install -e apps/osduo_calibration
 bench --site "$SITE" migrate
 ```
@@ -80,7 +88,7 @@ Review the approved accreditation and expanded uncertainty for each Device
 Type. Old Company ULR values are retained but hidden, and are not copied to
 Device Types.
 
-For the letterhead and logo update, pull the updated `develop` branch into the
+For the letterhead and logo update, pull the updated `version-15` branch into the
 installed checkout, run `bench --site "$SITE" migrate` from the Bench root, and
 restart the site's web and worker processes using your deployment's normal
 procedure. Generate a PDF from a **newly issued** test certificate; downloading
