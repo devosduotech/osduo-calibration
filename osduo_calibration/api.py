@@ -1,11 +1,10 @@
 import re
-from urllib.parse import urlencode
 
 import frappe
 from frappe import _
-from frappe.utils import get_url
 
 from osduo_calibration.pdf import certificate_pdf, sticker_pdf
+from osduo_calibration.print_formats import company_print_format, render_print_format, verification_url
 
 
 @frappe.whitelist()
@@ -21,11 +20,12 @@ def download_pdf(name: str, kind: str = "certificate"):
     if doc.docstatus != 1:
         frappe.throw(_("Only issued certificates can be downloaded."))
 
-    query = urlencode({"token": doc.verification_token})
-    verification_url = f"{get_url().rstrip('/')}/calibration-verification?{query}"
+    print_format = company_print_format(doc.company, kind)
+    pdf = (render_print_format(doc, kind, print_format) if print_format
+           else renderers[kind](doc, verification_url(doc)))
     filename = re.sub(r"[^\w.-]", "-", doc.certificate_number)
     frappe.local.response.update(
         filename=f"{filename}-{kind}.pdf",
-        filecontent=renderers[kind](doc, verification_url),
+        filecontent=pdf,
         type="pdf",
     )

@@ -164,9 +164,9 @@ Each nominal size must be unique within the master, whether direct or combined.
    every assigned Master must have a certificate number, calibration date, and
    next due date. The certificate's **Calibration Date** must fall within
     the master's date range, including both dates. The master must also still
-    be usable today. If the master certificate
-   number or calibration date changed after the readings were loaded, clear
-   and reload the readings and re-enter the measured series. A manager can
+    be usable today. If the master certificate number or calibration date
+   changed, or a loaded reading no longer matches the Master, clear and
+   reload the readings and re-enter the measured series. A manager can
    use **Return to Draft** if the certificate is already pending. Desk shows
    **Draft → Pending Approval → Issued**. Pending Approval is still unsubmitted
    in Frappe; only the manager's approval submits the certificate. Issuance
@@ -277,7 +277,7 @@ numbers. The app rejects an already-used number rather than overwriting it.
 
 ## Certificate layout
 
-**Certificate PDF** uses the former reference layout as the sole A4 format:
+By default, **Certificate PDF** uses the built-in A4 layout:
 boxed cover, traceability and results, and separate pages for each axis. It
 prints recorded accreditation details where applicable, includes the verification
 QR, and has no preview watermark. The certificate number is right-aligned
@@ -298,7 +298,30 @@ the saved CC number under the saved symbol, as illustrated in
 New certificates with accreditation details but no image show a placeholder
 instead of a symbol. Only configure the symbol for work covered by the
 lab's accreditation. Reprints use the branding saved at issuance; the
-upgrade does not add a symbol to older certificates. **Sticker PDF** is unchanged.
+upgrade does not add a symbol to older certificates. The built-in sticker is unchanged.
+
+### Customize the certificate or sticker in ERPNext
+
+1. As a System Manager, open **Print Format** and duplicate **OSDuo Calibration
+   A4 Starter** or **OSDuo Calibration Sticker Starter**. Give the copy a
+   unique name. Both are editable HTML/Jinja formats for **Calibration
+   Certificate**; preserve their `calibration_print_data(...)` call to keep
+   issued measurements and the verification link. A simple layout can also
+   use the classic Print Format Builder, but it won't automatically include
+   the starter's QR code and chart.
+2. Preview with an **issued** test certificate. Check the saved branding,
+   readings for each axis, signatures, and QR. For stickers, download a
+   one-page **87 × 46 mm** PDF and print at actual size.
+3. In **Company**, set **Calibration Certificate Print Format** and/or
+   **Calibration Sticker Print Format**. The two settings are independent.
+   Leave either blank to keep that built-in PDF. The existing **Certificate
+   PDF** and **Sticker PDF** buttons use the issuing Company's selections.
+
+Custom downloads use ERPNext's PDF renderer (wkhtmltopdf on the tested v15
+stack). The starter layouts are installed by `migrate`; later migrations do
+not overwrite them. Reprints keep the stored certificate data and QR token,
+but use the Company's **current** format and template. Archive the issued
+PDF separately if an exact copy of the original layout is required.
 
 ## Track instruments and renewals
 

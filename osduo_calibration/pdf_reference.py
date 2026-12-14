@@ -263,8 +263,8 @@ def render_certificate(doc, verification_url):
     ]
     results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
     for result in results:
-        _, mpe, minimum, maximum, span, uncertainty = result_text(
-            result, True, current, metrology, error_display_v2=doc.get("error_display_precision_v2"),
+        mpe, minimum, maximum, span, uncertainty = result_text(
+            result, current, metrology, error_display_v2=doc.get("error_display_precision_v2"),
         )
         story.append(KeepTogether([
             Spacer(1, 9), band(f"{axis_label(result)} — calibration results"),

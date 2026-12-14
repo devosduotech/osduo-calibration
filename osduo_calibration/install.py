@@ -2,6 +2,7 @@ import frappe
 from frappe import _
 
 from osduo_calibration.measurement_groups import seed_measurement_groups
+from osduo_calibration.print_formats import ensure_print_formats
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
 )
@@ -16,6 +17,7 @@ def setup_calibration():
     ensure_workflow()
     seed_measurement_groups()
     position_workspace()
+    ensure_print_formats()
 
 
 def position_workspace():
@@ -55,7 +57,7 @@ def ensure_workflow():
         (ISSUED, 1, MANAGER, "Success"),
         (CANCELLED, 2, MANAGER, "Danger"),
     ]
-    for state, _, _, style in states:
+    for state, _status, _role, style in states:
         if not frappe.db.exists("Workflow State", state):
             frappe.get_doc(doctype="Workflow State", workflow_state_name=state, style=style).insert(
                 ignore_permissions=True

@@ -13,4 +13,4 @@ dependencies = ["reportlab>=4.2,<5"]
 include = ["osduo_calibration*"]
 
 [tool.setuptools.package-data]
-osduo_calibration = ["*.txt", "**/*.json", "**/*.js", "**/*.html", "fonts/*"]
+osduo_calibration = ["*.txt", "**/*.json", "**/*.js", "**/*.html", "templates/print_formats/*.html", "fonts/*"]

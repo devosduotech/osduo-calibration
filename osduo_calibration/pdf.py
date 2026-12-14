@@ -7,14 +7,12 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.graphics.barcode.qr import QrCodeWidget
-from reportlab.graphics.shapes import Drawing
+from reportlab.graphics.shapes import Circle, Drawing, Line, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import (
-    Flowable, Paragraph, Spacer, Table, TableStyle,
-)
+from reportlab.platypus import Flowable, Paragraph, Spacer
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -33,7 +31,6 @@ for font in (*CERTIFICATE_FONTS, *STICKER_FONTS):
 INK = colors.HexColor("#19272D")
 ACCENT = colors.HexColor("#215967")
 BORDER = colors.HexColor("#BBC9CB")
-PAPER = colors.HexColor("#EAF1F2")
 WIDTH = A4[0] - 84
 STICKER_SIZE = (87 * mm, 46 * mm)
 SPEC_NUMBER = r"[+\-−±]?[ \t]*(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+\-−]?\d+)?"
@@ -51,26 +48,6 @@ def p(value, size=9, bold=False, color=INK, *, fonts=CERTIFICATE_FONTS):
     )
     text = escape(str(value) if value is not None else "").replace("\n", "<br/>")
     return Paragraph(text, style)
-
-
-def table(headers, rows, widths, size=8):
-    content = [[p(cell, size, True) for cell in headers]] if headers else []
-    content.extend([[cell if isinstance(cell, Flowable) else p(cell, size) for cell in row] for row in rows])
-    grid = Table(content, colWidths=widths, repeatRows=int(bool(headers)), hAlign="LEFT")
-    style = [
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-    ]
-    if headers:
-        style.append(("BACKGROUND", (0, 0), (-1, 0), PAPER))
-    grid.setStyle(TableStyle(style))
-    return grid
-
-
-def details(rows, width=WIDTH):
-    return table(None, rows, [width * 0.36, width * 0.64], size=9)
 
 
 def axis_length_spec(value, length_unit):
@@ -110,10 +87,11 @@ def qr_widget(url, size, *, font=None):
 
 
 class DeviationPlot(Flowable):
-    def __init__(self, readings, result, metrology=False, *, error_display_v2=False):
+    def __init__(self, readings, result, metrology=False, *, error_display_v2=False, font=REGULAR):
         super().__init__()
-        self.width = WIDTH
-        self.height = 155
+        self.width, self.height = WIDTH, 155
+        self.drawing = Drawing(self.width, self.height)
+        self.drawing.initialFontName = font
         self.points = sorted((float(row.nominal_mm), row.deviation_um) for row in readings)
         self.unit_system = result.unit_system or METRIC
         self.is_squareness = calculation_method(result) == SQUARENESS_METHOD
@@ -124,9 +102,14 @@ class DeviationPlot(Flowable):
             (position, float(base) + (position / float(divisor) if divisor else 0))
             for position, _ in self.points
         ]
+        if self.points:
+            self.build_chart(font)
 
     def draw(self):
-        c = self.canv
+        self.drawing.drawOn(self.canv, 0, 0)
+
+    def build_chart(self, font):
+        add = self.drawing.add
         left, bottom, right, top = 49, 30, self.width - 15, self.height - 14
         length_unit, error_unit, _ = UNITS[self.unit_system]
         xmax = (self.points[-1][0] or 1) if self.unit_system == INCHES else max(1, self.points[-1][0])
@@ -146,38 +129,33 @@ class DeviationPlot(Flowable):
         def y(value):
             return bottom + (value - low) / (high - low) * (top - bottom)
 
-        c.setFont(REGULAR, 7)
-        c.setFillColor(INK)
+        def text(x, y, value, anchor="start"):
+            add(String(x, y, value, fontName=font, fontSize=7, fillColor=INK, textAnchor=anchor))
+
         for i in range(6):
             value = low + (high - low) * i / 5
-            c.setStrokeColor(BORDER)
-            c.line(left, y(value), right, y(value))
-            c.drawRightString(left - 4, y(value) - 2,
-                              fixed(value, self.error_places) if self.metrology else f"{value:.3g}")
+            add(Line(left, y(value), right, y(value), strokeColor=BORDER))
+            text(left - 4, y(value) - 2, fixed(value, self.error_places) if self.metrology else f"{value:.3g}", "end")
             position = xmax * i / 5
-            c.drawCentredString(x(position), bottom - 10,
-                                fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}")
-        c.drawString(left, top + 4, f"Deviation ({error_unit})")
+            text(x(position), bottom - 10,
+                 fixed(position, report_precision(self.unit_system)) if self.metrology else f"{position:.5g}", "middle")
+        text(left, top + 4, f"Deviation ({error_unit})")
         horizontal_label = "Measurement height" if self.is_squareness else "Nominal position"
-        c.drawCentredString((left + right) / 2, 4, f"{horizontal_label} ({length_unit})")
-        c.setStrokeColor(BORDER)
-        c.line(left, bottom, left, top)
+        text((left + right) / 2, 4, f"{horizontal_label} ({length_unit})", "middle")
+        add(Line(left, bottom, left, top, strokeColor=BORDER))
 
         if self.bounds:
-            c.setStrokeColor(colors.HexColor("#A95B32"))
-            c.setDash(3, 2)
+            limit_color = colors.HexColor("#A95B32")
             for sign in (-1, 1):
                 for (a, b), (d, e) in zip(self.bounds, self.bounds[1:]):
-                    c.line(x(a), y(b * sign), x(d), y(e * sign))
+                    add(Line(x(a), y(b * sign), x(d), y(e * sign), strokeColor=limit_color, strokeDashArray=[3, 2]))
                 if len(self.bounds) == 1:
-                    c.circle(x(self.bounds[0][0]), y(self.bounds[0][1] * sign), 2)
-            c.setDash()
-        c.setStrokeColor(ACCENT)
-        c.setFillColor(ACCENT)
+                    add(Circle(x(self.bounds[0][0]), y(self.bounds[0][1] * sign), 2,
+                               strokeColor=limit_color, fillColor=None, strokeDashArray=[3, 2]))
         for (a, b), (d, e) in zip(self.points, self.points[1:]):
-            c.line(x(a), y(b), x(d), y(e))
+            add(Line(x(a), y(b), x(d), y(e), strokeColor=ACCENT))
         for position, value in self.points:
-            c.circle(x(position), y(value), 1.9, stroke=0, fill=1)
+            add(Circle(x(position), y(value), 1.9, strokeColor=None, fillColor=ACCENT))
 
 
 def axis_label(result):
@@ -189,7 +167,7 @@ def fixed(value, precision):
     return format(rounded or abs(rounded), f".{precision}f")
 
 
-def result_text(result, show_row_unit=False, current_format=False, metrology=False, *, error_display_v2=False):
+def result_text(result, current_format, metrology, *, error_display_v2=False):
     units = result.unit_system or METRIC
     _, error_unit, _ = UNITS[units]
     precision = (2 if error_display_v2 else error_precision(units) if metrology
@@ -197,15 +175,14 @@ def result_text(result, show_row_unit=False, current_format=False, metrology=Fal
 
     def display_error(value):
         number = fixed(value, precision) if error_display_v2 else f"{value:.{precision}f}"
-        return number + unit_suffix
+        return f"{number} {error_unit}"
 
     base, divisor = mpe_values(result)
     limit = f"{base:g} {error_unit}" if base is not None else "—"
     if divisor:
         limit = f"{base:g} + L / {divisor:g} {error_unit}"
-    unit_suffix = f" {error_unit}" if show_row_unit else ""
     return [
-        axis_label(result), limit, display_error(result.minimum_um), display_error(result.maximum_um),
+        limit, display_error(result.minimum_um), display_error(result.maximum_um),
         display_error(result.span_um),
         f"±{result.uncertainty_um} {error_unit}, k={result.coverage_factor}, {result.confidence_percent}%",
     ]
@@ -220,7 +197,7 @@ def master_key(index):
     return f"M{index}"
 
 
-def reference_table(doc, current_format, build_table=table):
+def reference_table(doc, current_format, *, build_table):
     results = sorted(doc.results, key=lambda row: row.axis_number)
     snapshots = [
         (f"{axis_label(result)} · {master_key(index)}" if len(assignments) > 1 or assignment is not result
@@ -258,12 +235,11 @@ def certificate_pdf(doc, verification_url):
     return render_certificate(doc, verification_url)
 
 
-def axis_measurement_elements(doc, result, current_format, metrology, build_table=table, build_details=details):
+def axis_measurement_data(doc, result, current_format, metrology):
     unit_system = result.unit_system or METRIC
     length_unit, error_unit, factor = UNITS[unit_system]
     squareness = calculation_method(result) == SQUARENESS_METHOD
     legacy_squareness = squareness and not doc.get("squareness_length_input")
-    error_display_v2 = bool(doc.get("error_display_precision_v2"))
     length_display_precision = (
         report_precision(unit_system) if current_format else
         (6 if unit_system == INCHES else (4 if doc.signed_deviation else 3))
@@ -290,21 +266,14 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     else:
         readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
     readings = sorted(readings, key=lambda row: float(row.nominal_mm))
-    elements = []
     specifications = [
         (label, value) for label, value in (
             ("Axis Measuring Range", axis_length_spec(result.measuring_range, length_unit)),
             ("Calibration Range", axis_length_spec(result.calibration_range, length_unit)),
             ("Axis Least Count", axis_length_spec(result.least_count, length_unit)),
-            ("Axis Thermal Expansion Coefficient",
-             InlineSpec(result.thermal_expansion) if (result.thermal_expansion or "").strip() else None),
+            ("Axis Thermal Expansion Coefficient", (result.thermal_expansion or "").strip()),
         ) if value
     ]
-    if specifications:
-        elements.extend([build_details(specifications), Spacer(1, 6)])
-    elements.append(DeviationPlot(readings, result, metrology, error_display_v2=error_display_v2))
-    if result.mpe_base_um not in (None, ""):
-        elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
     position_label = "Nominal Height" if squareness else "Nominal Size"
     headers = [f"{position_label} ({length_unit})", f"Self Error ({length_unit})",
                f"Series 1 ({length_unit})", f"Series 2 ({length_unit})", f"Series 3 ({length_unit})",
@@ -323,6 +292,20 @@ def axis_measurement_elements(doc, result, current_format, metrology, build_tabl
     if not squareness:
         headers.append("Combination")
         widths.append(combination_width)
+    return specifications, readings, headers, rows, widths
+
+
+def axis_measurement_elements(doc, result, current_format, metrology, *, build_table, build_details):
+    specifications, readings, headers, rows, widths = axis_measurement_data(doc, result, current_format, metrology)
+    elements = []
+    if specifications:
+        if (result.thermal_expansion or "").strip():
+            label, value = specifications[-1]
+            specifications[-1] = (label, InlineSpec(value))
+        elements.extend([build_details(specifications), Spacer(1, 6)])
+    elements.append(DeviationPlot(readings, result, metrology, error_display_v2=bool(doc.get("error_display_precision_v2"))))
+    if result.mpe_base_um not in (None, ""):
+        elements.extend([p("Dashed lines show maximum permissible error limits.", 8), Spacer(1, 5)])
     elements.append(build_table(headers, rows, widths))
     return elements
 

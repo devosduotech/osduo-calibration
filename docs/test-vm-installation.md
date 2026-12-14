@@ -87,6 +87,14 @@ procedure. Generate a PDF from a **newly issued** test certificate; downloading
 an old PDF or reprinting a certificate issued before the update does not add
 new branding.
 
+Migration also installs the editable **OSDuo Calibration A4 Starter** and
+**OSDuo Calibration Sticker Starter** Print Formats. Leave the two new Company
+fields blank to keep the built-in PDFs. To test an override, follow
+[the Print Format instructions](../README.md#customize-the-certificate-or-sticker-in-erpnext);
+turn on just the certificate override first and check that the sticker still
+uses the built-in layout. Then enable the sticker override, check for one
+87 × 46 mm PDF page, and scan both QR codes.
+
 ## Configure and verify
 
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
@@ -167,7 +175,9 @@ new branding.
    **Nominal Size**, while the Length grid keeps **Nominal Size**. On a newly
    created Metric certificate, enter `0` and `0.002` in Series 1 against Master
    Self Errors of `0.0032 mm` and `0.0040 mm`. Verify `−3.20 µm` and `−2.00 µm`,
-   respectively. Check that the Squareness PDF table shows **Nominal Height**,
+   respectively. Enter `0x10` or an out-of-range decimal; Desk should not
+   preview a reading for it, and the server should reject it on save.
+   Check that the Squareness PDF table shows **Nominal Height**,
    **Self Error**, **Series 1–3**, **Average**, and **Deviation**, with the
    Master listed separately in traceability. Confirm nominal and
    average use four decimals for mm or five for inches. Deviations and maximum
@@ -230,7 +240,10 @@ new branding.
    certificate from its link, and verify a Customer transfer leaves earlier
    issued details intact.
 
-To run the automated suite on the isolated v15 test VM:
+To run the automated suite on the isolated v15 test VM, make sure the site's
+web process is running and its configured `host_name` is reachable from the
+Bench environment. The Print Format test uses wkhtmltopdf and loads ERPNext's
+print stylesheet from the site.
 
 ```sh
 bench --site "$SITE" set-config allow_tests true

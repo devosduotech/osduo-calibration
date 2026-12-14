@@ -1,0 +1,39 @@
+{# Duplicate this Print Format to edit your 87 × 46 mm calibration sticker. #}
+{% set sticker = calibration_print_data(doc.name, 'sticker') %}
+<style>
+  .print-format { page-width: 87mm; page-height: 46mm;
+                  margin-top: 0mm; margin-right: 0mm; margin-bottom: 0mm; margin-left: 0mm;
+                  padding: 1mm !important; min-height: 0 !important; width: 87mm !important; }
+  .cal-sticker { border: 1px solid #19272d; color: #19272d; font: 7pt sans-serif; padding: 1mm; }
+  .cal-sticker h1 { font-size: 9pt; text-align: center; margin: 0 0 1mm; }
+  .cal-sticker table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .print-format .cal-sticker th, .print-format .cal-sticker td {
+    padding: 0.3mm 0.5mm !important; border: 1px solid #bbc9cb; line-height: 1.05;
+  }
+  .cal-sticker th { width: 26mm; text-align: left; }
+  .print-format .cal-sticker .qr { width: 22mm; text-align: center; padding: 0 !important; }
+  .cal-sticker .qr img { width: 21mm; height: 21mm; }
+  .cal-sticker .value, .cal-sticker h1, .cal-sticker .issuer-address { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-sticker .issuer-address { margin: 1mm 0 0; text-align: center; font-size: 6pt; }
+</style>
+{% if sticker %}
+<div class="cal-sticker">
+  <h1>{{ (doc.issuer_name or '') | e }}</h1>
+  <table>
+    {% for label, value in [('Customer', doc.customer_name), ('Certificate No.', doc.certificate_number),
+                            ('OEM Serial No.', doc.oem_serial), ('Asset Tag / ID', doc.asset_tag),
+                            ('Calibration Date', sticker.calibration_date), ('Next Due On', sticker.due_date),
+                            ('Calibrated By', doc.calibrated_by)] %}
+      <tr><th>{{ label | e }}</th><td class="value">{{ (value or '') | e }}</td>
+      {% if loop.first %}
+        <td rowspan="7" class="qr">
+          <a href="{{ sticker.verification_url | e }}"><img alt="Verify certificate" src="{{ sticker.qr_image | e }}"></a>
+        </td>
+      {% endif %}</tr>
+    {% endfor %}
+  </table>
+  <p class="issuer-address">{{ (doc.issuer_address or '') | replace('\n', ' ') | e }}</p>
+</div>
+{% else %}
+  <p>This sticker is available only for issued calibration certificates.</p>
+{% endif %}

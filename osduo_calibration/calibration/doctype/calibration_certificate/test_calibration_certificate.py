@@ -1,5 +1,6 @@
 import json
 from io import BytesIO
+from unicodedata import normalize
 from unittest.mock import patch
 
 import frappe
@@ -633,8 +634,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
         wrong_address = self.make_address(self.other_customer, "Customer", "Unrelated Address")
         invoice = make_sales_invoice(self.order.name).insert().submit()
         frappe.set_user(self.engineer)
+        # A configured ERPNext default Company can fill this field on insert.
+        draft = self.make_certificate(sales_order=None, company=self.company).insert()
+        draft.company = None
         with self.assertRaisesRegex(frappe.ValidationError, "issuing Company"):
-            self.make_certificate(sales_order=None).insert()
+            draft.save()
         with self.assertRaisesRegex(frappe.ValidationError, "active address linked"):
             self.make_certificate(sales_order=None, company=self.company, address=wrong_address).insert()
         with self.assertRaisesRegex(frappe.ValidationError, "Link a Sales Order before"):
@@ -1146,6 +1150,66 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             download_pdf(doc.name, kind="certificate-reference")
 
+    def test_company_print_formats_route_independent_downloads(self):
+        from osduo_calibration.print_formats import FORMATS, calibration_print_data
+
+        doc = self.issue()
+        self.assertTrue(calibration_print_data(doc.name)["axes"][0]["chart"].startswith("data:image/svg+xml;base64,"))
+        certificate_field, _, starter, _ = FORMATS["certificate"]
+        sticker_field, _, sticker, _ = FORMATS["sticker"]
+        self.addCleanup(frappe.db.set_value, "Company", self.company, {certificate_field: None, sticker_field: None})
+
+        frappe.set_user("Administrator")
+        editable = frappe.copy_doc(frappe.get_doc("Print Format", starter))
+        editable.name = "Calibration Test Layout " + frappe.generate_hash(length=8)
+        editable.standard = "No"
+        editable.html = editable.html.replace("<h1>Calibration Certificate</h1>", "<h1>Custom A4 Certificate</h1>")
+        editable.insert()
+        company = frappe.get_doc("Company", self.company)
+        company.set(certificate_field, editable.name)
+        company.save()
+
+        frappe.set_user(self.manager)
+        download_pdf(doc.name, "certificate-reference")
+        certificate = PdfReader(BytesIO(frappe.local.response.filecontent))
+        cover = " ".join(normalize("NFKC", certificate.pages[0].extract_text()).split())
+        self.assertIn("Custom A4 Certificate", cover)
+        self.assertIn(doc.certificate_number, cover)
+        self.assertAlmostEqual(float(certificate.pages[0].mediabox.width), 210 * 72 / 25.4, delta=1)
+        text = " ".join(normalize("NFKC", page.extract_text()) for page in certificate.pages)
+        text = " ".join(text.split())
+        self.assertIn("Maximum Error Measured", text)
+        self.assertIn("Nominal Size (mm)", text)
+        self.assertIn(doc.results[0].master_certificate_no_snapshot, text.replace("- ", "-"))
+        links = [ref.get_object().get("/A", {}).get("/URI") for ref in certificate.pages[0].get("/Annots", [])]
+        self.assertTrue(any(doc.verification_token in (url or "") for url in links), links)
+
+        with patch("osduo_calibration.api.sticker_pdf", wraps=sticker_pdf) as fallback:
+            download_pdf(doc.name, "sticker")
+            fallback.assert_called_once()
+
+        frappe.set_user("Administrator")
+        company.reload().set(sticker_field, sticker)
+        company.save()
+        frappe.set_user(self.manager)
+        download_pdf(doc.name, "sticker")
+        label = PdfReader(BytesIO(frappe.local.response.filecontent))
+        self.assertEqual(len(label.pages), 1, [page.extract_text() for page in label.pages])
+        self.assertAlmostEqual(float(label.pages[0].mediabox.width), 87 * 72 / 25.4, delta=1)
+        self.assertAlmostEqual(float(label.pages[0].mediabox.height), 46 * 72 / 25.4, delta=1)
+        self.assertIn(doc.certificate_number, label.pages[0].extract_text())
+        links = [ref.get_object().get("/A", {}).get("/URI") for ref in label.pages[0].get("/Annots", [])]
+        self.assertTrue(any(doc.verification_token in (url or "") for url in links), links)
+
+        frappe.db.set_value("Print Format", editable.name, "disabled", 1)
+        with self.assertRaisesRegex(frappe.ValidationError, "enabled Calibration Certificate"):
+            download_pdf(doc.name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        self.assertIsNone(calibration_print_data(draft.name))
+        with self.assertRaisesRegex(frappe.ValidationError, "Only issued"):
+            download_pdf(draft.name, "sticker")
+
     def test_sample_readings_and_axis_reference(self):
         def reading(slip, error, series):
             return dict(nominal_mm=slip, self_error_length=error,
@@ -1369,9 +1433,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.action(pending, ISSUE, self.manager)
 
     def test_master_renewal_requires_reload_and_can_return_pending_to_draft(self):
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12),
+            unit_system="Metric", certificate_number="ORIGINAL-REVISION",
+            calibration_date=add_days(nowdate(), -365), next_due_date=add_days(nowdate(), 365),
+            readings=[dict(nominal_size="10", self_error="0")],
+        ).insert()
         frappe.set_user(self.engineer)
         draft = self.make_certificate()
-        draft.readings[0].source_calibration_master = self.master
+        draft.results[0].calibration_master = master.name
+        draft.readings[0].source_calibration_master = master.name
         draft.insert()
         with self.assertRaisesRegex(frappe.ValidationError, "Clear and reload"):
             self.action(draft, SEND, self.engineer)
@@ -1381,15 +1452,15 @@ class TestCalibrationCertificate(IntegrationTestCase):
             new_reading.pop(key, None)
         draft.set("readings", [])
         draft.append("readings", new_reading)
-        draft.results[0].loaded_master_cert_no = frappe.db.get_value("Calibration Master", self.master, "certificate_number")
-        draft.results[0].loaded_master_cal_date = frappe.db.get_value("Calibration Master", self.master, "calibration_date")
+        draft.results[0].loaded_master_cert_no = master.certificate_number
+        draft.results[0].loaded_master_cal_date = master.calibration_date
         draft.save()
-        frappe.db.set_value("Calibration Master", self.master, "certificate_number", "RENEWED-TRACE")
+        frappe.db.set_value(master.doctype, master.name, "certificate_number", "RENEWED-TRACE")
         with self.assertRaisesRegex(frappe.ValidationError, "revision for Axis 1 has changed"):
             self.action(draft.reload(), SEND, self.engineer)
-        frappe.db.set_value("Calibration Master", self.master, "certificate_number", draft.results[0].loaded_master_cert_no)
+        frappe.db.set_value(master.doctype, master.name, "certificate_number", master.certificate_number)
         self.action(draft.reload(), SEND, self.engineer)
-        frappe.db.set_value("Calibration Master", self.master, "calibration_date", add_days(getdate(), -30))
+        frappe.db.set_value(master.doctype, master.name, "calibration_date", add_days(getdate(), -30))
         with self.assertRaisesRegex(frappe.ValidationError, "revision for Axis 1 has changed"):
             self.action(draft.reload(), ISSUE, self.manager)
         with self.assertRaises(WorkflowTransitionError):
@@ -1403,6 +1474,42 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.save()
         self.action(draft, SEND, self.engineer)
         self.action(draft, ISSUE, self.manager)
+
+    def test_master_reading_changes_block_approval_without_revision_change(self):
+        from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12),
+            unit_system="Metric", certificate_number="UNCHANGED-REVISION",
+            calibration_date=add_days(nowdate(), -1), next_due_date=add_days(nowdate(), 30),
+            readings=[dict(nominal_size="10", self_error="0.001")],
+        ).insert()
+        frappe.set_user(self.engineer)
+        loaded = get_axis_readings(master.name, "Metric")
+        draft = self.make_certificate(readings=[dict(loaded["readings"][0], series_1="10.002")])
+        draft.results[0].update(dict(calibration_master=master.name,
+                                     loaded_master_cert_no=loaded["certificate_number"],
+                                     loaded_master_cal_date=loaded["calibration_date"]))
+        draft.insert()
+
+        frappe.set_user(self.manager)
+        master.readings[0].self_error = "0.002"
+        master.save()
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear and reload"):
+            self.action(draft, SEND, self.engineer)
+        self.assertEqual(draft.reload().workflow_state, DRAFT)
+
+        frappe.set_user(self.manager)
+        master.readings[0].self_error = "0.001"
+        master.save()
+        self.action(draft, SEND, self.engineer)
+        frappe.set_user(self.manager)
+        master.set("readings", [])
+        master.save()
+        with self.assertRaisesRegex(frappe.ValidationError, "Clear and reload"):
+            self.action(draft, ISSUE, self.manager)
+        self.assertEqual(draft.reload().workflow_state, PENDING)
+        self.assertEqual(self.action(draft, RETURN, self.manager).workflow_state, DRAFT)
 
     def test_master_change_requires_clearing_saved_or_loaded_readings(self):
         other = frappe.get_doc(doctype="Calibration Master", master_name=frappe.generate_hash(length=12),
@@ -1499,19 +1606,25 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(fresh.readings[0].deviation_um, -9996)
 
     def test_first_series_is_required_and_other_series_are_optional_through_issue(self):
+        master = frappe.get_doc(
+            doctype="Calibration Master", master_name=frappe.generate_hash(length=12),
+            unit_system="Metric", certificate_number="OPTIONAL-SERIES-REFERENCE",
+            calibration_date=add_days(nowdate(), -1), next_due_date=add_days(nowdate(), 30),
+            readings=[dict(nominal_size="10", self_error="0"), dict(nominal_size="200", self_error="-0.002")],
+        ).insert()
         frappe.set_user(self.engineer)
         draft = self.make_certificate(readings=[
             dict(nominal_mm="10", self_error_length="0", series_1="10.001"),
-        ]).insert()
+        ])
+        draft.results[0].calibration_master = master.name
+        draft.insert()
 
         def add_reading(**series):
             draft.reload()
-            certificate, date = frappe.db.get_value("Calibration Master", self.master,
-                                                    ["certificate_number", "calibration_date"])
-            draft.results[0].loaded_master_cert_no = certificate
-            draft.results[0].loaded_master_cal_date = date
+            draft.results[0].loaded_master_cert_no = master.certificate_number
+            draft.results[0].loaded_master_cal_date = master.calibration_date
             draft.append("readings", dict(nominal_mm="200", self_error_length="-0.002",
-                                          source_calibration_master=self.master, **series))
+                                          source_calibration_master=master.name, **series))
 
         add_reading()
         with self.assertRaisesRegex(frappe.ValidationError, "Series 1"):

@@ -1,0 +1,115 @@
+{# Duplicate this Print Format before redesigning it. Use only issued snapshot fields. #}
+{% set certificate = calibration_print_data(doc.name) %}
+{% macro facts(items) %}
+<table class="cal-facts">
+  {% for label, value in items %}
+  <tr><th>{{ label | e }}</th><td>{{ (value if value is not none else '') | e }}</td></tr>
+  {% endfor %}
+</table>
+{% endmacro %}
+{% macro grid(headers, rows) %}
+<table class="cal-grid">
+  <thead><tr>{% for heading in headers %}<th>{{ heading | e }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for row in rows %}<tr>
+      {% for value in row %}<td>{{ (value if value is not none else '') | e }}</td>{% endfor %}
+    </tr>{% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+<style>
+  .print-format { page-size: A4; margin: 12mm; }
+  .cal-a4 { font-family: sans-serif; color: #19272d; font-size: 10pt; }
+  .cal-a4 h1 { font-size: 21pt; color: #215967; margin: 4mm 0; }
+  .cal-a4 h2 { font-size: 13pt; background: #eaf1f2; color: #215967; padding: 2mm; margin: 5mm 0 2mm; }
+  .cal-a4 table { width: 100%; border-collapse: collapse; }
+  .cal-a4 thead { display: table-header-group; }
+  .cal-a4 tr, .cal-a4 .signatures { page-break-inside: avoid; }
+  .cal-a4 th, .cal-a4 td { border: 1px solid #bbc9cb; padding: 1.5mm; white-space: pre-line; overflow-wrap: break-word; }
+  .cal-facts th { width: 36%; text-align: left; background: #f3f8f8; }
+  .cal-grid th, .cal-grid td { text-align: center; font-size: 9pt; }
+  .cal-a4 .brand { white-space: pre-line; }
+  .cal-a4 .brand img { max-width: 100%; max-height: 24mm; }
+  .cal-a4 .nabl { float: right; width: 32mm; text-align: center; }
+  .cal-a4 .nabl img { max-width: 28mm; max-height: 21mm; }
+  .cal-a4 .qr { float: right; margin-left: 4mm; text-align: center; font-size: 8pt; }
+  .cal-a4 .qr img { width: 25mm; height: 25mm; display: block; margin: auto; }
+  .cal-a4 .identification { margin-right: 33mm; }
+  .cal-a4 .clear { clear: both; }
+  .cal-a4 .axis-page { page-break-before: always; }
+  .cal-a4 .axis-chart { width: 100%; display: block; margin: 2mm auto; }
+  .cal-a4 .signatures td { padding-top: 12mm; width: 50%; text-align: center; }
+</style>
+{% if certificate %}
+<div class="cal-a4">
+  {% if doc.nabl_logo_snapshot or doc.cc_number %}
+    <div class="nabl">
+      {% if doc.nabl_logo_snapshot %}
+        <img alt="Accreditation logo" src="data:image/png;base64,{{ doc.nabl_logo_snapshot | e }}">
+      {% else %}
+        <div>Accreditation symbol not recorded</div>
+      {% endif %}
+      <div>{{ (doc.cc_number or '') | e }}</div>
+    </div>
+  {% endif %}
+  <div class="brand" style="text-align: {{ {'Left': 'left', 'Center': 'center', 'Right': 'right'}.get(doc.letter_head_image_align, 'left') }}">
+    {% if doc.letter_head_image_snapshot %}
+      <img alt="Issuer letterhead" src="data:image/png;base64,{{ doc.letter_head_image_snapshot | e }}">
+    {% endif %}
+    {{ (doc.letter_head_text or doc.issuer_name or '') | e }}
+  </div>
+  <h1>Calibration Certificate</h1>
+  <div class="clear"></div>
+  <div class="qr">
+    <a href="{{ certificate.verification_url | e }}"><img alt="Verify certificate" src="{{ certificate.qr_image | e }}"></a>
+    Scan to verify
+  </div>
+  <div class="identification">{{ facts([('Certificate No.', doc.certificate_number), ('Calibration Date', certificate.calibration_date),
+            ('Issue Date', certificate.issue_date), ('Next Due On', certificate.due_date),
+            ('Discipline', doc.discipline), ('Category', doc.category)]) }}</div>
+  <div class="clear"></div>
+  {% if doc.cc_number or doc.ulr_number %}
+    {{ facts([('CC Number', doc.cc_number), ('ULR Number', doc.ulr_number), ('ULR Valid Till', certificate.ulr_valid_till)]) }}
+  {% endif %}
+  <h2>Issuer and Customer</h2>
+  {{ facts([('Issuer', doc.issuer_name), ('Issuer Address', doc.issuer_address), ('Customer', doc.customer_name),
+            ('Customer Address', doc.customer_address), ('Customer Reference', doc.customer_reference)]) }}
+  <h2>Instrument and Calibration Conditions</h2>
+  {{ facts([('Device', doc.instrument_type), ('Make', doc.instrument_make), ('Model', doc.instrument_model),
+            ('OEM Serial Number', doc.oem_serial), ('Asset Tag / ID', doc.asset_tag),
+            ('Location', doc.calibration_location), ('Condition on Receipt', doc.receipt_condition),
+            ('Temperature (°C)', doc.temperature), ('Relative Humidity (%)', doc.relative_humidity)]) }}
+
+  <h2>Calibration Masters and Traceability</h2>
+  {{ grid(certificate.traceability.headers, certificate.traceability.rows) }}
+  {% for axis in certificate.axes %}
+    <section class="axis-page">
+      <h2>{{ axis.label | e }} — Calibration Results</h2>
+      {{ facts(axis.specs + [('Procedure Reference', axis.procedure), ('Reference Standard', axis.standard),
+                ('Maximum Permissible Error', axis.mpe), ('Minimum Deviation', axis.minimum),
+                ('Maximum Deviation', axis.maximum), ('Maximum Error Measured', axis.span),
+                ('Expanded Uncertainty', axis.uncertainty)]) }}
+      {% if axis.chart %}
+        <img class="axis-chart" alt="Deviation chart" src="{{ axis.chart | e }}">
+      {% endif %}
+      {{ grid(axis.headers, axis.rows) }}
+    </section>
+  {% endfor %}
+  {% if certificate.notes %}
+    <h2>Calibration Notes</h2>
+    <p class="brand">{{ certificate.notes | e }}</p>
+  {% endif %}
+  <table class="signatures"><tr>
+    <td>{{ (doc.calibrated_by or '') | e }}<br>Calibrated by</td>
+    <td>{{ (doc.authorized_by or '') | e }}<br>Authorized by</td>
+  </tr></table>
+  <div class="brand" style="text-align: {{ {'Left': 'left', 'Center': 'center', 'Right': 'right'}.get(doc.letter_footer_image_align, 'left') }}">
+    {% if doc.letter_footer_image_snapshot %}
+      <img alt="Issuer footer" src="data:image/png;base64,{{ doc.letter_footer_image_snapshot | e }}">
+    {% endif %}
+    {{ (doc.letter_footer_text or '') | e }}
+  </div>
+</div>
+{% else %}
+  <p>This Print Format is available only for issued calibration certificates.</p>
+{% endif %}

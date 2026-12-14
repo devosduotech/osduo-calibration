@@ -497,21 +497,24 @@ function update_reading_headings(frm, field) {
 }
 
 function reading_preview(row, setup, squarenessLengthInput) {
-    const numeric = value => {
-        if (value == null || !String(value).trim()) return null;
-        const number = Number(value);
-        return Number.isFinite(number) ? number : null;
+    const numeric = (value, places = 8) => {
+        const text = String(value ?? "").trim();
+        const parts = /^[+-]?(?:\d+(?:\.(\d*))?|\.(\d+))(?:e([+-]?\d+))?$/i.exec(text);
+        if (!parts) return null;
+        const number = Number(text);
+        const scale = (parts[1] ?? parts[2] ?? "").length - Number(parts[3] ?? 0);
+        return Number.isFinite(number) && Math.abs(number) <= 1000000 && scale <= places ? number : null;
     };
     const nominal = numeric(row.nominal_mm);
-    const correction = numeric(row.self_error_length);
+    const correction = numeric(row.self_error_length, 14);
     const inputs = [row.series_1, row.series_2, row.series_3];
-    const values = inputs.map(numeric);
+    const values = inputs.map(value => numeric(value));
     const first = values[0];
     let avg = null;
     let deviation = null;
     if (setup?.measurement_group && nominal != null && nominal >= 0 && correction != null && first != null) {
         if (is_squareness(setup)) {
-            if (!String(row.series_2 ?? "").trim() && !String(row.series_3 ?? "").trim()) {
+            if ((row.series_2 ?? "") === "" && (row.series_3 ?? "") === "") {
                 if (squarenessLengthInput) {
                     avg = first;
                     deviation = first - correction;
@@ -564,6 +567,19 @@ function error_precision(result) {
     return result?.unit_system === "Inches" ? 3 : 2;
 }
 
+const deviation_display = new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
+function format_deviation(value) {
+    // Match the PDF's Decimal half-up rounding at ties; toFixed rounds the
+    // underlying binary float instead (for example, 1.005 becomes 1.00).
+    const text = deviation_display.format(Number(value));
+    return text === "-0.00" ? "0.00" : text;
+}
+
 function format_readings(frm) {
     const current = frm.doc.docstatus === 0 || frm.doc.report_precision_v2;
     const errorDisplayV2 = frm.doc.docstatus === 0 || frm.doc.error_display_precision_v2;
@@ -606,7 +622,7 @@ function format_readings(frm) {
                 const setup = getResult(row);
                 const error = isNumber(row?.deviation_um) ? row.deviation_um
                     : isNumber(value) ? Number(value) * error_unit_factor(setup) : null;
-                return error == null ? "" : `${Number(error).toFixed(2)} ${microunit(setup)}`;
+                return error == null ? "" : `${format_deviation(error)} ${microunit(setup)}`;
             });
         }
         const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm"];
@@ -622,7 +638,8 @@ function format_readings(frm) {
                         : result?.unit_system === "Inches" ? 6 : (frm.doc.signed_deviation ? 4 : 3);
                 if (isResult) {
                     if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
-                    return `${Number(value).toFixed(precision)} ${result?.unit_system === "Inches" ? "µin" : "µm"}`;
+                    const shown = errorDisplayV2 ? format_deviation(value) : Number(value).toFixed(precision);
+                    return `${shown} ${result?.unit_system === "Inches" ? "µin" : "µm"}`;
                 }
                 return frappe.form.formatters.Float(value, { ...df, precision },
                     { ...options, always_show_decimals: true }, row);

@@ -287,12 +287,19 @@ class CalibrationCertificate(Document):
                 frappe.throw(_("The Calibration Master and Axis {0} must use the same unit system.").format(axis))
             new_from_master = [reading for reading in new_readings
                                if (reading.source_calibration_master or primary) == name]
-            if master.readings and new_from_master and not (self.is_new() and self.amended_from):
-                self.validate_new_reference_readings(master, new_from_master, axis)
+            if not approving and master.readings and new_from_master and not (self.is_new() and self.amended_from):
+                self.validate_reference_readings(master, new_from_master, axis)
             if name == primary or (not primary and not row.reference_standard_name):
                 row.reference_standard_name = master.master_name
             if approving:
                 self.validate_master_traceability(assignment, master, loaded)
+                # An edited or removed reference row does not necessarily change
+                # the master's certificate number or calibration date.
+                readings_to_check = loaded
+                if master.readings and name == primary:
+                    readings_to_check = loaded + [reading for reading in readings if not reading.source_calibration_master]
+                if readings_to_check:
+                    self.validate_reference_readings(master, readings_to_check, axis)
                 if self.docstatus == 1:
                     for field, master_field in MASTER_SNAPSHOT_FIELDS.items():
                         assignment.set(field, master.get(master_field))
@@ -318,7 +325,7 @@ class CalibrationCertificate(Document):
                 "(from the master Calibration Date through its Next Due Date, inclusive)."
             ).format(master.master_name, row.axis_number))
 
-    def validate_new_reference_readings(self, master, readings, axis):
+    def validate_reference_readings(self, master, readings, axis):
         master.validate_reading_rows()
         reference = {decimal_value(row.nominal_size, "Nominal size"): row for row in master.readings}
         for row in readings:
@@ -332,7 +339,8 @@ class CalibrationCertificate(Document):
             except ValueError:
                 pass
             frappe.throw(_("Axis {0}, reading row {1}: use the Nominal Size, Self Error, and Combination "
-                           "from the selected Calibration Master.").format(axis, row.idx))
+                           "from the selected Calibration Master. Clear and reload the readings in Draft.")
+                         .format(axis, row.idx))
 
     def set_device_snapshots(self):
         if self.is_new() and self.amended_from and not self.device_model:
