@@ -4,20 +4,25 @@
  "module": "Calibration",
  "autoname": "naming_series:",
  "engine": "InnoDB",
+ "is_submittable": 1,
+ "track_changes": 1,
  "title_field": "procedure_name",
  "search_fields": "procedure_name",
  "show_title_field_in_link": 1,
- "field_order": ["procedure_name", "naming_series", "procedure"],
+ "field_order": ["procedure_name", "naming_series", "amended_from", "procedure"],
  "fields": [
-  {"fieldname": "procedure_name", "label": "Procedure Reference", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
+  {"fieldname": "procedure_name", "label": "Procedure Reference", "fieldtype": "Data", "reqd": 1, "search_index": 1, "in_list_view": 1},
   {"fieldname": "naming_series", "label": "Naming Series", "fieldtype": "Select",
    "options": "CAL-PRC-", "default": "CAL-PRC-", "no_copy": 1, "set_only_once": 1},
-  {"fieldname": "procedure", "label": "Calibration Procedure", "fieldtype": "Small Text"}
+  {"fieldname": "amended_from", "label": "Amended From", "fieldtype": "Link",
+   "options": "Calibration Procedure", "read_only": 1, "no_copy": 1, "print_hide": 1},
+  {"fieldname": "procedure", "label": "Calibration Procedure", "fieldtype": "Text Editor"}
  ],
  "permissions": [
   {"role": "Calibration Engineer", "read": 1},
-  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1},
+  {"role": "Calibration Manager", "read": 1, "create": 1, "write": 1, "submit": 1, "cancel": 1, "amend": 1},
   {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1,
-   "select": 1, "report": 1, "export": 1, "import": 1, "print": 1, "email": 1, "share": 1}
+   "select": 1, "report": 1, "export": 1, "import": 1, "print": 1, "email": 1, "share": 1,
+   "submit": 1, "cancel": 1, "amend": 1}
  ]
 }

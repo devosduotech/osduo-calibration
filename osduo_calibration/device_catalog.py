@@ -16,6 +16,13 @@ MODEL_AXIS_FIELDS = (*MODEL_GROUP_FIELDS, "unit_system", "measuring_range", "lea
 MODEL_HEADER_FIELDS = ("device_type", "instrument_type", "instrument_model", "brand", "discipline", "category",
                        "measuring_axes")
 
+
+def axis_uncertainty(axis, device, unit):
+    value = axis.expanded_uncertainty if axis else None
+    field = UNCERTAINTY_FIELDS.get(unit)
+    return value if value not in (None, "") else device.get(field) if field else None
+
+
 def legacy_model_values(doc, device):
     return {
         "model": sanitize_html(doc.instrument_model),
@@ -90,7 +97,7 @@ def get_certificate_model_setup(model_name: str):
         },
         "axes": [
             dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
-                 uncertainty_um=device.get(UNCERTAINTY_FIELDS[row.unit_system]),
+                 uncertainty_um=axis_uncertainty(row, device, row.unit_system),
                  **{field: row.get(field) for field in MODEL_AXIS_FIELDS if field not in MODEL_GROUP_FIELDS}, **group)
             for row, group in zip(axes, groups)
         ],

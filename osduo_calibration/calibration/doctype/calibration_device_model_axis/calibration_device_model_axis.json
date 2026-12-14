@@ -6,7 +6,7 @@
  "istable": 1,
  "editable_grid": 1,
  "field_order": ["axis_no", "measurement_group_link", "measuring_range", "least_count", "thermal_expansion", "unit_system",
-                 "mpe_base_um", "mpe_divisor"],
+                 "expanded_uncertainty", "mpe_base_um", "mpe_divisor"],
  "fields": [
   {"fieldname": "axis_no", "label": "Axis No.", "fieldtype": "Int", "in_list_view": 1, "columns": 1,
    "description": "Unique axis number. Defaults to the row position when left blank."},
@@ -21,6 +21,8 @@
    "in_list_view": 1, "columns": 2, "description": "Include the units when applicable."},
   {"fieldname": "unit_system", "label": "Measuring Unit System", "fieldtype": "Select",
    "options": "\nMetric\nInches", "reqd": 1, "in_list_view": 1, "columns": 2},
+  {"fieldname": "expanded_uncertainty", "label": "Expanded Uncertainty", "fieldtype": "Data",
+   "description": "Approved uncertainty for this axis: µm for Metric or µin for Inches. A blank value uses the Device Type default for this unit."},
   {"fieldname": "mpe_base_um", "label": "MPE Constant", "fieldtype": "Data",
    "description": "Use the axis error unit (µm if Metric, µin if Inches). Enter the fixed limit or the constant in constant + L / divisor."},
   {"fieldname": "mpe_divisor", "label": "MPE Divisor", "fieldtype": "Data",

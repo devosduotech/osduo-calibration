@@ -16,11 +16,11 @@ from osduo_calibration.calculations import (
     error_precision, mpe_values, reading_values, requires_mpe, summary,
 )
 from osduo_calibration.device_catalog import (
-    MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model,
+    MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, axis_uncertainty, find_legacy_model,
     get_certificate_model_setup,
 )
 from osduo_calibration.device_references import (
-    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS, UNCERTAINTY_FIELDS,
+    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, CATALOGS, LEGACY_LABELS,
     read_device_type, read_reference,
 )
 from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
@@ -123,6 +123,8 @@ class CalibrationCertificate(Document):
         self.validate_calibrator()
         company = frappe.get_doc("Company", self.company)
         company.check_permission("read")
+        if self.company_address:
+            self.read_company_address(self.company_address)
         self.set_letter_head(company, previous)
         self.set_customer_snapshots()
         self.validate_sales_invoice()
@@ -605,28 +607,54 @@ class CalibrationCertificate(Document):
                 frappe.throw(_("The Device Type's ULR is not valid on the certificate issue date."))
 
         references = {}
+        approving = self.docstatus == 1 or self.workflow_state == PENDING
         for field, (link_field, snapshot_field) in AXIS_REFERENCE_FIELDS.items():
             doctype, title_field = CATALOGS[field]
             saved = next((row for row in old_axes.values() if row.get(link_field)), None)
             legacy_label = source.get(LEGACY_LABELS[field]) if source else None
-            legacy_name = frappe.db.get_value(doctype, {title_field: sanitize_html(legacy_label)}) if legacy_label else None
+            filters = {title_field: sanitize_html(legacy_label)} if legacy_label else None
+            if filters and field == "calibration_procedure":
+                filters["docstatus"] = ["!=", 2]
+            legacy_name = frappe.db.get_value(doctype, filters) if filters else None
+            if (field == "calibration_procedure" and saved and not (self.readings or self.axis_2_readings)
+                    and frappe.db.get_value(doctype, saved.get(link_field), "docstatus") == 2):
+                # Permit updating the reference only after removing measurements
+                # taken against the old revision. Never silently relabel readings.
+                saved, legacy_name = None, None
             name = (saved.get(link_field) if saved else legacy_name) or device.get(field)
             if not name:
                 frappe.throw(_("Set a {0} on the selected Device Type.").format(_(doctype)))
-            reference = read_reference(field, name)
+            reference = read_reference(field, name, require_submitted=approving,
+                                       for_update=approving and field == "calibration_procedure")
             label = (saved.get(snapshot_field) if saved else legacy_label if legacy_name else None) or reference["label"]
             references.update({link_field: reference["name"], snapshot_field: label})
 
+        model_axes = None
         for index, row in enumerate(self.results, 1):
             row.update(references)
             unit = row.unit_system or METRIC
-            old = old_axes.get(row.axis_number or index)
+            axis = row.axis_number or index
+            old = old_axes.get(axis) if source and source.device_model == self.device_model else None
             saved_value = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
-            field = UNCERTAINTY_FIELDS.get(unit)
-            row.uncertainty_um = saved_value if saved_value not in (None, "") else device.get(field) if field else None
-            if field and row.uncertainty_um in (None, ""):
-                frappe.throw(_("Set Expanded Uncertainty ({0}) on the selected Device Type for Axis {1}.").format(
-                    UNITS[unit][1], row.axis_number or index))
+            if saved_value in (None, ""):
+                if model_axes is None:
+                    model = frappe.get_doc("Calibration Device Model", self.device_model)
+                    model.check_permission("read")
+                    model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
+                saved_value = axis_uncertainty(model_axes.get(axis), device, unit)
+            row.uncertainty_um = saved_value
+            if unit in UNITS and row.uncertainty_um in (None, ""):
+                frappe.throw(_("Set Expanded Uncertainty ({0}) for Axis {1} on the selected Model or Device Type default.")
+                             .format(UNITS[unit][1], axis))
+
+    def read_company_address(self, name):
+        address = frappe.get_doc("Address", name, for_update=self.docstatus == 1)
+        address.check_permission("read")
+        if address.disabled or not any(
+            link.link_doctype == "Company" and link.link_name == self.company for link in address.links
+        ):
+            frappe.throw(_("Select an active Company Address linked to the issuing Company."))
+        return address
 
     def validate_calibrator(self):
         if not self.calibrated_by_user:
@@ -720,11 +748,13 @@ class CalibrationCertificate(Document):
         self.validate_issuance_details()
         company = frappe.get_doc("Company", self.company)
         self.issuer_name = company.company_name
-        address = get_default_address("Company", self.company)
-        self.issuer_address = plain_address(frappe.get_doc("Address", address).as_dict()) if address else ""
+        address = self.company_address or get_default_address("Company", self.company)
+        self.issuer_address = plain_address(self.read_company_address(address).as_dict()) if address else ""
         if not self.issuer_name or not self.issuer_address:
             frappe.throw(_("Set a legal name and an active address for the issuing Company before approval."))
 
+        for row in self.results:
+            row.procedure_revision_snapshot = row.calibration_procedure
         self.calibrated_by = get_fullname(self.calibrated_by_user)
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)

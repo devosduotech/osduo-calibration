@@ -119,6 +119,14 @@
     "print_hide": 1
    },
    {
+    "fieldname": "company_address",
+    "label": "Company Address",
+    "fieldtype": "Link",
+    "options": "Address",
+    "description": "Issuer address for the certificate and sticker. Leave blank to use the issuing Company's default active address.",
+    "print_hide": 1
+   },
+   {
     "fieldname": "issuer_name",
     "label": "Issuer Name at Issue",
     "fieldtype": "Data",
@@ -644,6 +652,7 @@
    "sales_invoice",
    "issuing_company_column",
    "company",
+   "company_address",
    "device_section",
    "customer_instrument",
    "instrument_model_column",
