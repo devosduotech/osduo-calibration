@@ -134,7 +134,7 @@ For those rows, the axis summary shall show **−4.67 µm minimum**, **4.00 µm 
 | Model MPE and precision | Copy independent MPE settings by axis, keep saved limits after Model edits, and verify the A4 PDF and Desk use four decimals in mm, five in inches, and two for measured errors in µm or µin without changing the calculations. |
 | Renewal report | Verify onboarding dates drive reminders before first issue. Test all bucket boundaries, permanent baseline locking, unresolved cancellation and issued amendment handling, no duplicate instrument rows, and retired/out-for-calibration behavior. |
 
-All **82 automated integration tests** passed on the stated v16 versions after migrating an isolated restored site. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
+All **83 automated integration tests** passed on the stated v16 versions on the isolated restored site. Test-VM acceptance should also cover the full Desk workflow and actual-size sticker printing with the lab's users and printer.
 
 ## 7. Deferred and excluded
 
