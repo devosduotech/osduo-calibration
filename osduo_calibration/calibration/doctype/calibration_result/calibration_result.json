@@ -194,7 +194,7 @@
    "read_only": 1,
     "in_list_view": 1,
     "columns": 1,
-    "description": "Copied from this Model axis in its error unit. A blank Model value uses the Device Type default."
+    "description": "Copied only from the corresponding Model axis in its error unit (µm for Metric or µin for Inches)."
   },
   {
    "fieldname": "coverage_factor",

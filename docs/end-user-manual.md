@@ -2,7 +2,7 @@
 
 | Document control | Details |
 |---|---|
-| Manual revision | 1.2 |
+| Manual revision | 1.3 |
 | Applies to | OSDuo Calibration 15.0.0 on ERPNext v15 and 16.0.0 on ERPNext v16 |
 | Checkout | Use the current `version-15` or `version-16` branch. The original `uat.1` tags predate the procedure, uncertainty, address, and chart updates. |
 | Audience | System Managers, Calibration Managers, and Calibration Engineers |
@@ -82,9 +82,8 @@ subsequent instruments; do not recreate the catalogs for each certificate.
    are **Frontal Squareness**, **X Axis** and **Z Axis**. Use custom groups only
    after the lab approves the label, method and MPE requirement.
 3. Open **Device Types → New**. Enter the device type name and select the
-   submitted **Calibration Procedure** and **Reference Standard**. The Device
-   Type's uncertainty fields are optional defaults; use the Model to enter
-   approved values for each axis.
+   submitted **Calibration Procedure** and **Reference Standard**. Enter
+   approved uncertainty values on the Model, not on the Device Type.
 4. Save the Device Type. For accredited work, record the applicable ULR
    number, validity date, CC Number, and approved logo on the **Device Type**,
    not on the certificate or Company. Leave them blank for the non-accredited
@@ -115,8 +114,9 @@ them explicitly; the upgrade does not approve them automatically.
    coefficient with their units where applicable.
 3. Open the axis row and enter its approved **Expanded Uncertainty** and
    **MPE Constant** in **µm** for Metric or **µin** for Inches. Two axes can
-   have different uncertainties even if both use the same unit system. A
-   blank uncertainty uses the Device Type's default for that unit. **MPE** means
+   have different uncertainties even if both use the same unit system.
+   Uncertainty is required on each Model axis used for certification.
+   **MPE** means
    maximum permissible error. **Height** and **Frontal Squareness** require a
    constant before approval. Leave **MPE Divisor** blank for a fixed limit, or
    enter the approved divisor for a length-dependent limit.
@@ -199,7 +199,9 @@ combination when your procedure permits it.
    If Expanded Uncertainty still shows an older value, enter it on the
    corresponding Device Model axis first, then use **Save & Refresh Uncertainty**
    on the saved Draft. The action saves the Draft and updates same-unit Model
-   values without clearing readings. For a certificate in **Pending Approval**,
+   values without clearing readings. For example, a Metric Height axis set to
+   `4.52` and a Metric Frontal Squareness axis set to `4.08` should show
+   those exact values in the new certificate grid. For a certificate in **Pending Approval**,
    ask a manager to **Return to Draft** first. Issued certificates are unchanged.
 2. Select the primary **Calibration Master** for axis 1. Desk loads its reference
    readings into an empty axis if its units match and its traceability is
@@ -354,7 +356,7 @@ certificates keep their recorded customer details.
 | **Calibration** is missing from Desk, or a workflow action is missing | Search for **Calibration Certificate**. Ask your administrator to check your role and permissions, then sign in again. Check the document status and that the manager is not approving their own document. |
 | Instrument or Model is not selectable | Check that the instrument is not **Retired**, the customer matches the selected Sales Order, and the Model has a Brand and one or two fully configured axes. Check the OEM serial is recorded. |
 | No Primary Master readings load | Confirm the target axis is empty for that Master, the Master has reading rows, units match, traceability is complete, and the Master is usable. Use the **Load Readings** button for an additional Master. |
-| Missing Procedure, Standard, uncertainty, or MPE | Check that the Device Type links a submitted Procedure and a Reference Standard. Check Expanded Uncertainty and MPE on the corresponding Model axis. If uncertainty was set after the Draft was created, use **Save & Refresh Uncertainty**. A blank Model value uses the Device Type default when no value has been saved; a Model value in a different unit does not overwrite the saved value. |
+| Missing Procedure, Standard, uncertainty, or MPE | Check that the Device Type links a submitted Procedure and a Reference Standard. Open and save **Expanded Uncertainty** and MPE from the Model's **Measuring Axis Configuration**. If uncertainty was set after the Draft was opened, use **Save & Refresh Uncertainty**. A blank value or different unit must be corrected on the Model before saving; the Device Type is not used. |
 | Master changed, expired, or is not valid for the calibration date | Use an eligible Master. If pending, return the certificate to Draft. Remove and reload the affected reference rows before re-entering measured values. Do not change dates to bypass validity checks. |
 | Series 1 is rejected or the result is unexpected | Use a decimal number without a unit suffix. Recheck the axis unit, signed correction, and whether an optional Series is blank or `0`. For Squareness enter Series 1 only. |
 | Approval fails with an issuer or address message | Check the Company has a legal name. The selected Company Address must be active and linked to the issuing Company (including the one supplied by a Sales Order). The separate Customer Address must be linked to the customer. |

@@ -149,6 +149,14 @@ frappe.ui.form.on("Calibration Certificate", {
         for (const axis of setup.axes) {
             frm.add_child("results", { ...axis, ...referenceValues });
         }
+        const missingUncertainty = setup.axes.filter(axis => !axis.uncertainty_um).map(axis => axis.axis_number);
+        if (missingUncertainty.length) {
+            frappe.show_alert({
+                message: __("Set Expanded Uncertainty on Device Model {0} for axis: {1}.",
+                    [model, missingUncertainty.join(", ")]),
+                indicator: "orange",
+            });
+        }
         frm._applied_device_setup = { model, device_type: setup.header.device_type };
         frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
         frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);

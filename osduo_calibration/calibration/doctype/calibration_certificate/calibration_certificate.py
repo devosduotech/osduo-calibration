@@ -16,7 +16,7 @@ from osduo_calibration.calculations import (
     error_precision, mpe_values, reading_values, requires_mpe, summary,
 )
 from osduo_calibration.device_catalog import (
-    MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, axis_uncertainty, find_legacy_model,
+    MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model,
     get_certificate_model_setup,
 )
 from osduo_calibration.device_references import (
@@ -629,34 +629,31 @@ class CalibrationCertificate(Document):
             label = (saved.get(snapshot_field) if saved else legacy_label if legacy_name else None) or reference["label"]
             references.update({link_field: reference["name"], snapshot_field: label})
 
-        model_axes = None
-
-        def get_model_axis(axis, unit):
-            nonlocal model_axes
-            if model_axes is None:
-                model = frappe.get_doc("Calibration Device Model", self.device_model)
-                model.check_permission("read")
-                model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
-            spec = model_axes.get(axis)
-            # Existing drafts retain their axis unit. A Model edit in another
-            # unit must not be applied to that saved setup as if it had converted.
-            return spec if spec and spec.unit_system == unit else None
-
-        refresh_from_model = not previous or previous.workflow_state != PENDING
+        pending = previous and previous.workflow_state == PENDING
+        model_axes = {}
+        if not pending:
+            model = frappe.get_doc("Calibration Device Model", self.device_model)
+            model.check_permission("read")
+            model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
         for index, row in enumerate(self.results, 1):
             row.update(references)
             unit = row.unit_system or METRIC
             axis = row.axis_number or index
-            old = old_axes.get(axis) if source and source.device_model == self.device_model else None
-            saved_value = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
-            spec = get_model_axis(axis, unit) if refresh_from_model or saved_value in (None, "") else None
-            if spec and spec.expanded_uncertainty not in (None, ""):
-                row.uncertainty_um = spec.expanded_uncertainty
-            else:
-                row.uncertainty_um = saved_value if saved_value not in (None, "") else axis_uncertainty(spec, device, unit)
-            if unit in UNITS and row.uncertainty_um in (None, ""):
-                frappe.throw(_("Set Expanded Uncertainty ({0}) for Axis {1} on the selected Model or Device Type default.")
-                             .format(UNITS[unit][1], axis))
+            if unit not in UNITS:
+                continue  # The axis validator reports unsupported units.
+            if pending:
+                old = old_axes.get(axis)
+                row.uncertainty_um = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
+                if row.uncertainty_um in (None, ""):
+                    frappe.throw(_("Axis {0} has no saved Expanded Uncertainty. Return the certificate to Draft.")
+                                 .format(axis))
+                continue
+            spec = model_axes.get(axis)
+            if not spec or spec.unit_system != unit or spec.expanded_uncertainty in (None, ""):
+                frappe.throw(_("Set Expanded Uncertainty ({0}) for Axis {1} on Device Model {2} with the matching "
+                               "unit system. Device Type uncertainty is not used.").format(
+                                   UNITS[unit][1], axis, self.device_model))
+            row.uncertainty_um = spec.expanded_uncertainty
 
     def read_company_address(self, name):
         address = frappe.get_doc("Address", name, for_update=self.docstatus == 1)

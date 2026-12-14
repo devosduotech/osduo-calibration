@@ -11,7 +11,6 @@ AXIS_REFERENCE_FIELDS = {
     "calibration_procedure": ("calibration_procedure", "procedure_name_snapshot"),
     "reference_standard": ("device_reference_standard", "standard_name_snapshot"),
 }
-UNCERTAINTY_FIELDS = {"Metric": "expanded_uncertainty_um", "Inches": "expanded_uncertainty_uin"}
 ACCREDITATION_FIELDS = ("ulr_number", "ulr_valid_till", "cc_number")
 
 
