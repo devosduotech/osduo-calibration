@@ -69,7 +69,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Calibration Device Model", model=f"HG {code}", device_type=cls.device_type.name,
             brand=cls.brand, discipline_link=cls.discipline.name, category_link=cls.category.name, measuring_axes=1,
             axis_configurations=[dict(measurement_group_link="Height", measuring_range="10 mm",
-                                      least_count="0.001 mm", unit_system="Metric", mpe_base_um="2")],
+                                      least_count="0.001 mm", unit_system="Metric",
+                                      expanded_uncertainty="1", mpe_base_um="2")],
         ).insert()
         cls.standard = frappe.get_doc(
             doctype="Calibration Reference Standard", standard_name=f"OSDuo Gauge {code}",
@@ -182,6 +183,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         return frappe.get_doc({**values, **overrides}).insert(ignore_permissions=True)
 
     def make_model(self, axes, **overrides):
+        axes = [{"expanded_uncertainty": "1.25" if row.get("unit_system") == "Inches" else "1", **row} for row in axes]
         values = dict(doctype="Calibration Device Model", model=frappe.generate_hash(length=12),
                       device_type=self.device_type.name, brand=self.brand, measuring_axes=len(axes),
                       discipline_link=self.discipline.name, category_link=self.category.name, axis_configurations=axes)
@@ -392,7 +394,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         from osduo_calibration.device_catalog import get_certificate_model_setup
 
         device = frappe.get_doc(doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12)).insert()
-        model = self.make_model([dict(measurement_group_link="Height", unit_system="Metric", measuring_range="50 mm")],
+        model = self.make_model([dict(measurement_group_link="Height", unit_system="Metric", measuring_range="50 mm",
+                                      expanded_uncertainty=None)],
                                 device_type=device.name)
         instrument = self.make_instrument(device_model=model.name)
         procedure = self.make_procedure()
@@ -405,12 +408,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.make_certificate(**values).insert()
         frappe.set_user("Administrator")
         device.update(dict(calibration_procedure=procedure.name, reference_standard=standard.name)).save()
+        device.db_set("expanded_uncertainty_um", "75")  # Old Device Type data must never fill the axis.
         frappe.set_user(self.engineer)
+        self.assertIsNone(get_certificate_model_setup(model.name)["axes"][0]["uncertainty_um"])
         with self.assertRaisesRegex(frappe.ValidationError, "Set Expanded Uncertainty .* Axis 1"):
             self.make_certificate(**values).insert()
         frappe.set_user("Administrator")
-        device.expanded_uncertainty_um = "1.5"
-        device.save()
+        model.axis_configurations[0].expanded_uncertainty = "1.5"
+        model.save()
         frappe.set_user(self.engineer)
         defaults = get_certificate_model_setup(model.name)["references"]
         self.assertEqual(defaults["calibration_procedure"], {"name": procedure.name, "label": procedure.procedure_name})
@@ -423,7 +428,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.set_user("Administrator")
         second = self.make_procedure()
         device.calibration_procedure = second.name
-        device.expanded_uncertainty_um = "2.5"
+        device.expanded_uncertainty_um = "85"
         device.save()
         frappe.set_user(self.engineer)
         fresh = self.make_certificate(**values)
@@ -431,7 +436,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         fresh.results[0].uncertainty_um = "9"
         axis = fresh.insert().results[0]
         self.assertEqual((axis.calibration_procedure, axis.device_reference_standard, axis.uncertainty_um),
-                         (second.name, standard.name, "2.5"))
+                         (second.name, standard.name, "1.5"))
         axis = doc.save().results[0]
         self.assertEqual((axis.calibration_procedure, axis.uncertainty_um), (procedure.name, "1.5"))
 
@@ -503,38 +508,42 @@ class TestCalibrationCertificate(IntegrationTestCase):
             frappe.db.rollback(save_point="procedure_body_migration")
 
     def test_model_supplies_distinct_uncertainties_on_same_unit_axes(self):
-        from osduo_calibration.device_catalog import get_certificate_model_setup
+        from osduo_calibration.calibration.doctype.calibration_instrument.calibration_instrument import certificate_defaults
         from osduo_calibration.print_formats import calibration_print_data
 
         model = self.make_model([
             dict(measurement_group_link="Height", unit_system="Metric", measuring_range="10 mm",
-                 mpe_base_um="2", expanded_uncertainty="1.25"),
-            dict(measurement_group_link="X Axis", unit_system="Metric", measuring_range="20 mm",
-                 expanded_uncertainty="2.75"),
+                 mpe_base_um="2", expanded_uncertainty="4.52"),
+            dict(measurement_group_link="Frontal Squareness", unit_system="Metric", measuring_range="20 mm",
+                 mpe_base_um="8", expanded_uncertainty="4.08"),
         ])
-        self.assertEqual([axis["uncertainty_um"] for axis in get_certificate_model_setup(model.name)["axes"]],
-                         ["1.25", "2.75"])
         instrument = self.make_instrument(device_model=model.name)
         frappe.set_user(self.engineer)
+        selection = certificate_defaults(instrument.name)
+        frappe.local.form_dict = frappe._dict(model_name=selection["device_model"])
+        with patch.object(frappe.handler, "is_valid_http_method", return_value=None):
+            preview = execute_cmd("osduo_calibration.device_catalog.get_certificate_model_setup")["axes"]
+        self.assertEqual([(axis["axis_number"], axis["measurement_group"], axis["uncertainty_um"]) for axis in preview],
+                         [(1, "Height", "4.52"), (2, "Frontal Squareness", "4.08")])
         draft = self.make_certificate(
             device_model=model.name, customer_instrument=instrument.name,
             results=[dict(axis_number=1, calibration_master=self.master, uncertainty_um="99"),
                      dict(axis_number=2, calibration_master=self.master, uncertainty_um="99")],
-            axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="10.001")],
+            axis_2_readings=[dict(nominal_mm="10", self_error_length="0", series_1="0.001")],
         ).insert()
-        self.assertEqual([row.uncertainty_um for row in draft.results], ["1.25", "2.75"])
+        self.assertEqual([row.uncertainty_um for row in draft.results], ["4.52", "4.08"])
         self.action(draft, SEND, self.engineer)
         frappe.set_user(self.manager)
         model.axis_configurations[0].expanded_uncertainty = "3"
         model.save()
         issued = self.action(draft, ISSUE, self.manager)
-        self.assertEqual([row.uncertainty_um for row in issued.results], ["1.25", "2.75"])
+        self.assertEqual([row.uncertainty_um for row in issued.results], ["4.52", "4.08"])
         self.assertEqual([axis["uncertainty"].split()[0] for axis in calibration_print_data(issued.name)["axes"]],
-                         ["±1.25", "±2.75"])
+                         ["±4.52", "±4.08"])
         text = " ".join(PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
                         .pages[1].extract_text().split())
-        self.assertIn("±1.25 µm", text)
-        self.assertIn("±2.75 µm", text)
+        self.assertIn("±4.52 µm", text)
+        self.assertIn("±4.08 µm", text)
 
     def test_saved_draft_refreshes_model_axis_uncertainty_before_approval(self):
         model = self.make_model([
@@ -567,6 +576,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         # Changing the catalog unit must not affect the original Metric axis.
         model.axis_configurations[1].update({"unit_system": "Inches", "expanded_uncertainty": "42"})
         model.save()
+        with self.assertRaisesRegex(frappe.ValidationError, "Axis 2.*matching unit system"):
+            self.action(draft, SEND, self.engineer)
+        frappe.set_user(self.manager)
+        model.axis_configurations[1].update({"unit_system": "Metric", "expanded_uncertainty": "2.9"})
+        model.save()
+        draft.reload()
         pending = self.action(draft, SEND, self.engineer)
         self.assertEqual([(row.unit_system, row.uncertainty_um) for row in pending.results],
                          [("Metric", "1.8"), ("Metric", "2.9")])

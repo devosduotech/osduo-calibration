@@ -22,7 +22,7 @@
   {"fieldname": "unit_system", "label": "Measuring Unit System", "fieldtype": "Select",
    "options": "\nMetric\nInches", "reqd": 1, "in_list_view": 1, "columns": 2},
   {"fieldname": "expanded_uncertainty", "label": "Expanded Uncertainty", "fieldtype": "Data",
-   "description": "Approved uncertainty for this axis: µm for Metric or µin for Inches. A blank value uses the Device Type default for this unit."},
+   "description": "Required to save a certificate using this axis. Enter the approved value in µm for Metric or µin for Inches."},
   {"fieldname": "mpe_base_um", "label": "MPE Constant", "fieldtype": "Data",
    "description": "Use the axis error unit (µm if Metric, µin if Inches). Enter the fixed limit or the constant in constant + L / divisor."},
   {"fieldname": "mpe_divisor", "label": "MPE Divisor", "fieldtype": "Data",

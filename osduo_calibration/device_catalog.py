@@ -4,7 +4,7 @@ from frappe.utils.html_utils import sanitize_html
 
 from osduo_calibration.calculations import UNITS
 from osduo_calibration.device_references import (
-    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, UNCERTAINTY_FIELDS, read_device_type, read_reference,
+    ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, read_device_type, read_reference,
 )
 from osduo_calibration.measurement_groups import model_group_snapshot
 
@@ -15,12 +15,6 @@ MODEL_AXIS_FIELDS = (*MODEL_GROUP_FIELDS, "unit_system", "measuring_range", "lea
                      *MODEL_MPE_FIELDS)
 MODEL_HEADER_FIELDS = ("device_type", "instrument_type", "instrument_model", "brand", "discipline", "category",
                        "measuring_axes")
-
-
-def axis_uncertainty(axis, device, unit):
-    value = axis.expanded_uncertainty if axis else None
-    field = UNCERTAINTY_FIELDS.get(unit)
-    return value if value not in (None, "") else device.get(field) if field else None
 
 
 def legacy_model_values(doc, device):
@@ -97,7 +91,7 @@ def get_certificate_model_setup(model_name: str):
         },
         "axes": [
             dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
-                 uncertainty_um=axis_uncertainty(row, device, row.unit_system),
+                 uncertainty_um=row.expanded_uncertainty or None,
                  **{field: row.get(field) for field in MODEL_AXIS_FIELDS if field not in MODEL_GROUP_FIELDS}, **group)
             for row, group in zip(axes, groups)
         ],
