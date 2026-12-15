@@ -97,9 +97,13 @@
     {% if axis.repeatability %}
       <section class="axis-page">
         <h2>Repeatability Study · {{ axis.label | e }}</h2>
+        {% for table in axis.repeatability.measurement_tables %}
+          <h3>Axis {{ axis.number }} - Repeatability Readings</h3>
+          <p>{{ axis.repeatability.measurement_caption | e }}</p>
+          {{ grid(table.headers, table.rows) }}
+        {% endfor %}
+        <h3>Repeatability results</h3>
         {{ grid(axis.repeatability.summary_headers, axis.repeatability.summary_rows) }}
-        <h3>Repeated measurements</h3>
-        {{ grid(axis.repeatability.measurement_headers, axis.repeatability.measurement_rows) }}
       </section>
     {% endif %}
   {% endfor %}

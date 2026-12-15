@@ -287,13 +287,22 @@ def render_certificate(doc, verification_url):
         ))
         study = repeatability_report_data(doc, result)
         if study:
-            columns = len(study["measurement_headers"])
             story.extend([
                 PageBreak(), band(f"Repeatability Study · {axis_label(result)}"), Spacer(1, 8),
+            ])
+            for table in study["measurement_tables"]:
+                reading_width = WIDTH * .63 / (len(table["headers"]) - 3)
+                story.extend([
+                    band(f"Axis {result.axis_number} - Repeatability Readings"),
+                    p(study["measurement_caption"], 8), Spacer(1, 4),
+                    grid(table["headers"], table["rows"],
+                         [WIDTH * .08, WIDTH * .17, *([reading_width] * (len(table["headers"]) - 3)), WIDTH * .12],
+                         size=8, center_values=True),
+                    Spacer(1, 8),
+                ])
+            story.extend([
+                band("Repeatability results"),
                 grid(study["summary_headers"], study["summary_rows"], [WIDTH / 5] * 5, center_values=True),
-                Spacer(1, 8), band("Repeated measurements"),
-                grid(study["measurement_headers"], study["measurement_rows"], [WIDTH / columns] * columns,
-                     center_values=True),
             ])
     report.build(story, onFirstPage=cover_header, onLaterPages=cover_header, canvasmaker=NumberedCanvas)
     return out.getvalue()

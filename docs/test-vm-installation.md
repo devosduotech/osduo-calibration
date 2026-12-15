@@ -229,7 +229,9 @@ uses the built-in layout. Then enable the sticker override, check for one
     On a separate Model, configure repeatability for two positions on a Metric
     axis and one on an Inches axis; verify four positions on one axis, fewer
     than three trials, and a missing RMPE are rejected. Use three trials for
-    the exercise, such as `50`, `50`, `50.003 mm` at one position. Verify
+    the exercise, such as `50`, `50`, `50.003 mm` at one position. Check that
+    Desk shows one table per studied axis with **No.**, **Nominal Position**,
+    **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. Verify
     unfilled trials block both approval steps. After saving, change the Model
     RMPE and confirm the existing Draft retains its original study limit.
    Older readings should still display Self Error and Deviation in the
@@ -251,9 +253,10 @@ uses the built-in layout. Then enable the sticker override, check for one
    certificate number, the customer address in up to three lines, and the
    saved NABL symbol with its CC Number centered below it in the top right,
    issued master details, Device Type accreditation, and saved per-axis
-    references, uncertainty, specs, and MPE. Confirm one repeatability page per
-    studied axis, all positions for that axis together, and no study pages on
-    an unconfigured certificate. The example prints R **3.46 µm**, range
+    references, uncertainty, specs, and MPE. Confirm each studied axis starts a
+    separate repeatability page with the same column layout and no chart,
+    longer studies wrap reading columns, and unconfigured certificates have
+    no study pages. The example prints R **3.46 µm**, range
     **3.00 µm**, and the saved RMPE with no pass/fail result. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, the **Combination** heading fits on one line, and

@@ -259,6 +259,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 tables.add(field.fieldname)
         self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability",
                                   "repeatability_readings"})
+        self.assertTrue(meta.get_field("repeatability_readings").hidden)
+        self.assertEqual(meta.get_field("repeatability_sheet").fieldtype, "HTML")
         axes_meta = frappe.get_meta("Calibration Result")
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
@@ -1703,7 +1705,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.save()
         self.action(draft, SEND, self.engineer)
         issued = self.action(draft, ISSUE, self.manager)
-        self.assertEqual(repeatability_report_data(issued, issued.results[0])["summary_rows"],
+        metric_study = repeatability_report_data(issued, issued.results[0])
+        self.assertEqual(metric_study["measurement_tables"], [{
+            "headers": ["No.", "Nominal Position", "Reading 1", "Reading 2", "Reading 3", "RMPE"],
+            "rows": [[1, "50", "50", "50", "50.003", "4.00"], [2, "100", "100", "100", "100", "6.00"]],
+        }])
+        self.assertEqual(metric_study["summary_rows"],
                          [["50", 3, "3.46", "3.00", "4.00"], ["100", 3, "0.00", "0.00", "6.00"]])
         self.assertEqual(repeatability_report_data(issued, issued.results[1])["summary_rows"],
                          [["1", 3, "3.46", "3.00", "2.00"]])
@@ -1712,10 +1719,33 @@ class TestCalibrationCertificate(IntegrationTestCase):
         pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
         studies = [page.extract_text() for page in pdf.pages if "REPEATABILITY STUDY" in page.extract_text()]
         self.assertEqual(len(studies), 2)
-        self.assertIn("Axis 1", studies[0])
+        self.assertIn("AXIS 1 - REPEATABILITY READINGS", studies[0])
         self.assertIn("50.003", studies[0])
-        self.assertIn("Axis 2", studies[1])
+        self.assertIn("AXIS 2 - REPEATABILITY READINGS", studies[1])
         self.assertIn("1.000003", studies[1])
+        self.assertNotIn("freedom from bias", " ".join(studies).lower())
+
+    def test_repeatability_pdf_wraps_long_reading_tables_without_mixing_positions(self):
+        from osduo_calibration.pdf import repeatability_report_data
+
+        positions = [{"nominal_size": "50", "count": 10, "rmpe": "3"},
+                     {"nominal_size": "100", "count": 3, "rmpe": "6"}]
+        doc = frappe._dict(
+            repeatability_plan=json.dumps({"1": positions}),
+            repeatability_readings=[
+                frappe._dict(axis_number=1, nominal_size=point["nominal_size"], sequence=sequence,
+                             measured_value=point["nominal_size"])
+                for point in positions for sequence in range(1, point["count"] + 1)
+            ],
+        )
+        study = repeatability_report_data(doc, frappe._dict(axis_number=1, unit_system="Metric"))
+        self.assertEqual(len(study["measurement_tables"]), 2)
+        first, second = study["measurement_tables"]
+        self.assertEqual(first["headers"], ["No.", "Nominal Position", *[f"Reading {i}" for i in range(1, 7)], "RMPE"])
+        self.assertEqual(second["headers"], ["No.", "Nominal Position", *[f"Reading {i}" for i in range(7, 11)], "RMPE"])
+        self.assertEqual(second["rows"], [
+            [1, "50", "50", "50", "50", "50", "3.00"], [2, "100", "", "", "", "", "6.00"],
+        ])
 
     def test_model_repeatability_validates_count_limit_and_positions(self):
         axes = [{"measurement_group_link": "Height", "measuring_range": "0–200 mm", "unit_system": "Metric"}]
