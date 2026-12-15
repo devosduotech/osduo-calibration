@@ -23,6 +23,23 @@ acceptance.
   `bench --site "$SITE" migrate`. If a schema or data migration must be
   rolled back, restore the matching backup and prior app build together;
   reverting code alone does not reverse a database migration.
+- Deploy the same commit to every web and worker instance. For a standard
+  Bench deployment, from the Bench root run:
+
+  ```sh
+  bench --site "$SITE" migrate
+  bench --site "$SITE" clear-cache
+  bench --site "$SITE" clear-website-cache
+  bench restart
+  ```
+
+  For containers or another service manager, restart or replace all app
+  processes using that deployment's procedure instead of `bench restart`.
+  Reload Desk and scan an existing QR code in a signed-out browser. If only
+  the lab, certificate number, and status appear on a record known to contain
+  the other fields, or the verifier says details are temporarily unavailable,
+  check for a stale web worker, mismatched commit, or cached response before
+  editing any issued records. Existing QR links do not need to be regenerated.
 
 ## Access and workflow
 
@@ -68,8 +85,10 @@ below describe the app defaults before site overrides.
   slots deliberately do not allow arbitrary row creation or upload. In the
   native **Repeatability Readings** grid, enter a trial, select and delete it,
   then save. Its Model-defined slot returns blank and must be filled for
-  approval. Confirm the overview uses Desk typography and the grid is
-  read-only outside Draft. Check **Naming Series** is the first field in
+  approval. Confirm only one repeatability grid appears, uses Desk typography,
+  and is read-only outside Draft. If missing after migration, confirm the
+  certificate has a saved repeatability study and check whether Customize Form
+  hides **Repeatability Readings** on that site. Check **Naming Series** is the first field in
   app forms that use a series. Exercise each role on a Draft, Pending Approval,
   Issued, and Cancelled example.
 - Start with the built-in PDFs (leave both Company calibration Print Format

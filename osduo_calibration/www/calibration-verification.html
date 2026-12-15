@@ -19,32 +19,35 @@
 <body>
   <main>
     <h1>Calibration certificate verification</h1>
-    {% if certificate_number %}
+    {% set certificate = calibration_verification %}
+    {% if certificate %}
     <dl>
       <dt>Status</dt>
-      <dd class="status{% if status == 'Cancelled' %} cancelled{% endif %}">{{ status | e }}</dd>
+      <dd class="status{% if certificate.status == 'Cancelled' %} cancelled{% endif %}">{{ certificate.status | e }}</dd>
       <dt>Issuing lab</dt>
-      <dd>{{ (issuer_name or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.issuer_name or 'Not recorded') | e }}</dd>
       <dt>Certificate number</dt>
-      <dd>{{ certificate_number | e }}</dd>
-      {% if ulr_number %}
+      <dd>{{ certificate.certificate_number | e }}</dd>
+      {% if certificate.ulr_number %}
       <dt>ULR number</dt>
-      <dd>{{ ulr_number | e }}</dd>
+      <dd>{{ certificate.ulr_number | e }}</dd>
       {% endif %}
       <dt>Instrument description</dt>
-      <dd>{{ (instrument_description or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.instrument_description or 'Not recorded') | e }}</dd>
       <dt>OEM serial number</dt>
-      <dd>{{ (oem_serial or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.oem_serial or 'Not recorded') | e }}</dd>
       <dt>Calibration date</dt>
-      <dd>{{ (calibration_date or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.calibration_date or 'Not recorded') | e }}</dd>
       <dt>Next due date</dt>
-      <dd>{{ (due_date or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.due_date or 'Not recorded') | e }}</dd>
       <dt>Customer name</dt>
-      <dd>{{ (customer_name or 'Not recorded') | e }}</dd>
+      <dd>{{ (certificate.customer_name or 'Not recorded') | e }}</dd>
     </dl>
-    {% if status == 'Issued' %}
+    {% if certificate.status == 'Issued' %}
     <p>Issued confirms the certificate has not been cancelled. Check the next due date separately.</p>
     {% endif %}
+    {% elif calibration_verification is undefined %}
+    <p>Verification details are temporarily unavailable. Try again or contact the issuing lab.</p>
     {% else %}
     <p>No certificate matched this verification code.</p>
     {% endif %}

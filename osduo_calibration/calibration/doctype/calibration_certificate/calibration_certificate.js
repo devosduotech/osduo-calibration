@@ -15,7 +15,12 @@ frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
         lock_model_tables(frm);
         $(frm.wrapper).on("grid-row-render.calibration-readings", (_event, row) => {
-            update_reading_headings(frm, row.grid.df.fieldname);
+            const field = row.grid.df.fieldname;
+            if (field === "repeatability_readings") {
+                show_repeatability_position(frm, row);
+            } else {
+                update_reading_headings(frm, field);
+            }
         });
         frm.set_query("calibrated_by_user", () => ({
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
@@ -192,7 +197,6 @@ frappe.ui.form.on("Calibration Certificate", {
             repeatability_plan: Object.keys(setup.repeatability).length ? JSON.stringify(setup.repeatability) : null });
         ["results", "additional_masters", "repeatability_readings", ...reading_fields]
             .forEach(field => frm.refresh_field(field));
-        render_repeatability_sheet(frm);
         reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -297,7 +301,6 @@ frappe.ui.form.on("Calibration Certificate", {
 
     refresh(frm) {
         lock_model_tables(frm);
-        render_repeatability_sheet(frm);
         format_readings(frm);
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -327,12 +330,6 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 });
 
-frappe.ui.form.on("Calibration Repeatability Reading", {
-    measured_value: render_repeatability_sheet,
-    repeatability_readings_remove: render_repeatability_sheet,
-    repeatability_readings_delete: render_repeatability_sheet,
-});
-
 function lock_model_tables(frm) {
     for (const field of ["results", "repeatability_readings", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
@@ -356,47 +353,17 @@ function corrected_repeatability_position(nominal, selfError) {
     return (total < 0n ? "-" : "") + digits.slice(0, split) + (fraction ? `.${fraction}` : "");
 }
 
-function render_repeatability_sheet(frm) {
-    const wrapper = frm.get_field("repeatability_sheet")?.$wrapper;
-    if (!wrapper) return;
-    const doc = frm.doc;
-    const plan = JSON.parse(doc.repeatability_plan || "{}");
-    const records = doc.repeatability_readings || [];
-    const key = (axis, position, sequence) => `${axis}:${position}:${sequence}`;
-    const values = new Map(records.map(row => [key(row.axis_number, row.nominal_size, row.sequence), row.measured_value]));
-    const escape = value => frappe.utils.escape_html(String(value ?? ""));
-    const blocks = Object.entries(plan).map(([axis, positions]) => {
-        const setup = axis_setup(frm, Number(axis));
-        const squareness = is_squareness(setup);
-        const corrections = new Map((doc[reading_field(Number(axis))] || [])
-            .map(row => [nominal_key(row.nominal_mm), row.self_error_length]));
-        const unit = setup?.unit_system === "Inches" ? "in" : "mm";
-        const errorUnit = unit === "in" ? "µin" : "µm";
-        const count = Math.max(...positions.map(position => position.count));
-        const title = __("Axis {0} - Repeatability Readings", [axis]);
-        const method = positions[0].method === "range" ? __("Range (Max − Min)") : __("Repeatability R (2s)");
-        const caption = squareness ? __("Nominal heights and readings in {0}. RMPE in {1}.", [unit, errorUnit])
-            : __("Corrected positions (nominal + signed self-error) and readings in {0}. RMPE in {1}.", [unit, errorUnit]);
-        const headings = [__("No."), __("Nominal Position"),
-            ...Array.from({ length: count }, (_, i) => __("Reading {0}", [i + 1])), __("RMPE")];
-        const rows = positions.map(({ nominal_size, count: trials, rmpe }, index) => {
-            const reference = squareness ? nominal_size
-                : corrected_repeatability_position(nominal_size, corrections.get(nominal_key(nominal_size)));
-            const position = reference ?? __("Awaiting Master");
-            const cells = Array.from({ length: count }, (_, i) => {
-                if (i >= trials) return "<td></td>";
-                return `<td>${escape(values.get(key(axis, nominal_size, i + 1)))}</td>`;
-            });
-            return `<tr><td>${index + 1}</td><td>${escape(position)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
-        });
-        return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}
-            ${escape(__("Reporting method: {0}.", [method]))}</p>
-            <div class="table-responsive"><table class="table table-bordered table-sm" style="font: inherit"
-                aria-label="${escape(title)}">
-            <thead><tr>${headings.map(label => `<th scope="col" style="white-space: nowrap">${escape(label)}</th>`).join("")}</tr></thead>
-            <tbody>${rows.join("")}</tbody></table></div>`;
-    });
-    wrapper.html(blocks.join(""));
+function show_repeatability_position(frm, gridRow) {
+    const row = gridRow.doc;
+    const cell = gridRow.columns?.nominal_size?.static_area;
+    if (!row || !cell) return;
+    const axis = Number(row.axis_number);
+    const setup = axis_setup(frm, axis);
+    if (!setup || is_squareness(setup)) return;
+    const nominal = nominal_key(row.nominal_size);
+    const source = (frm.doc[reading_field(axis)] || []).find(reading => nominal_key(reading.nominal_mm) === nominal);
+    const position = corrected_repeatability_position(row.nominal_size, source?.self_error_length);
+    cell.text(position ?? __("Awaiting Master"));
 }
 
 function configure_master_grid(frm) {
@@ -456,7 +423,7 @@ async function load_nominal_axis(frm, axis, choose) {
     const reading_for = size => (doc[field] || []).find(row => Number(row.nominal_mm) === Number(size));
     const refresh = () => {
         frm.refresh_field(field);
-        render_repeatability_sheet(frm);
+        frm.refresh_field("repeatability_readings");
         frm.dirty();
     };
     if (choose === "bulk") {
@@ -798,7 +765,7 @@ frappe.ui.form.on("Calibration Reading", {
         });
         frm.dirty();
         frm.refresh_field(row.parentfield);
-        render_repeatability_sheet(frm);
+        frm.refresh_field("repeatability_readings");
     },
     select_combination(frm, cdt, cdn) {
         const row = locals[cdt]?.[cdn];
@@ -819,7 +786,7 @@ frappe.ui.form.on("Calibration Reading", {
     series_2: preview_reading,
     series_3: preview_reading,
     ...Object.fromEntries(reading_fields.map(field => [`${field}_remove`, frm => {
-        render_repeatability_sheet(frm);
+        frm.refresh_field("repeatability_readings");
         return preview_axis_summary(frm, reading_axis(field));
     }])),
 });
