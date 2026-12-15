@@ -279,6 +279,8 @@ def render_certificate(doc, verification_url):
         ]))
     if doc.report_notes:
         story.extend([Spacer(1, 8), band("Calibration notes"), grid(None, [(doc.report_notes,)], [WIDTH])])
+    repeatability_plot = RepeatabilityPlot(doc, results)
+    chart_axis = repeatability_plot.traces[0]["axis"] if repeatability_plot.traces else None
     for result in results:
         story.extend([PageBreak(), band(f"Freedom from bias · {axis_label(result)}"), Spacer(1, 6)])
         story.extend(axis_measurement_elements(
@@ -287,28 +289,30 @@ def render_certificate(doc, verification_url):
         ))
         study = repeatability_report_data(doc, result)
         if study:
-            story.extend([
-                PageBreak(), band(f"Repeatability Study · {axis_label(result)}"), Spacer(1, 8),
-            ])
-            for table in study["measurement_tables"]:
+            story.append(PageBreak())
+            introduction = [
+                band(f"Repeatability Study · {axis_label(result)}"), Spacer(1, 8),
+                band("Repeatability measurement summary"),
+                grid(study["summary_headers"], study["summary_rows"], [WIDTH / 5] * 5, center_values=True),
+                Spacer(1, 8),
+            ]
+            if result.axis_number == chart_axis:
+                introduction.extend([
+                    band("Repeatability Chart - All Studied Axes"), Spacer(1, 4),
+                    p(repeatability_plot.caption, 8), Spacer(1, 4), repeatability_plot, Spacer(1, 6),
+                ])
+            for index, table in enumerate(study["measurement_tables"]):
                 reading_width = WIDTH * .63 / (len(table["headers"]) - 3)
-                story.extend([
+                reading_block = [
                     band(f"Axis {result.axis_number} - Repeatability Readings"),
                     p(study["measurement_caption"], 8), Spacer(1, 4),
                     grid(table["headers"], table["rows"],
                          [WIDTH * .08, WIDTH * .17, *([reading_width] * (len(table["headers"]) - 3)), WIDTH * .12],
                          size=8, center_values=True),
                     Spacer(1, 8),
-                ])
-            story.extend([
-                band("Repeatability results"),
-                grid(study["summary_headers"], study["summary_rows"], [WIDTH / 5] * 5, center_values=True),
-            ])
-    repeatability_plot = RepeatabilityPlot(doc, results)
-    if repeatability_plot.traces:
-        story.extend([
-            PageBreak(), band("Repeatability Chart - All Studied Axes"), Spacer(1, 8),
-            p(repeatability_plot.caption, 8), Spacer(1, 8), repeatability_plot,
-        ])
+                ]
+                # Keep the chart and the first readings block on the same page;
+                # only later blocks in a wide study may continue separately.
+                story.append(KeepTogether(introduction + reading_block if index == 0 else reading_block))
     report.build(story, onFirstPage=cover_header, onLaterPages=cover_header, canvasmaker=NumberedCanvas)
     return out.getvalue()
