@@ -8,7 +8,13 @@ sitemap = 0
 
 
 def prevent_caching(request, response):
-    if request.path.strip("/") in ("calibration-verification", "calibration-verification.html"):
+    if request.path.strip("/") in (
+        "calibration-verification",
+        "calibration-verification.html",
+        "api/method/osduo_calibration.api.download_pdf",
+        "api/v1/method/osduo_calibration.api.download_pdf",
+        "api/v2/method/osduo_calibration.api.download_pdf",
+    ):
         response.headers["Cache-Control"] = "no-store"
 
 

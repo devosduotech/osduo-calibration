@@ -25,7 +25,7 @@
    "options": "CAL-MDL-", "default": "CAL-MDL-", "no_copy": 1, "set_only_once": 1},
   {"fieldname": "axis_configuration_section", "label": "Measuring Axis Configuration", "fieldtype": "Section Break"},
   {"fieldname": "axis_configurations", "label": "Measuring Axis Configuration", "fieldtype": "Table",
-   "options": "Calibration Device Model Axis"},
+    "options": "Calibration Device Model Axis", "allow_bulk_edit": 1},
    {"fieldname": "nominal_sizes_section", "label": "Nominal Sizes", "fieldtype": "Section Break"},
    {"fieldname": "axis_1_nominal_sizes", "label": "Axis 1 Nominal Sizes", "fieldtype": "Table",
     "options": "Calibration Model Nominal Size", "allow_bulk_edit": 1},

@@ -22,22 +22,26 @@
   <p>{{ axis.repeatability.measurement_caption | e }}</p>
   {{ grid(table.headers, table.rows) }}
 {% endmacro %}
+{% set typography = certificate.typography if certificate else {} %}
 <style>
+  {% if certificate %}{{ certificate.font_css | safe }}{% endif %}
   .print-format { page-size: A4; margin: 12mm; }
-  .cal-a4 { font-family: sans-serif; color: #19272d; font-size: 10pt; }
-  .cal-a4 h1 { font-size: 21pt; color: #215967; margin: 4mm 0; }
-  .cal-a4 h2 { font-size: 13pt; background: #eaf1f2; color: #215967; padding: 2mm; margin: 5mm 0 2mm; }
+  .cal-a4 { font-family: "OSDuo Inter", sans-serif; color: #19272d; font-size: {{ typography.get("report_text", 8.5) }}pt; }
+  .cal-a4 h1 { font-size: {{ typography.get("report_title", 16) }}pt; color: #215967; margin: 4mm 0; }
+  .cal-a4 h2, .cal-a4 h3 { font-size: {{ typography.get("report_section", 9) }}pt; }
+  .cal-a4 h2 { background: #eaf1f2; color: #215967; padding: 2mm; margin: 5mm 0 2mm; }
   .cal-a4 table { width: 100%; border-collapse: collapse; }
   .cal-a4 thead { display: table-header-group; }
   .cal-a4 tr, .cal-a4 .signatures { page-break-inside: avoid; }
   .cal-a4 th, .cal-a4 td { border: 1px solid #bbc9cb; padding: 1.5mm; white-space: pre-line; overflow-wrap: break-word; }
   .cal-facts th { width: 36%; text-align: left; background: #f3f8f8; }
-  .cal-grid th, .cal-grid td { text-align: center; font-size: 9pt; }
+  .print-format .cal-a4 table td, .print-format .cal-a4 table th { font-size: {{ typography.get("report_text", 8.5) }}pt; }
+  .cal-grid th, .cal-grid td { text-align: center; }
   .cal-a4 .brand { white-space: pre-line; }
   .cal-a4 .brand img { max-width: 100%; max-height: 24mm; }
   .cal-a4 .nabl { float: right; width: 32mm; text-align: center; }
   .cal-a4 .nabl img { max-width: 28mm; max-height: 21mm; }
-  .cal-a4 .qr { float: right; margin-left: 4mm; text-align: center; font-size: 8pt; }
+  .cal-a4 .qr { float: right; margin-left: 4mm; text-align: center; font-size: {{ typography.get("report_caption", 8) }}pt; }
   .cal-a4 .qr img { width: 25mm; height: 25mm; display: block; margin: auto; }
   .cal-a4 .identification { margin-right: 33mm; }
   .cal-a4 .clear { clear: both; }

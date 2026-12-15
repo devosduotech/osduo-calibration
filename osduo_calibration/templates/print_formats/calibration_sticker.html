@@ -1,25 +1,46 @@
 {# Duplicate this Print Format to edit your 87 × 46 mm calibration sticker. #}
 {% set sticker = calibration_print_data(doc.name, 'sticker') %}
+{% set typography = sticker.typography if sticker else {} %}
 <style>
+  {% if sticker %}{{ sticker.font_css | safe }}{% endif %}
+  @page { size: 87mm 46mm; margin: 0; }
   .print-format { page-width: 87mm; page-height: 46mm;
-                  margin-top: 0mm; margin-right: 0mm; margin-bottom: 0mm; margin-left: 0mm;
-                  padding: 1mm !important; min-height: 0 !important; width: 87mm !important; }
-  .cal-sticker { border: 1px solid #19272d; color: #19272d; font: 7pt sans-serif; padding: 1mm; }
-  .cal-sticker h1 { font-size: 9pt; text-align: center; margin: 0 0 1mm; }
-  .cal-sticker table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-  .print-format .cal-sticker th, .print-format .cal-sticker td {
-    padding: 0.3mm 0.5mm !important; border: 1px solid #bbc9cb; line-height: 1.05;
+                  position: relative; box-sizing: border-box; margin: 0 !important;
+                  padding: 0 !important; min-height: 0 !important; width: 87mm !important;
+                  height: calc(46mm - 0.5pt) !important; }
+  .cal-sticker {
+    position: absolute; top: 2pt; left: 2pt; width: calc(87mm - 4pt); height: calc(46mm - 4pt);
+    box-sizing: border-box; border: 0.5pt solid #19272d; color: #19272d;
+    font: {{ typography.get("sticker_text", 7) }}pt "OSDuo Inter", sans-serif;
   }
-  .cal-sticker th { width: 26mm; text-align: left; }
-  .print-format .cal-sticker .qr { width: 22mm; text-align: center; padding: 0 !important; }
-  .cal-sticker .qr img { width: 21mm; height: 21mm; }
+  .cal-sticker h1 {
+    position: absolute; top: 0; left: 4pt; right: 4pt; margin: 0;
+    font-size: {{ typography.get("sticker_title", 11) }}pt; line-height: 17.5pt; text-align: center;
+  }
+  .cal-sticker table {
+    position: absolute; top: 17.5pt; left: 0; width: 100%; height: calc(46mm - 44pt);
+    table-layout: fixed; border-collapse: collapse;
+  }
+  .cal-sticker col.field-name { width: 67pt; }
+  .cal-sticker col.verification { width: 76.5pt; }
+  .print-format .cal-sticker th, .print-format .cal-sticker td {
+    padding: 0 2pt !important; border: 0.5pt solid #19272d; font-size: inherit;
+    line-height: 1.05; vertical-align: middle;
+  }
+  .cal-sticker th { text-align: left; }
+  .print-format .cal-sticker .qr { text-align: center; padding: 0 !important; }
+  .cal-sticker .qr img { width: 69pt; height: 69pt; }
   .cal-sticker .value, .cal-sticker h1, .cal-sticker .issuer-address { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cal-sticker .issuer-address { margin: 1mm 0 0; text-align: center; font-size: 6pt; }
+  .cal-sticker .issuer-address {
+    position: absolute; bottom: 0; left: 4pt; right: 4pt; margin: 0;
+    text-align: center; font-size: {{ typography.get("sticker_address", 6.5) }}pt; line-height: 21.5pt;
+  }
 </style>
 {% if sticker %}
 <div class="cal-sticker">
   <h1>{{ (doc.issuer_name or '') | e }}</h1>
   <table>
+    <colgroup><col class="field-name"><col><col class="verification"></colgroup>
     {% for label, value in [('Customer', doc.customer_name), ('Certificate No.', doc.certificate_number),
                             ('OEM Serial No.', doc.oem_serial), ('Asset Tag / ID', doc.asset_tag),
                             ('Calibration Date', sticker.calibration_date), ('Next Due On', sticker.due_date),
@@ -32,7 +53,7 @@
       {% endif %}</tr>
     {% endfor %}
   </table>
-  <p class="issuer-address">{{ (doc.issuer_address or '') | replace('\n', ' ') | e }}</p>
+  <p class="issuer-address">{{ sticker.issuer_address | e }}</p>
 </div>
 {% else %}
   <p>This sticker is available only for issued calibration certificates.</p>

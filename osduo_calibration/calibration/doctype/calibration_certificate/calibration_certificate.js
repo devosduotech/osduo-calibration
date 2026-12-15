@@ -305,16 +305,16 @@ frappe.ui.form.on("Calibration Certificate", {
             if (!selections.has(row)) selections.set(row, row.calibration_master || null);
         }
         const canEditIssuedInvoice = frappe.user.has_role("Calibration Manager");
+        const invoiceField = frappe.meta.get_docfield(frm.doctype, "sales_invoice");
         frm.set_df_property("sales_invoice", "read_only",
-            frm.doc.docstatus === 1 && !canEditIssuedInvoice ? 1 : 0);
-        if (!frm.is_new() && frm.doc.docstatus === 0 && frm.doc.workflow_state === "Draft"
-            && frm.doc.device_model && frappe.user.has_role("Calibration Engineer")) {
+            Number(Boolean(invoiceField?.read_only || (frm.doc.docstatus === 1 && !canEditIssuedInvoice))));
+        if (!frm.is_new() && is_draft(frm) && frm.doc.device_model && frm.perm?.[0]?.write && !frm.save_disabled) {
             frm.add_custom_button(__("Save & Refresh Uncertainty"), () => {
                 frm.dirty();
                 return frm.save();
             });
         }
-        if (frm.doc.docstatus !== 1) return;
+        if (frm.doc.docstatus !== 1 || !frm.perm?.[0]?.read || !frm.perm?.[0]?.print) return;
 
         const method = "/api/method/osduo_calibration.api.download_pdf";
         const openPdf = (kind) => {
@@ -409,24 +409,12 @@ function render_repeatability_sheet(frm) {
 }
 
 function configure_master_grid(frm) {
-    const results = frm.get_field("results")?.grid;
     const masters = frm.get_field("additional_masters")?.grid;
-    if (!results || !masters) return;
-    const canAdd = () => frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft"
+    if (!masters) return;
+    const canAdd = is_draft(frm)
         && !!frm.doc.results?.some(row => !!reading_field(Number(row.axis_number)));
-    masters.cannot_add_rows = !canAdd();
+    masters.cannot_add_rows = !canAdd;
     frm.refresh_field("additional_masters");
-    if (canAdd() && masters.is_editable()) {
-        frm._add_calibration_master_button = results.add_custom_button(__("Add Calibration Master"), () => {
-            if (!canAdd() || !masters.is_editable()) return;
-            const row = masters.add_new_row(null, null, false, null, true);
-            const gridRow = row && masters.grid_rows_by_docname?.[row.name];
-            gridRow?.toggle_view(true);
-            gridRow?.wrapper?.get(0)?.scrollIntoView({ block: "nearest" });
-        });
-    } else {
-        frm._add_calibration_master_button?.addClass("hidden");
-    }
 }
 
 function is_draft(frm) {

@@ -1,5 +1,6 @@
 import json
 from base64 import b64encode
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -11,8 +12,10 @@ from reportlab.graphics import renderSVG
 
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
-    DeviationPlot, axis_label, axis_measurement_data, pdf_date, procedure_caption, qr_widget, reference_table,
-    RepeatabilityPlot, repeatability_report_data, result_text,
+    BOLD, FONT_DIR, REGULAR, REPORT_CAPTION_PT, REPORT_SECTION_PT, REPORT_TEXT_PT, REPORT_TITLE_PT,
+    STICKER_ADDRESS_PT, STICKER_TEXT_PT, STICKER_TITLE_PT, DeviationPlot, RepeatabilityPlot,
+    axis_label, axis_measurement_data, compact_issuer_address, pdf_date, procedure_caption, qr_widget, reference_table,
+    repeatability_report_data, result_text,
 )
 from osduo_calibration.workflow import DOCTYPE
 
@@ -88,8 +91,22 @@ def verification_url(doc):
     return f"{get_url().rstrip('/')}/calibration-verification?{query}"
 
 
-def svg_image(drawing):
-    return "data:image/svg+xml;base64," + b64encode(renderSVG.drawToString(drawing).encode()).decode()
+@lru_cache(maxsize=3)
+def inter_font_rule(font, family, weight):
+    encoded = b64encode((FONT_DIR / f"{font}.ttf").read_bytes()).decode("ascii")
+    return (
+        f'@font-face {{font-family:"{family}";font-weight:{weight};'
+        f'src:url("data:font/ttf;base64,{encoded}") format("truetype");}}'
+    )
+
+
+def svg_image(drawing, *, include_font=False):
+    svg = renderSVG.drawToString(drawing)
+    if include_font:
+        # An SVG used as an <img> cannot inherit the surrounding page's @font-face.
+        style = inter_font_rule(REGULAR, REGULAR, 400)
+        svg = svg.replace("</svg>", f"<style>{style}</style></svg>", 1)
+    return "data:image/svg+xml;base64," + b64encode(svg.encode()).decode()
 
 
 def calibration_print_data(name, kind="certificate"):
@@ -105,8 +122,15 @@ def calibration_print_data(name, kind="certificate"):
         verification_url=url, qr_image=svg_image(qr_widget(url, 96)),
         calibration_date=pdf_date(doc.calibration_date), issue_date=pdf_date(doc.issue_date),
         due_date=pdf_date(doc.due_date), ulr_valid_till=pdf_date(doc.ulr_valid_till),
+        font_css=inter_font_rule(REGULAR, "OSDuo Inter", 400) + inter_font_rule(BOLD, "OSDuo Inter", 700),
+        typography={
+            "report_text": REPORT_TEXT_PT, "report_section": REPORT_SECTION_PT, "report_title": REPORT_TITLE_PT,
+            "report_caption": REPORT_CAPTION_PT, "sticker_text": STICKER_TEXT_PT, "sticker_title": STICKER_TITLE_PT,
+            "sticker_address": STICKER_ADDRESS_PT,
+        },
     )
     if kind == "sticker":
+        data["issuer_address"] = compact_issuer_address(doc.issuer_address)
         return data
 
     current = bool(doc.report_precision_v2)
@@ -126,14 +150,15 @@ def calibration_print_data(name, kind="certificate"):
             procedure=procedure_caption(result) or doc.procedure_reference,
             standard=result.standard_name_snapshot or doc.reference_method,
             mpe=mpe, minimum=minimum, maximum=maximum, span=span, uncertainty=uncertainty,
-            chart=svg_image(DeviationPlot(readings, result, metrology, error_display_v2=error_v2, font="Helvetica").drawing)
+            chart=svg_image(DeviationPlot(readings, result, metrology, error_display_v2=error_v2).drawing, include_font=True)
             if readings else None,
             repeatability=repeatability_report_data(doc, result),
             number=result.axis_number,
         ))
-    plot = RepeatabilityPlot(doc, results, font="Helvetica")
+    plot = RepeatabilityPlot(doc, results)
     if plot.traces:
         data["repeatability_chart"] = {
-            "image": svg_image(plot.drawing), "caption": plot.caption, "axis_number": plot.traces[0]["axis"],
+            "image": svg_image(plot.drawing, include_font=True),
+            "caption": plot.caption, "axis_number": plot.traces[0]["axis"],
         }
     return data

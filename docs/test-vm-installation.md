@@ -171,9 +171,9 @@ uses the built-in layout. Then enable the sticker override, check for one
    clear them before switching instruments. Verify Procedure Reference,
    Reference Standard, and the corresponding µm or µin Expanded Uncertainty
    fill from the Device Type on each axis and are read-only. Select a
-   Calibration Master for each numbered axis. Click **Add Calibration Master**
-   below the Model-controlled results table and verify it opens a row in
-   **Additional Calibration Masters**, not another result row. Choose a
+    Calibration Master for each numbered axis. In **Additional Calibration
+    Masters**, click the standard **Add Row** button. Confirm the
+    Model-controlled results table does not add another axis row. Choose a
     different Master for the same axis and click **Load Readings**. Confirm
     direct matches fill previously unresolved points without changing existing
     sources. On a Length row, use **Select Combination** to pick a suggested
@@ -269,9 +269,11 @@ uses the built-in layout. Then enable the sticker override, check for one
    not gain a second unit, the **Combination** heading fits on one line, and
    the Model's axis thermal expansion value and unit print on the same line.
    If the Model stores only a number, the PDF must not infer a unit. The plot
-   labels its deviation unit separately. Confirm the A4 PDF uses Inter
-   fonts, centers axis specification and reading values, and leaves space
-   above both names in each signature table.
+    labels its deviation unit separately. Confirm both PDFs use Inter.
+    Verify the A4 centers axis specifications and reading values and leaves
+    space above both names in each signature table. Verify the sticker is
+    exactly one 87 × 46 mm page, with its issuer title and address centered
+    and QR and text inside the border, even with long names and IDs.
    If an issuer address line ends with a comma, verify the sticker joins it
    with `·` without extra punctuation. Change the Company header and footer
    and Device Type logo after issue and verify the issued PDF still shows the
