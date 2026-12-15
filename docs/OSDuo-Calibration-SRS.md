@@ -3,7 +3,7 @@
 | Item | Baseline |
 |---|---|
 | Scope | `version-16`: instrument registration and renewal reporting, model-controlled calibration, traceability, and certificate issuance |
-| Application | OSDuo Calibration, Bench app `osduo_calibration`, version `16.0.0` |
+| Application | OSDuo Calibration, Bench app `osduo_calibration`, version `16.1.0` |
 | Repository | [devosduotech/osduo-calibration](https://github.com/devosduotech/osduo-calibration) |
 | Platform | Frappe 16.62.2 / ERPNext 16.62.0. Use `version-16` on v16. |
 | Document status | As-built requirements for review and test-VM acceptance; not a production release approval |
@@ -75,6 +75,7 @@ Desk shows the workflow name rather than Frappe's generic Draft or Submitted lab
 | FR-32 | App catalog Link pickers shall display readable titles while retaining series IDs internally. The Customer Instrument picker shall show the model and serial and support searching by either; the register's Device Under Calibration shall display the Device Type name. Standard ERPNext Link fields keep their own configured display behavior. |
 | FR-33 | Calibration Procedure shall use a rich-text editor. A Draft may be edited; submission requires nonblank instructions and locks the revision. Use Cancel and Amend for revisions. Cancelling a procedure does not cancel issued certificates, and new issuances print the recorded procedure revision ID. Existing procedure text migrates into Draft without automatic approval. |
 | FR-34 | The Frontal Squareness Freedom from Bias chart shall plot measurement height on the horizontal axis and stored signed deviations on the vertical axis in µm or µin. The vertical scale shall be symmetric around a visible zero, including all measured deviations and configured MPE limits. |
+| FR-35 | A Model may enable repeatability for up to three nominal positions on each axis, with a trial count defaulting to 10 (3–1,000 allowed) and a fixed per-position RMPE in µm/µin, independent of axis MPE. A new certificate shall snapshot the plan and accept raw trials in mm/in. Both approval steps shall require all trials. Each studied axis shall start a separate A4 page, reporting all positions together: raw trials, twice the sample standard deviation (`n − 1` denominator), range, and RMPE. Do not change normal deviation results or uncertainty or issue a conformity decision. |
 
 The **Instrument** section uses this three-column layout:
 

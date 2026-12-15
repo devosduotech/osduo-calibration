@@ -5,7 +5,7 @@ certificates, and prints a certificate and sticker from the same submitted
 record. ERPNext owns customers, addresses, sales orders, and sales invoices.
 
 The Bench app identifier is `osduo_calibration`. Use GitHub's default branch,
-**`version-16`** (app version **16.0.0**), on Frappe/ERPNext v16. For
+**`version-16`** (app version **16.1.0**), on Frappe/ERPNext v16. For
 Frappe/ERPNext v15, select `version-15` explicitly. Use `develop` for integration
 and development testing.
 
@@ -137,7 +137,10 @@ Select combinations on the certificate, not in the Master catalog.
    **µm** for Metric and **µin** for Inches; the app does not
    convert between them. On an existing Draft, use **Save & Refresh Uncertainty**
    after updating the Model. Saving or sending the Draft for approval refreshes
-   its configured, same-unit Model values without removing any readings. A
+   its configured, same-unit Model values without removing any readings. This
+   copies each axis's approved **Expanded Uncertainty** from the Device Model;
+   it does not recalculate uncertainty or change the coverage factor, confidence
+   level, repeatability plan, or RMPE. A
    Model axis with a mismatched unit blocks saving rather than converting the value. A
    Pending Approval certificate keeps its submitted values; return it to Draft
    to refresh them. Select a primary **Calibration Master** and enter the approved coverage
@@ -148,7 +151,8 @@ Select combinations on the certificate, not in the Master catalog.
    The app fills unresolved Model points that match a direct size on an assigned Master
    within `0.000001` mm or in; it never overwrites an existing selection. On a
    Length axis, open a reading and click **Select Combination** to override the
-   automatic source or resolve a missing size. Choose a suggested stack of two
+   automatic source or resolve a missing size. The picker shows **Master ID –
+   (Master Serial No.) – nominal value** for each block. Choose a suggested stack of two
    or three blocks, or manually select the physical blocks used from the assigned
    Masters. The sizes must add up exactly to the Model point. The app adds
    their signed self-errors. Squareness only accepts a direct Master height.
@@ -225,6 +229,23 @@ Select combinations on the certificate, not in the Master catalog.
    a replacement submitted order. Cancelling a linked Sales Order or Sales Invoice in ERPNext also
    cancels every issued certificate linked to that document. If any cancellation
    fails, the whole transaction fails.
+
+## Repeatability studies
+
+On a Device Model, enable **Repeatability** on up to three nominal positions
+per axis. Enter the required number of readings (default **10**, from **3** to
+**1,000**) and the fixed permissible repeatability limit (**RMPE**) in µm for
+Metric or µin for Inches. This limit is separate from normal axis MPE.
+
+A new certificate copies these settings and creates the trial rows in
+**Repeatability Study**. Enter raw readings in the listed unit (mm or in).
+Drafts can be incomplete; both approval steps require all configured readings.
+The A4 PDF gives each studied axis a separate repeatability page with its
+positions together. It shows the raw readings, **R = 2 × sample standard
+deviation** (using `n − 1`), **Range = Max − Min**, and **RMPE**. It does not give
+a pass/fail result or change deviation calculations or Expanded Uncertainty.
+Existing certificates keep their saved study settings; the migration does not
+add studies to them.
 
 ## Moving an existing site to Phase 1
 
@@ -356,7 +377,9 @@ upgrade does not add a symbol to older certificates. The built-in sticker is unc
 
 Custom downloads use ERPNext's PDF renderer (wkhtmltopdf on the tested v16
 stack). The starter layouts are installed by `migrate`; later migrations do
-not overwrite them. Reprints keep the stored certificate data and QR token,
+not overwrite them. To add repeatability to an existing custom layout, copy the
+repeatability section from the repository's A4 starter template or use the
+built-in A4 PDF. Reprints keep the stored certificate data and QR token,
 but use the Company's **current** format and template. Archive the issued
 PDF separately if an exact copy of the original layout is required.
 

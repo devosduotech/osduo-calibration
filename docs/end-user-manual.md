@@ -2,9 +2,9 @@
 
 | Document control | Details |
 |---|---|
-| Manual revision | 1.3 |
-| Applies to | OSDuo Calibration 15.0.0 on ERPNext v15 and 16.0.0 on ERPNext v16 |
-| Checkout | Use the matching branch (`version-15` or `version-16`) or pin the corresponding release tag: `v15.0.0` or `v16.0.0`. |
+| Manual revision | 1.4 |
+| Applies to | OSDuo Calibration 15.1.0 on ERPNext v15 and 16.1.0 on ERPNext v16 |
+| Checkout | Use the matching branch (`version-15` or `version-16`). |
 | Audience | System Managers, Calibration Managers, and Calibration Engineers |
 
 This manual starts **after your ERPNext administrator has installed and migrated
@@ -201,7 +201,9 @@ used for a measurement on the certificate, not on the Master.
    If Expanded Uncertainty still shows an older value, enter it on the
    corresponding Device Model axis first, then use **Save & Refresh Uncertainty**
    on the saved Draft. The action saves the Draft and updates same-unit Model
-   values without clearing readings. For example, a Metric Height axis set to
+    values without clearing readings. This copies approved Expanded Uncertainty
+    only; it does not calculate uncertainty from the readings or change the
+    coverage factor, confidence level, repeatability plan, or RMPE. For example, a Metric Height axis set to
    `4.52` and a Metric Frontal Squareness axis set to `4.08` should show
    those exact values in the new certificate grid. For a certificate in **Pending Approval**,
    ask a manager to **Return to Draft** first. Issued certificates are unchanged.
@@ -237,7 +239,9 @@ Master** or add a row in **Additional Calibration Masters**. Enter the
 existing axis number and select a different Master. Open the row and click
 **Load Readings** to fill remaining direct matches. For a missing Length size or
 to replace the automatic match, open the reading row and click **Select
-Combination**. Pick a suggested stack, or check the actual physical sizes you
+Combination**, beside the row's Master source. The options show each Master's
+ID, serial number, and nominal value, not its self-error. Pick a suggested stack,
+or check the actual physical sizes you
 used. For example, choose either `200 + 500` or `300 + 400` for 700 mm. The app
 requires the sizes to add up to the Model point, sums signed self-errors, and
 records each component's Master and revision. Use stacks only when the
@@ -260,7 +264,24 @@ and re-enter measurements against the correct references.
 Do not change units or switch Models to fix a row; a confirmed Model change
 replaces the axis setup and readings on all axes.
 
-### 3.3 Engineer and Manager: submit, review, and issue
+### 3.3 Engineer: enter repeatability readings
+
+1. A manager enables **Repeatability** in the Model's nominal-size tables for
+   up to three positions on each studied axis. Enter the fixed **RMPE** in the
+   axis error unit (µm or µin) and the trial count (default 10; minimum 3,
+   maximum 1,000 per position).
+2. Select the Model on a new certificate. In **Repeatability Study**, enter the
+   raw mm or in values for each generated trial. Repeat under identical
+   conditions at the same nominal position. You may save an incomplete Draft
+   but must finish every planned trial before submitting for approval.
+3. On the A4 PDF, each studied axis starts a separate page. Its positions
+   appear together with their raw readings, **Repeatability R (2s)**, **Range
+   (Max − Min)**, and **RMPE**. For `50`, `50`, and `50.003 mm`, R is **3.46 µm**
+   and Range is **3.00 µm**. The PDF does not make a pass/fail decision. If a
+   previously installed custom print format does not show the study, use the
+   built-in A4 PDF or ask a manager to update the custom layout.
+
+### 3.4 Engineer and Manager: submit, review, and issue
 
 1. **Engineer:** Save and choose **Submit for Approval** from the workflow
    actions. Confirm the form shows **Pending Approval**. It is not issued yet.

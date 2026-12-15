@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from osduo_calibration.calculations import MAX_AXES, decimal_text, decimal_value, mpe_values
+from osduo_calibration.repeatability import model_repeatability_plan
 
 
 class CalibrationDeviceModel(Document):
@@ -62,3 +63,7 @@ class CalibrationDeviceModel(Document):
                     frappe.throw(_("Axis {0}, nominal size row {1}: {2}").format(axis, row.idx, error))
                 sizes.add(size)
                 row.nominal_size = decimal_text(size)
+        try:
+            model_repeatability_plan(self, self.measuring_axes)
+        except ValueError as error:
+            frappe.throw(str(error))
