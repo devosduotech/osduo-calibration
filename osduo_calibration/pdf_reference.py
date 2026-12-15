@@ -13,7 +13,8 @@ from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTempl
 
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
-    BOLD, INK, REGULAR, WIDTH, InlineSpec, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
+    BOLD, INK, REGULAR, REPORT_CAPTION_PT, REPORT_SECTION_PT, REPORT_TEXT_PT, REPORT_TITLE_PT, WIDTH,
+    InlineSpec, axis_label, axis_measurement_elements, compact_issuer_address, fitted_text, p, pdf_date,
     procedure_caption, qr_widget, reference_table, RepeatabilityPlot, repeatability_report_data, result_text,
 )
 
@@ -24,7 +25,7 @@ TINT = colors.HexColor("#E6F0EB")
 SIGNATURE_SPACE = 28
 
 
-def grid(headers, rows, widths, size=8.5, label_columns=(), *, center_values=False):
+def grid(headers, rows, widths, size=REPORT_TEXT_PT, label_columns=(), *, center_values=False):
     def cell(value, column, header=False):
         if isinstance(value, (Flowable, list)):
             return value
@@ -63,8 +64,8 @@ def facts(rows, width=WIDTH, *, center_values=False):
 def signature_table(calibrated_by, authorized_by):
     return grid(
         ["Calibrated by", "Authorized by"],
-        [([Spacer(1, SIGNATURE_SPACE), p(calibrated_by, 8.5)],
-          [Spacer(1, SIGNATURE_SPACE), p(authorized_by, 8.5)])],
+        [([Spacer(1, SIGNATURE_SPACE), p(calibrated_by)],
+          [Spacer(1, SIGNATURE_SPACE), p(authorized_by)])],
         [WIDTH / 2] * 2,
     )
 
@@ -75,11 +76,11 @@ def customer_block(name, address):
     # component, without consulting the live Address when printing them.
     if len(lines) > 3:
         lines = [*lines[:2], ", ".join(part.rstrip(", ") for part in lines[2:])]
-    return [p(name, 8.5), *(InlineSpec(line) for line in lines)]
+    return [p(name), *(InlineSpec(line) for line in lines)]
 
 
 def band(title):
-    panel = grid([title.upper()], [], [WIDTH], size=9)
+    panel = grid([title.upper()], [], [WIDTH], size=REPORT_SECTION_PT)
     panel.keepWithNext = True
     return panel
 
@@ -163,9 +164,9 @@ def render_certificate(doc, verification_url):
                 c.setFont(REGULAR, 8)
                 c.drawCentredString(center, y - 11, doc.cc_number)
         c.setFillColor(INK)
-        c.setFont(BOLD, 16)
+        c.setFont(BOLD, REPORT_TITLE_PT)
         c.drawCentredString(page_width / 2, title_y, "CALIBRATION CERTIFICATE")
-        c.setFont(REGULAR, 9)
+        c.setFont(REGULAR, REPORT_SECTION_PT)
         if doc.ulr_number:
             c.drawString(left, page_height - number_depth, f"ULR {doc.ulr_number}")
         c.drawRightString(left + WIDTH, page_height - number_depth, f"Certificate No. {doc.certificate_number}")
@@ -201,8 +202,7 @@ def render_certificate(doc, verification_url):
             draw_branding(c, footer_image, footer_text, doc.get("letter_footer_image_align"),
                           left, footer_top, WIDTH, max(10, footer_top - 26), 8)
         else:
-            address = " · ".join(part for line in (doc.issuer_address or "").splitlines()
-                                 if (part := line.strip().rstrip(", \t")))
+            address = compact_issuer_address(doc.issuer_address)
             caption, used = fitted_text(address, WIDTH, 7, 21)
             caption.style.alignment = TA_CENTER
             caption.drawOn(c, left, min(48, available_top) - used)
@@ -284,7 +284,7 @@ def render_certificate(doc, verification_url):
     for result in results:
         story.extend([PageBreak(), band(f"Freedom from bias · {axis_label(result)}"), Spacer(1, 6)])
         story.extend(axis_measurement_elements(
-            doc, result, current, metrology, build_table=partial(grid, size=8, center_values=True),
+            doc, result, current, metrology, build_table=partial(grid, center_values=True),
             build_details=partial(facts, center_values=True),
         ))
         study = repeatability_report_data(doc, result)
@@ -299,16 +299,16 @@ def render_certificate(doc, verification_url):
             if result.axis_number == chart_axis:
                 introduction.extend([
                     band("Repeatability Chart - All Studied Axes"), Spacer(1, 4),
-                    p(repeatability_plot.caption, 8), Spacer(1, 4), repeatability_plot, Spacer(1, 6),
+                    p(repeatability_plot.caption, REPORT_CAPTION_PT), Spacer(1, 4), repeatability_plot, Spacer(1, 6),
                 ])
             for index, table in enumerate(study["measurement_tables"]):
                 reading_width = WIDTH * .63 / (len(table["headers"]) - 3)
                 reading_block = [
                     band(f"Axis {result.axis_number} - Repeatability Readings"),
-                    p(study["measurement_caption"], 8), Spacer(1, 4),
+                    p(study["measurement_caption"], REPORT_CAPTION_PT), Spacer(1, 4),
                     grid(table["headers"], table["rows"],
                          [WIDTH * .08, WIDTH * .17, *([reading_width] * (len(table["headers"]) - 3)), WIDTH * .12],
-                         size=8, center_values=True),
+                         center_values=True),
                     Spacer(1, 8),
                 ]
                 # Keep the chart and the first readings block on the same page;

@@ -18,6 +18,8 @@ Follow the [test VM guide](docs/test-vm-installation.md) to install or update
 the app on an ERPNext v16 Bench, configure QR verification and roles, and run
 the smoke checks. See the [Software Requirements Specification](docs/OSDuo-Calibration-SRS.md)
 for the current Phase 1 requirements, calculation examples, and acceptance criteria.
+Use the [production release checklist](docs/production-release.md) for site
+permissions, data cleanup, print acceptance, backups, and rollout sign-off.
 
 ## Set up the calibration catalogs
 
@@ -145,8 +147,7 @@ Select combinations on the certificate, not in the Master catalog.
    Pending Approval certificate keeps its submitted values; return it to Draft
    to refresh them. Select a primary **Calibration Master** and enter the approved coverage
    factor and confidence level per axis. To use more than one Master on an
-   axis, click **Add Calibration Master** below **Measurement Axes, Reference
-   and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
+   axis, click **Add Row** in **Additional Calibration Masters**. Set the same axis
    number, select another Master, open the row, and click **Load Readings**.
    The app fills unresolved Model points that match a direct size on an assigned Master
    within `0.000001` mm or in; it never overwrites an existing selection. On a
@@ -364,8 +365,10 @@ By default, **Certificate PDF** uses the built-in A4 layout:
 boxed cover, traceability and results, and separate pages for each axis. It
 prints recorded accreditation details where applicable, includes the verification
 QR, and has no preview watermark. The certificate number is right-aligned
-on each page. The PDF uses embedded [**Inter** 4.1](https://github.com/rsms/inter/releases/tag/v4.1)
-Regular and Bold throughout.
+on each page. Both the built-in A4 certificate and the 87 × 46 mm sticker use
+embedded [**Inter** 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular
+and Bold. They share the same typography hierarchy; the sticker uses smaller
+sizes appropriate to the label.
 Axis measurement tables center the values, and each signature box leaves
 blank space above the printed name for signing by hand. The sticker is not
 affected. The customer address uses up to three lines: street line 1,

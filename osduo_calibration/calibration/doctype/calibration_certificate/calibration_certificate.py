@@ -893,6 +893,10 @@ class CalibrationCertificate(Document):
         self.validate_issued_fields(self.get_doc_before_save(), ignored={"workflow_state"})
         self.workflow_state = CANCELLED
 
+    def on_trash(self):
+        if self.docstatus != 0:
+            frappe.throw(_("Keep issued and cancelled calibration certificates for traceability and QR verification."))
+
     def validate_issued_fields(self, previous, ignored):
         if business_values(self, ignored) != business_values(previous, ignored):
             frappe.throw(_("Issued certificate fields cannot be changed."), frappe.UpdateAfterSubmitError)

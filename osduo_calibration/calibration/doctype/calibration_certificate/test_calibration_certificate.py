@@ -261,6 +261,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
                                   "repeatability_readings"})
         self.assertTrue(meta.get_field("repeatability_readings").hidden)
         self.assertEqual(meta.get_field("repeatability_sheet").fieldtype, "HTML")
+        self.assertFalse(meta.get_field("readings").allow_bulk_edit)
+        self.assertTrue(frappe.get_meta("Calibration Master").get_field("readings").allow_bulk_edit)
         axes_meta = frappe.get_meta("Calibration Result")
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
@@ -272,6 +274,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertTrue(readings_meta.get_field("self_error_length").read_only)
         self.assertFalse(readings_meta.get_field("series_1").read_only)
         model_meta = frappe.get_meta("Calibration Device Model")
+        self.assertTrue(model_meta.get_field("axis_configurations").allow_bulk_edit)
+        self.assertTrue(all(model_meta.get_field(f"axis_{axis}_nominal_sizes").allow_bulk_edit
+                            for axis in READINGS_BY_AXIS))
         self.assertEqual([field.fieldname for field in model_meta.fields if not field.hidden], [
             "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
             "measuring_axes", "naming_series", "axis_configuration_section", "axis_configurations",
@@ -2184,6 +2189,22 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 rights += ("submit", "cancel", "amend")
             self.assertTrue(all(manager.get(right) for right in rights), doctype)
 
+    def test_system_manager_can_cancel_and_delete_drafts_but_keeps_cancelled_qr(self):
+        issued = self.issue()
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        frappe.set_user("Administrator")
+        user = self.make_user(f"cal-admin-{frappe.generate_hash(length=8)}@example.test", "System Manager")
+        frappe.set_user(user)
+        self.assertNotIn(MANAGER, frappe.get_roles())
+        frappe.delete_doc(draft.doctype, draft.name)
+        self.assertFalse(frappe.db.exists(draft.doctype, draft.name))
+        issued.reload().cancel()
+        self.assertEqual(issued.reload().docstatus, 2)
+        with self.assertRaisesRegex(frappe.ValidationError, "traceability and QR verification"):
+            frappe.delete_doc(issued.doctype, issued.name)
+        self.assertEqual(self.verify(issued.verification_token).status, "Cancelled")
+
     def test_device_model_supplies_range_and_issued_pdf_keeps_snapshot(self):
         other_type = frappe.get_doc(doctype="Calibration Device Type", device_type=frappe.generate_hash(length=12)).insert()
         frappe.set_user(self.engineer)
@@ -2719,10 +2740,28 @@ class TestCalibrationCertificate(IntegrationTestCase):
     def test_sticker_compacts_address_without_duplicate_punctuation(self):
         doc = self.issue()
         doc.issuer_address = "Office 202, Equinox, \n  , \nPune,\nIndia"
-        page = PdfReader(BytesIO(sticker_pdf(doc, "https://example.test/verify"))).pages[0]
+        pdf = PdfReader(BytesIO(sticker_pdf(doc, "https://example.test/verify")))
+        self.assertEqual(len(pdf.pages), 1)
+        page = pdf.pages[0]
+        fonts = {str(font.get_object()["/BaseFont"]).split("+")[-1]
+                 for font in page["/Resources"]["/Font"].get_object().values()}
+        self.assertEqual(fonts, {"Inter-Regular", "Inter-Bold"})
         self.assertIn("Office 202, Equinox · Pune · India", page.extract_text())
         self.assertAlmostEqual(float(page.mediabox.width), 87 * 72 / 25.4, places=3)
         self.assertAlmostEqual(float(page.mediabox.height), 46 * 72 / 25.4, places=3)
+
+    def test_official_download_and_verification_responses_are_not_cached(self):
+        from osduo_calibration.www.calibration_verification import prevent_caching
+
+        for path in ("/calibration-verification", "/api/method/osduo_calibration.api.download_pdf",
+                     "/api/v1/method/osduo_calibration.api.download_pdf",
+                     "/api/v2/method/osduo_calibration.api.download_pdf"):
+            response = frappe._dict(headers={})
+            prevent_caching(frappe._dict(path=path), response)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+        response = frappe._dict(headers={})
+        prevent_caching(frappe._dict(path="/app/calibration-certificate"), response)
+        self.assertNotIn("Cache-Control", response.headers)
 
     def test_pdfs_and_guest_verification_use_issued_snapshots(self):
         doc = self.issue()
