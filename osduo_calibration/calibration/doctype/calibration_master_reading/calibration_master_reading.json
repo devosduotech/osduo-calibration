@@ -5,24 +5,14 @@
  "engine": "InnoDB",
  "istable": 1,
  "editable_grid": 1,
- "field_order": ["nominal_size", "self_error_display", "self_error", "is_combination", "combination",
-                 "select_components", "component_sizes"],
+  "field_order": ["nominal_size", "self_error", "self_error_display"],
  "fields": [
-  {"fieldname": "nominal_size", "label": "Nominal Size / Height", "fieldtype": "Data", "in_list_view": 1, "columns": 2,
-   "description": "For Squareness, enter each distinct measurement height in mm or in and its own Self Error.",
-   "mandatory_depends_on": "eval:!doc.is_combination", "read_only_depends_on": "eval:!!doc.is_combination"},
-  {"fieldname": "self_error_display", "label": "Calibrated Self-Error", "fieldtype": "Data", "read_only": 1,
-   "is_virtual": 1, "in_list_view": 1, "columns": 2},
-  {"fieldname": "self_error", "label": "Self Error Input (mm or in)", "fieldtype": "Data",
-   "description": "Enter the full-precision error in the Master's length unit. The read-only display uses µm or µin.",
-   "mandatory_depends_on": "eval:!doc.is_combination", "read_only_depends_on": "eval:!!doc.is_combination"},
-  {"fieldname": "is_combination", "label": "Is Combination", "fieldtype": "Check", "in_list_view": 1, "columns": 2},
-  {"fieldname": "combination", "label": "Combination", "fieldtype": "Small Text",
-   "read_only": 1, "in_list_view": 1, "columns": 4},
-  {"fieldname": "select_components", "label": "Select Components", "fieldtype": "Button",
-   "depends_on": "eval:!!doc.is_combination"},
-  {"fieldname": "component_sizes", "label": "Component Nominal Sizes", "fieldtype": "Small Text",
-   "hidden": 1, "read_only": 1}
+   {"fieldname": "nominal_size", "label": "Nominal Size", "fieldtype": "Data", "reqd": 1,
+    "in_list_view": 1, "columns": 3, "description": "For Squareness, enter the measurement height in mm or in."},
+   {"fieldname": "self_error", "label": "Self Error (mm or in)", "fieldtype": "Data", "reqd": 1,
+    "in_list_view": 1, "columns": 3},
+   {"fieldname": "self_error_display", "label": "Calibrated Self Error (µm or µin)", "fieldtype": "Data",
+    "read_only": 1, "is_virtual": 1, "in_list_view": 1, "columns": 4}
  ],
  "permissions": []
 }

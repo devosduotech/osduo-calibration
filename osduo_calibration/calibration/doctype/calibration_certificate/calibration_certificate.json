@@ -330,7 +330,7 @@
    "fieldtype": "Table",
    "options": "Calibration Axis Master",
    "depends_on": "eval:doc.docstatus === 0 || !!doc.additional_masters?.length",
-   "description": "Add another Master to Axis 1 or 2. Open its row and use Load Readings. Results are still summarized once per axis."
+    "description": "Assign another Master to a configured axis. Results are summarized once per axis."
   },
   {
    "fieldname": "results",
@@ -350,9 +350,17 @@
     "fieldname": "axis_2_readings",
     "label": "Axis 2 Readings",
     "fieldtype": "Table",
-    "depends_on": "eval:doc.measuring_axes === 2 || (doc.axis_2_readings && doc.axis_2_readings.length)",
-    "options": "Calibration Reading"
-  },
+     "depends_on": "eval:doc.measuring_axes >= 2 || !!doc.axis_2_readings?.length",
+     "options": "Calibration Reading"
+   },
+   {"fieldname": "axis_3_readings", "label": "Axis 3 Readings", "fieldtype": "Table", "options": "Calibration Reading",
+    "depends_on": "eval:doc.measuring_axes >= 3 || !!doc.axis_3_readings?.length"},
+   {"fieldname": "axis_4_readings", "label": "Axis 4 Readings", "fieldtype": "Table", "options": "Calibration Reading",
+    "depends_on": "eval:doc.measuring_axes >= 4 || !!doc.axis_4_readings?.length"},
+   {"fieldname": "axis_5_readings", "label": "Axis 5 Readings", "fieldtype": "Table", "options": "Calibration Reading",
+    "depends_on": "eval:doc.measuring_axes >= 5 || !!doc.axis_5_readings?.length"},
+   {"fieldname": "axis_6_readings", "label": "Axis 6 Readings", "fieldtype": "Table", "options": "Calibration Reading",
+    "depends_on": "eval:doc.measuring_axes >= 6 || !!doc.axis_6_readings?.length"},
    {
     "fieldname": "signed_deviation",
     "label": "Uses Signed Deviation",
@@ -393,8 +401,8 @@
    "read_only": 1,
    "print_hide": 1
   },
-  {
-   "fieldname": "model_axes_v2",
+   {
+    "fieldname": "model_axes_v2",
    "label": "Uses Model-Controlled Axis Setup",
    "fieldtype": "Check",
    "hidden": 1,
@@ -455,6 +463,8 @@
    "mandatory_depends_on": "eval:doc.docstatus === 0",
    "description": "Select an enabled user with the Calibration Engineer role."
    },
+   {"fieldname": "nominal_plan", "label": "Model Nominal Size Snapshot", "fieldtype": "Long Text", "hidden": 1,
+    "read_only": 1, "print_hide": 1},
    {
    "fieldname": "calibrated_by",
    "label": "Calibrated By at Issue",
@@ -686,14 +696,19 @@
   "results",
   "additional_masters",
   "readings",
-  "axis_2_readings",
+   "axis_2_readings",
+   "axis_3_readings",
+   "axis_4_readings",
+   "axis_5_readings",
+   "axis_6_readings",
   "traceability",
   "signed_deviation",
   "report_precision_v2",
   "metrology_precision",
   "error_display_precision_v2",
   "squareness_length_input",
-  "model_axes_v2",
+   "model_axes_v2",
+   "nominal_plan",
   "approval_section",
   "calibrated_by_user",
   "letter_head",

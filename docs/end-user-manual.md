@@ -120,8 +120,10 @@ them explicitly; the upgrade does not approve them automatically.
    maximum permissible error. **Height** and **Frontal Squareness** require a
    constant before approval. Leave **MPE Divisor** blank for a fixed limit, or
    enter the approved divisor for a length-dependent limit.
-4. Save the Model. For a two-axis device, declare `2` axes and configure rows
-   `1` and `2`. Each axis has its own measurement group, unit system, and limits.
+4. In **Axis 1 Nominal Sizes**, enter `10` for the exercise. In production, list
+   all required measurement points in the axis's length unit. Models can have
+   one to six axes, each with its own configuration row and nominal-size table.
+   Save the Model.
 
 ### 2.4 Calibration Manager: create a usable Calibration Master
 
@@ -131,19 +133,18 @@ them explicitly; the upgrade does not approve them automatically.
    **Next Due Date** from its traceability certificate. For UAT, make sure the
    test certificate date falls between those two dates, inclusive, and that the
    Master has not expired today.
-3. Under **Master Readings**, enter each distinct **Nominal Size / Height** and
-   its signed **Self Error Input**. Both inputs are in **mm** for Metric and
+3. Under **Master Readings**, enter each distinct physical **Nominal Size** and
+   its signed **Self Error**. Both inputs are in **mm** for Metric and
    **inches** for Inches. Use the sign from the approved reference certificate.
-   A zero correction is entered as `0`, not left blank.
+   A zero correction is entered as `0`, not left blank. **Calibrated Self Error**
+   shows that value in µm or µin.
 4. Save. Confirm **Enabled & Usable for Calibration** is checked. This means the
    Master is not overdue; issuance also checks certificate number, calibration
    date, unit system and validity on the certificate's Calibration Date.
 
 For training only, use a nominal of `10.0000 mm` with a self-error of
-`+0.0010 mm`. For a combination, first save the direct readings. Add a row,
-check **Is Combination**, then use **Select Components** to choose at least two
-distinct direct sizes. The app sums the sizes and signed errors. Only use a
-combination when your procedure permits it.
+`+0.0010 mm`. Enter only physical reference sizes here. Choose any combination
+used for a measurement on the certificate, not on the Master.
 
 ### 2.5 Calibration Manager: register the Customer Instrument
 
@@ -203,18 +204,16 @@ combination when your procedure permits it.
    `4.52` and a Metric Frontal Squareness axis set to `4.08` should show
    those exact values in the new certificate grid. For a certificate in **Pending Approval**,
    ask a manager to **Return to Draft** first. Issued certificates are unchanged.
-2. Select the primary **Calibration Master** for axis 1. Desk loads its reference
-   readings into an empty axis if its units match and its traceability is
-   complete. Repeat on axis 2 if configured. **Nominal Size / Height**,
-   **Self Error** and **Combination** are read-only on the certificate.
-3. In **Axis 1 Readings** (and **Axis 2 Readings** when applicable), enter
-   **Series 1** for every loaded row. On new certificates use **mm** on a Metric
+2. Each **Axis Readings** grid already contains the Model points. Select the
+   primary **Calibration Master** on each axis. Desk fills direct matches from
+   assigned Masters if their units match and traceability is complete.
+3. Once a source is selected, enter **Series 1** for every Model point. On new certificates use **mm** on a Metric
    axis and **inches** on an Inches axis. Enter plain numbers such as `10.003`,
    not `10.003 mm`. Leave an unmeasured optional series blank; a `0` is a
    measurement and is included in the average.
 4. Compare the calculated values with the approved worksheet. Save; the server
-   recalculates the results from the raw readings. Check every axis has at least
-   one completed reading before sending it for approval.
+   recalculates the results from the raw readings. You can save an incomplete Draft.
+   Before sending it for approval, complete every point on every configured axis.
 
 | Measurement method | What to enter | How to read the result |
 |---|---|---|
@@ -235,18 +234,21 @@ readings and any dashed limits. A negative result stays below zero.
 **Using more than one Master on the same axis:** Click **Add Calibration
 Master** or add a row in **Additional Calibration Masters**. Enter the
 existing axis number and select a different Master. Open the row and click
-**Load Readings**. Enter measured values on the new reading rows. The app
-records each reading's source, combines the readings into one summary per
-axis, and prints each Master in the traceability section.
+**Load Readings** to fill remaining direct matches. For a missing Length size or
+to replace the automatic match, open the reading row and click **Select
+Combination**. Pick a suggested stack, or check the actual physical sizes you
+used. For example, choose either `200 + 500` or `300 + 400` for 700 mm. The app
+requires the sizes to add up to the Model point, sums signed self-errors, and
+records each component's Master and revision. Use stacks only when the
+approved procedure permits it. For Squareness, choose one matching height.
 
 **Replacing a Master or correcting preloaded data:** Keep the original
 measurements in the approved lab work record. Remove the affected reading
-rows before changing the Master. To reload a primary Master, clear its
-selection and select it again once its old rows are gone. For an additional
-Master, click **Load Readings** after clearing its old rows. Re-enter the
-measurements against the correct references.
+rows, including any stack that uses the Master, before changing the assignment.
+Click **Load Exact Matches** on the axis, then resolve any remaining points
+and re-enter measurements against the correct references.
 Do not change units or switch Models to fix a row; a confirmed Model change
-replaces the axis setup and can clear readings on both axes.
+replaces the axis setup and readings on all axes.
 
 ### 3.3 Engineer and Manager: submit, review, and issue
 
@@ -354,7 +356,7 @@ certificates keep their recorded customer details.
 | Symptom | What to check |
 |---|---|
 | **Calibration** is missing from Desk, or a workflow action is missing | Search for **Calibration Certificate**. Ask your administrator to check your role and permissions, then sign in again. Check the document status and that the manager is not approving their own document. |
-| Instrument or Model is not selectable | Check that the instrument is not **Retired**, the customer matches the selected Sales Order, and the Model has a Brand and one or two fully configured axes. Check the OEM serial is recorded. |
+| Instrument or Model is not selectable | Check that the instrument is not **Retired**, the customer matches the selected Sales Order, and the Model has a Brand and one to six fully configured axes. Check the OEM serial is recorded. |
 | No Primary Master readings load | Confirm the target axis is empty for that Master, the Master has reading rows, units match, traceability is complete, and the Master is usable. Use the **Load Readings** button for an additional Master. |
 | Missing Procedure, Standard, uncertainty, or MPE | Check that the Device Type links a submitted Procedure and a Reference Standard. Open and save **Expanded Uncertainty** and MPE from the Model's **Measuring Axis Configuration**. If uncertainty was set after the Draft was opened, use **Save & Refresh Uncertainty**. A blank value or different unit must be corrected on the Model before saving; the Device Type is not used. |
 | Master changed, expired, or is not valid for the calibration date | Use an eligible Master. If pending, return the certificate to Draft. Remove and reload the affected reference rows before re-entering measured values. Do not change dates to bypass validity checks. |
