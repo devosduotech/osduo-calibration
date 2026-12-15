@@ -244,6 +244,13 @@ Nominal Position · Reading 1 · Reading 2 · Reading 3 · … · RMPE**. Enter 
 readings in the listed unit (mm or in). Drafts can be incomplete; both approval
 steps require all configured readings.
 
+For Length, **Nominal Position** in the repeatability tables and chart shows
+the corrected reference only: Model nominal size plus the signed self-error
+of the selected Master or stack. For example, `50 mm + (−0.001 mm) = 49.999 mm`.
+Squareness shows the nominal height unadjusted. This changes only the
+displayed position; the Model point still identifies the study, and the raw
+readings, repeatability, range, and RMPE are unchanged.
+
 The A4 PDF uses the same position-by-position layout, starting a separate page
 for each studied axis. Longer tables split the reading columns into blocks
 and repeat position and RMPE in each block. The heading is followed by a

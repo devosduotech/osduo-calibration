@@ -335,6 +335,20 @@ function lock_model_tables(frm) {
     }
 }
 
+function corrected_repeatability_position(nominal, selfError) {
+    // Model positions and saved self-errors are canonical decimal strings.
+    // Use scaled integers so small signed corrections do not round away.
+    const parts = [nominal, selfError].map(value => /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(String(value ?? "")));
+    if (parts.some(part => !part)) return null;
+    const scale = Math.max(...parts.map(part => part[3]?.length || 0));
+    const total = parts.reduce((sum, [, sign, integer, fraction = ""]) =>
+        sum + (sign === "-" ? -1n : 1n) * BigInt(integer + fraction.padEnd(scale, "0")), 0n);
+    const digits = (total < 0n ? -total : total).toString().padStart(scale + 1, "0");
+    const split = digits.length - scale;
+    const fraction = digits.slice(split).replace(/0+$/, "");
+    return (total < 0n ? "-" : "") + digits.slice(0, split) + (fraction ? `.${fraction}` : "");
+}
+
 function render_repeatability_sheet(frm) {
     const wrapper = frm.get_field("repeatability_sheet")?.$wrapper;
     if (!wrapper) return;
@@ -347,24 +361,33 @@ function render_repeatability_sheet(frm) {
     const indices = new Map(records.map((row, index) => [key(row.axis_number, row.nominal_size, row.sequence), index]));
     const escape = value => frappe.utils.escape_html(String(value ?? ""));
     const blocks = Object.entries(plan).map(([axis, positions]) => {
-        const unit = axis_setup(frm, Number(axis))?.unit_system === "Inches" ? "in" : "mm";
+        const setup = axis_setup(frm, Number(axis));
+        const squareness = is_squareness(setup);
+        const corrections = new Map((doc[reading_field(Number(axis))] || [])
+            .map(row => [nominal_key(row.nominal_mm), row.self_error_length]));
+        const unit = setup?.unit_system === "Inches" ? "in" : "mm";
         const errorUnit = unit === "in" ? "µin" : "µm";
         const count = Math.max(...positions.map(position => position.count));
         const title = __("Axis {0} - Repeatability Readings", [axis]);
-        const caption = __("Nominal positions and readings in {0}. RMPE in {1}.", [unit, errorUnit]);
+        const caption = squareness ? __("Nominal heights and readings in {0}. RMPE in {1}.", [unit, errorUnit])
+            : __("Corrected positions (nominal + signed self-error) and readings in {0}. RMPE in {1}.", [unit, errorUnit]);
         const headings = [__("No."), __("Nominal Position"),
             ...Array.from({ length: count }, (_, i) => __("Reading {0}", [i + 1])), __("RMPE")];
         const rows = positions.map(({ nominal_size, count: trials, rmpe }, index) => {
+            const reference = squareness ? nominal_size
+                : corrected_repeatability_position(nominal_size, corrections.get(nominal_key(nominal_size)));
+            const position = reference ?? __("Awaiting Master");
             const cells = Array.from({ length: count }, (_, i) => {
                 if (i >= trials) return "<td></td>";
                 const recordIndex = indices.get(key(axis, nominal_size, i + 1));
                 const value = escape(records[recordIndex]?.measured_value);
                 if (!canEdit || recordIndex == null) return `<td>${value}</td>`;
-                const label = __("Axis {0}, position {1} {2}, reading {3}", [axis, nominal_size, unit, i + 1]);
+                const label = __("Axis {0}, position {1}, reading {2}",
+                    [axis, reference == null ? position : `${position} ${unit}`, i + 1]);
                 return `<td><input type="text" class="form-control input-xs" style="min-width: 7rem"
                     aria-label="${escape(label)}" data-repeatability-index="${recordIndex}" value="${value}"></td>`;
             });
-            return `<tr><td>${index + 1}</td><td>${escape(nominal_size)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
+            return `<tr><td>${index + 1}</td><td>${escape(position)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
         });
         return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}</p>
             <div class="table-responsive"><table class="table table-bordered table-sm" aria-label="${escape(title)}">
@@ -452,6 +475,7 @@ async function load_nominal_axis(frm, axis, choose) {
     const reading_for = size => (doc[field] || []).find(row => Number(row.nominal_mm) === Number(size));
     const refresh = () => {
         frm.refresh_field(field);
+        render_repeatability_sheet(frm);
         frm.dirty();
     };
     if (choose === "bulk") {
@@ -793,6 +817,7 @@ frappe.ui.form.on("Calibration Reading", {
         });
         frm.dirty();
         frm.refresh_field(row.parentfield);
+        render_repeatability_sheet(frm);
     },
     select_combination(frm, cdt, cdn) {
         const row = locals[cdt]?.[cdn];
@@ -812,7 +837,10 @@ frappe.ui.form.on("Calibration Reading", {
     series_1: preview_reading,
     series_2: preview_reading,
     series_3: preview_reading,
-    ...Object.fromEntries(reading_fields.map(field => [`${field}_remove`, frm => preview_axis_summary(frm, reading_axis(field))])),
+    ...Object.fromEntries(reading_fields.map(field => [`${field}_remove`, frm => {
+        render_repeatability_sheet(frm);
+        return preview_axis_summary(frm, reading_axis(field));
+    }])),
 });
 
 function preview_reading(frm, cdt, cdn) {

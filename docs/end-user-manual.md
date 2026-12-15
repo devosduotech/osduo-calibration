@@ -274,6 +274,11 @@ replaces the axis setup and readings on all axes.
    studied axis has a **Repeatability Readings** table. Enter the raw mm or in
    values across the row for each nominal position. A three-reading study uses:
    **No. · Nominal Position · Reading 1 · Reading 2 · Reading 3 · RMPE**.
+   On a Length axis, the position shown is the Model point plus the saved
+   signed self-error of the selected Master reading or stack. For example,
+   `50 mm` with `−0.001 mm` self-error shows as `49.999 mm`. Select a Master
+   source to see the corrected position. On a Squareness axis, the table
+   shows the original height because its self-error is not a height correction.
    Repeat under identical
    conditions at the same nominal position. You may save an incomplete Draft
    but must finish every planned trial before submitting for approval.
@@ -284,7 +289,9 @@ replaces the axis setup and readings on all axes.
    and Range is **3.00 µm**. A single **Repeatability Chart – All Studied Axes**
    appears between the summary and readings on the first studied axis's page.
    It compares readings after subtracting each position's mean. The legend
-   lists the axis, measurement group, and nominal position. Axes use different
+   lists the axis, measurement group, and the position shown in the readings table.
+   The correction only changes the displayed position, not the readings,
+   R, range, or RMPE. Axes use different
    colors, and positions on the same axis use different line styles. On mixed
    Metric/Inches certificates, the chart uses µm for comparison; the tables
    keep each axis's own units. The PDF does not make a pass/fail decision. If a
