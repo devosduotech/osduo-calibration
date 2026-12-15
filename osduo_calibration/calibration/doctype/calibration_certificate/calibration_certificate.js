@@ -369,6 +369,7 @@ function render_repeatability_sheet(frm) {
         const errorUnit = unit === "in" ? "µin" : "µm";
         const count = Math.max(...positions.map(position => position.count));
         const title = __("Axis {0} - Repeatability Readings", [axis]);
+        const method = positions[0].method === "range" ? __("Range (Max − Min)") : __("Repeatability R (2s)");
         const caption = squareness ? __("Nominal heights and readings in {0}. RMPE in {1}.", [unit, errorUnit])
             : __("Corrected positions (nominal + signed self-error) and readings in {0}. RMPE in {1}.", [unit, errorUnit]);
         const headings = [__("No."), __("Nominal Position"),
@@ -389,7 +390,8 @@ function render_repeatability_sheet(frm) {
             });
             return `<tr><td>${index + 1}</td><td>${escape(position)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
         });
-        return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}</p>
+        return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}
+            ${escape(__("Reporting method: {0}.", [method]))}</p>
             <div class="table-responsive"><table class="table table-bordered table-sm" aria-label="${escape(title)}">
             <thead><tr>${headings.map(label => `<th scope="col" style="white-space: nowrap">${escape(label)}</th>`).join("")}</tr></thead>
             <tbody>${rows.join("")}</tbody></table></div>`;
