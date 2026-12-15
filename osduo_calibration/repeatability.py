@@ -7,6 +7,9 @@ DEFAULT_REPEAT_COUNT = 10
 MIN_REPEAT_COUNT = 3
 MAX_REPEAT_COUNT = 1000
 MAX_STUDY_POSITIONS = 3
+TWO_SIGMA = "2s"
+RANGE = "range"
+METHOD_LABELS = {TWO_SIGMA: "Repeatability R (2s)", RANGE: "Range (Max − Min)"}
 
 
 def study_position(row):
@@ -23,17 +26,23 @@ def study_position(row):
         "nominal_size": decimal_text(decimal_value(row.nominal_size, "Nominal size")),
         "count": int(count),
         "rmpe": decimal_text(limit),
+        "method": RANGE if row.get("repeatability_use_range") in (1, "1") else TWO_SIGMA,
     }
 
 
 def model_repeatability_plan(model, axis_count):
     plan = {}
+    method = None
     for axis in range(1, axis_count + 1):
         points = []
         for row in model.get(f"axis_{axis}_nominal_sizes"):
             if row.get("repeatability") in (1, "1"):
                 try:
-                    points.append(study_position(row))
+                    point = study_position(row)
+                    if method is not None and point["method"] != method:
+                        raise ValueError("Use the same repeatability method for all enabled positions on this Model.")
+                    method = point["method"]
+                    points.append(point)
                 except ValueError as error:
                     raise ValueError(f"Axis {axis}, nominal size row {row.idx}: {error}") from error
             if len(points) > MAX_STUDY_POSITIONS:
@@ -50,12 +59,16 @@ def repeatability_slots(plan):
                 yield int(axis), position["nominal_size"], sequence
 
 
-def repeatability_statistics(values):
-    """Return 2s (sample standard deviation) and range in the input unit."""
+def repeatability_result(values, method):
+    """Calculate the selected repeatability result in the input unit."""
     if len(values) < MIN_REPEAT_COUNT:
         raise ValueError(f"Repeatability requires at least {MIN_REPEAT_COUNT} values.")
     with localcontext() as context:
         context.prec = 40
+        if method == RANGE:
+            return max(values) - min(values)
+        if method != TWO_SIGMA:
+            raise ValueError("Unknown repeatability method.")
         mean = sum(values) / len(values)
         variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
-        return 2 * variance.sqrt(), max(values) - min(values)
+        return 2 * variance.sqrt()

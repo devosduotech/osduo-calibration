@@ -1654,6 +1654,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
 
     def test_repeatability_snapshot_approval_and_pdf_per_axis(self):
         from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+        from osduo_calibration.device_catalog import get_certificate_model_setup
         from osduo_calibration.nominal_sources import preview_nominal_source
         from osduo_calibration.pdf import repeatability_chart_data, repeatability_report_data
 
@@ -1706,11 +1707,16 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.reload()
         frappe.set_user("Administrator")
         model.reload().axis_1_nominal_sizes[0].repeatability_rmpe = "99"
+        for row in model.axis_1_nominal_sizes + model.axis_2_nominal_sizes:
+            row.repeatability_use_range = 1
         model.save()
+        range_plan = get_certificate_model_setup(model.name)["repeatability"]
+        self.assertTrue(all(point["method"] == "range" for points in range_plan.values() for point in points))
         frappe.set_user(self.engineer)
         raw_values = ["50", "50", "50.003", "100", "100", "100", "1", "1", "1.000003"]
         for row, value in zip(draft.repeatability_readings, raw_values):
             row.measured_value = value
+        draft.repeatability_plan = json.dumps(range_plan)  # Desk cannot override the saved method or limit.
         draft.save()
         self.action(draft, SEND, self.engineer)
         issued = self.action(draft, ISSUE, self.manager)
@@ -1719,10 +1725,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
             "headers": ["No.", "Nominal Position", "Reading 1", "Reading 2", "Reading 3", "RMPE"],
             "rows": [[1, "49.999", "50", "50", "50.003", "4.00"], [2, "100.001", "100", "100", "100", "6.00"]],
         }])
+        self.assertEqual(metric_study["summary_headers"],
+                         ["Position (mm)", "Readings", "Repeatability R (2s) (µm)", "RMPE (µm)"])
         self.assertEqual(metric_study["summary_rows"],
-                         [["49.999", 3, "3.46", "3.00", "4.00"], ["100.001", 3, "0.00", "0.00", "6.00"]])
+                         [["49.999", 3, "3.46", "4.00"], ["100.001", 3, "0.00", "6.00"]])
         self.assertEqual(repeatability_report_data(issued, issued.results[1])["summary_rows"],
-                         [["1.000002", 3, "3.46", "3.00", "2.00"]])
+                         [["1.000002", 3, "3.46", "2.00"]])
         self.assertEqual(issued.results[0].span_um, 0)
         self.assertEqual(issued.results[0].mpe_base_um, "5")
         unit, traces, mixed = repeatability_chart_data(issued, issued.results)
@@ -1752,6 +1760,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertIn("Axis 1 · Height · 49.999 mm", charts[0])
         self.assertIn("Axis 1 · Height · 100.001 mm", charts[0])
         self.assertIn("Axis 2 · X Axis · 1.000002 in", charts[0])
+        self.assertNotIn("Range (Max − Min)", " ".join(studies))
+        # Exercise the alternate snapshot without saving changes to the issued certificate.
+        issued.repeatability_plan = json.dumps(range_plan)
+        range_study = repeatability_report_data(issued, issued.results[0])
+        self.assertEqual(range_study["summary_headers"],
+                         ["Position (mm)", "Readings", "Range (Max − Min) (µm)", "RMPE (µm)"])
+        self.assertEqual(range_study["summary_rows"][0], ["49.999", 3, "3.00", "99.00"])
+        alternate = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        range_text = " ".join(page.extract_text() for page in alternate.pages)
+        self.assertIn("Range (Max − Min)", range_text)
+        self.assertNotIn("Repeatability R (2s)", range_text)
 
     def test_repeatability_pdf_wraps_long_reading_tables_without_mixing_positions(self):
         from osduo_calibration.pdf import repeatability_report_data
@@ -1771,6 +1790,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         # The correction belongs to squareness, not to the position's height.
         study = repeatability_report_data(doc, frappe._dict(axis_number=1, unit_system="Metric",
                                                             calculation_method="Squareness"))
+        self.assertIn("Repeatability R (2s) (µm)", study["summary_headers"])  # Old snapshot without a method.
         self.assertEqual(len(study["measurement_tables"]), 2)
         first, second = study["measurement_tables"]
         self.assertEqual(first["headers"], ["No.", "Nominal Position", *[f"Reading {i}" for i in range(1, 7)], "RMPE"])
@@ -1790,6 +1810,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         ):
             with self.subTest(message=message), self.assertRaisesRegex(frappe.ValidationError, message):
                 self.make_model(axes, axis_1_nominal_sizes=rows)
+        for tables in (
+            {"axis_1_nominal_sizes": [positions[0], {**positions[1], "repeatability_use_range": 1}]},
+            {"axis_1_nominal_sizes": [positions[0]], "axis_2_nominal_sizes": [{**positions[1], "repeatability_use_range": 1}]},
+        ):
+            with self.subTest(axes=len(tables)), self.assertRaisesRegex(frappe.ValidationError, "same repeatability method"):
+                self.make_model(axes * len(tables), **tables)
 
     def test_master_unit_cannot_reinterpret_saved_values_and_populated_master_needs_units(self):
         frappe.set_user(self.manager)

@@ -235,7 +235,12 @@ Select combinations on the certificate, not in the Master catalog.
 On a Device Model, enable **Repeatability** on up to three nominal positions
 per axis. Enter the required number of readings (default **10**, from **3** to
 **1,000**) and the fixed permissible repeatability limit (**RMPE**) in µm for
-Metric or µin for Inches. This limit is separate from normal axis MPE.
+Metric or µin for Inches. Leave **Use Range** unchecked for **R (2s)** or
+check it for **Range (Max − Min)**. Use the same setting at every enabled
+position across the Model. Each position's RMPE is the limit for that
+selected method, separate from normal axis MPE. Certificates copy both
+settings and do not allow overrides. Older certificates without a saved
+method default to **R (2s)**.
 
 A new certificate copies these settings and creates a **Repeatability Readings**
 table for each studied axis. Each nominal position has one row: **No. ·
@@ -253,8 +258,9 @@ readings, repeatability, range, and RMPE are unchanged.
 The A4 PDF uses the same position-by-position layout, starting a separate page
 for each studied axis. Longer tables split the reading columns into blocks
 and repeat position and RMPE in each block. The heading is followed by a
-measurement summary showing **R = 2 × sample standard deviation** (using
-`n − 1`) and **Range = Max − Min**. On the first studied axis's page, the
+measurement summary showing only the chosen result against the saved RMPE:
+**R = 2 × sample standard deviation** (using `n − 1`) or **Range = Max − Min**.
+On the first studied axis's page, the
 combined chart follows the summary and precedes the readings. Later axis
 pages show the summary and readings without duplicating the chart.
 The chart plots readings relative to the mean at each
