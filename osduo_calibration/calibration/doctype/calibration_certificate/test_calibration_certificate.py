@@ -1560,7 +1560,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.make_certificate(readings=[]).insert()
 
     def test_model_nominal_sizes_and_cross_master_combinations_on_six_axes(self):
-        from osduo_calibration.nominal_sources import preview_nominal_source, suggest_nominal_stacks
+        from osduo_calibration.nominal_sources import (
+            preview_nominal_source, preview_nominal_sources, suggest_nominal_stacks, suggest_nominal_stacks_batch,
+        )
 
         self.legacy_fixture.stop()
         axes = [{"measurement_group_link": "Height", "measuring_range": "0–200 mm",
@@ -1577,7 +1579,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             ).insert()
 
         first = make_master("PRIMARY", [("50", "-0.0011"), ("150", "0.0050")])
-        second = make_master("ADDITIONAL", [("100", "0.0023")])
+        second = make_master("ADDITIONAL", [("100", "0.0023"), ("50", "0.003")])
 
         def reading(nominal, *parts):
             sources = json.dumps([[master.name, size, master.certificate_number, str(master.calibration_date)]
@@ -1593,6 +1595,22 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(suggest_nominal_stacks("700", '["200", "500", "300", "400", "25", "75"]'),
                          [[0, 1], [2, 3]])
         self.assertEqual(suggest_nominal_stacks("275", '["25", "50", "200"]'), [[0, 1, 2]])
+        # Equal sizes from different Masters retain their checkbox positions.
+        stacks = suggest_nominal_stacks_batch('["100", "150", "225"]', '["50", "100", "50"]')
+        self.assertEqual(stacks, [[[0, 2]], [[0, 1], [1, 2]], []])
+        same_size = reading("100", (first, "50"), (second, "50"))
+        previews = preview_nominal_sources(json.dumps([
+            ["100", same_size["master_components"]], ["150", combined["master_components"]],
+        ]), "Metric")
+        self.assertEqual([row["self_error_length"] for row in previews], ["0.0019", "0.0012"])
+        self.assertIn(f"{first.name}: 50", previews[0]["combination"])
+        self.assertIn(f"{second.name}: 50", previews[0]["combination"])
+        stale = json.loads(combined["master_components"])
+        stale[1][2] = "OLD-REVISION"
+        with self.assertRaisesRegex(frappe.ValidationError, "revision changed"):
+            preview_nominal_sources(json.dumps([
+                ["100", same_size["master_components"]], ["150", json.dumps(stale)],
+            ]), "Metric")
         with self.assertRaisesRegex(frappe.ValidationError, "must total"):
             reading("175", (first, "50"), (second, "100"))
         with self.assertRaisesRegex(frappe.ValidationError, "only once"):
@@ -1619,6 +1637,10 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.reload().axis_6_readings[1].update(combined)
         draft.axis_6_readings[2].update(same_master)
         draft.save()
+        draft.set("additional_masters", [])
+        with self.assertRaisesRegex(frappe.ValidationError, "Assign every selected Calibration Master"):
+            draft.save()
+        draft.reload()
         self.action(draft, SEND, self.engineer)
         issued = self.action(draft, ISSUE, self.manager)
         self.assertEqual(issued.axis_6_readings[1].deviation_um, -1.2)

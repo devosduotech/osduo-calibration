@@ -4,9 +4,10 @@ const reading_axis = field => reading_fields.indexOf(field) + 1;
 // Eight decimal places fit within JavaScript safe integers for allowed sizes.
 const nominal_key = value => Math.round(Number(value) * 1e8);
 const direct_match_tolerance = 100; // 0.000001 in the axis length unit
-const has_reference_or_measurement = row => ["self_error_length", "series_1", "series_2", "series_3"]
-    .some(field => row[field] != null && row[field] !== "");
+const has_series = row => [row.series_1, row.series_2, row.series_3].some(value => value != null && value !== "");
+const has_reference_or_measurement = row => (row.self_error_length != null && row.self_error_length !== "") || has_series(row);
 const read_master_method = "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings";
+const stack_suggestion_batch_size = 25; // Keep in sync with nominal_sources.py.
 
 frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
@@ -349,9 +350,13 @@ function configure_nominal_grids(frm) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         const axis = reading_axis(field);
-        const enabled = is_draft(frm) && frm.doc.nominal_plan && axis_setup(frm, axis) && grid.is_editable();
-        for (const [label, choose] of [[__("Load Exact Matches"), false], [__("Choose Master Readings"), true]]) {
-            if (enabled) {
+        const setup = axis_setup(frm, axis);
+        const enabled = is_draft(frm) && frm.doc.nominal_plan && setup && grid.is_editable();
+        const buttons = [
+            [__("Load Exact Matches"), false], [__("Choose Master Readings"), true], [__("Resolve Missing Sizes"), "bulk"],
+        ];
+        for (const [label, choose] of buttons) {
+            if (enabled && (choose !== "bulk" || !is_squareness(setup))) {
                 grid.add_custom_button(label, () => load_nominal_axis(frm, axis, choose));
             } else {
                 grid.custom_buttons?.[label]?.addClass("hidden");
@@ -385,6 +390,10 @@ async function load_nominal_axis(frm, axis, choose) {
         frm.refresh_field(field);
         frm.dirty();
     };
+    if (choose === "bulk") {
+        if (is_squareness(setup)) return;
+        return review_missing_sizes(frm, axis, field, setup, sizes, candidates, reading_for, current, refresh);
+    }
     if (!choose) {
         const by_size = new Map();
         for (const candidate of candidates) {
@@ -453,12 +462,7 @@ async function load_nominal_axis(frm, axis, choose) {
         if (suggestions.length) {
             fields.unshift({
                 fieldname: "suggestion", fieldtype: "Select", label: __("Suggested Valid Stacks"),
-                options: ["", ...suggestions.map((stack, i) => ({
-                    value: String(i), label: stack.map(index => {
-                        const [name, nominal] = eligible[index].source;
-                        return `${name}: ${nominal}`;
-                    }).join(" + "),
-                }))],
+                options: ["", ...suggestions.map((stack, i) => ({ value: String(i), label: stack_label(stack, eligible) }))],
                 onchange() {
                     const stack = suggestions[this.get_value()];
                     if (!stack) return;
@@ -479,8 +483,7 @@ async function load_nominal_axis(frm, axis, choose) {
                 }
                 const entries = [...components].sort((a, b) => Number(a) - Number(b)).map(index => eligible[index].source);
                 const sources = JSON.stringify(entries);
-                if (row && JSON.stringify(chosen) !== sources && [row.series_1, row.series_2, row.series_3]
-                    .some(value => value != null && value !== "")) {
+                if (row && JSON.stringify(chosen) !== sources && has_series(row)) {
                     return frappe.msgprint(__("Clear the measured series before changing the master sources for this reading."));
                 }
                 const reference = await frappe.xcall("osduo_calibration.nominal_sources.preview_nominal_source",
@@ -507,6 +510,75 @@ async function load_nominal_axis(frm, axis, choose) {
         },
     });
     size_dialog.show();
+}
+
+function stack_label(stack, candidates) {
+    return stack.map(index => {
+        const [name, nominal] = candidates[index].source;
+        return `${name}: ${nominal}`;
+    }).join(" + ");
+}
+
+async function review_missing_sizes(frm, axis, field, setup, sizes, candidates, reading_for, current, refresh) {
+    const missing = sizes.map(size => ({ size, row: reading_for(size) })).filter(item => !item.row?.master_components);
+    if (!missing.length) return frappe.msgprint(__("All nominal sizes on Axis {0} already have a Master source.", [axis]));
+    const candidate_sizes = JSON.stringify(candidates.map(item => item.source[1]));
+    const suggestions = [];
+    for (let start = 0; start < missing.length; start += stack_suggestion_batch_size) {
+        const batch = missing.slice(start, start + stack_suggestion_batch_size);
+        suggestions.push(...await frappe.xcall("osduo_calibration.nominal_sources.suggest_nominal_stacks_batch", {
+            nominals: JSON.stringify(batch.map(item => item.size)), sizes: candidate_sizes,
+        }));
+        if (!current()) return;
+    }
+    const unit_system = setup.unit_system || "Metric";
+    const unit = unit_system === "Inches" ? "in" : "mm";
+    const dialog = new frappe.ui.Dialog({
+        title: __("Resolve Missing Sizes for Axis {0}", [axis]),
+        size: "large",
+        fields: [{
+            fieldtype: "HTML", fieldname: "instructions",
+            options: `<p>${__("Review the suggestions and choose only the stacks actually used. Blank selections leave those rows unchanged.")}</p>`,
+        }, ...missing.map(({ size }, index) => {
+            const stacks = suggestions[index];
+            return {
+                fieldname: `size_${index}`, fieldtype: "Select", label: `${size} ${unit}`,
+                options: ["", ...stacks.map((stack, i) => ({
+                    value: String(i), label: stack_label(stack, candidates),
+                }))],
+                default: stacks.length === 1 ? "0" : "",
+                read_only: Number(!stacks.length),
+                description: stacks.length ? "" : __("No suggested stack. Use Select Combination to choose blocks manually."),
+            };
+        })],
+        primary_action_label: __("Apply Selected Stacks"),
+        async primary_action(values) {
+            const selected = missing.flatMap((item, i) => {
+                const stack = suggestions[i][values[`size_${i}`]];
+                return stack ? [{ ...item, sources: JSON.stringify(stack.map(index => candidates[index].source)) }] : [];
+            });
+            if (!selected.length) return frappe.msgprint(__("Choose at least one stack to apply."));
+            const unchanged = () => current() && selected.every(({ row, size }) =>
+                reading_for(size) === row && !row?.master_components);
+            const retry = () => {
+                dialog.hide();
+                frappe.msgprint(__("The Master assignments or readings changed. Reopen Resolve Missing Sizes."));
+            };
+            if (!unchanged()) return retry();
+            const references = await frappe.xcall("osduo_calibration.nominal_sources.preview_nominal_sources", {
+                selections: JSON.stringify(selected.map(({ size, sources }) => [size, sources])), unit_system,
+            });
+            if (!unchanged()) return retry();
+            await Promise.all(selected.map(({ row, sources }, i) => {
+                const values = { ...references[i], master_components: sources };
+                if (row) return frappe.model.set_value(row.doctype, row.name, values);
+                return frm.add_child(field, values);
+            }));
+            refresh();
+            dialog.hide();
+        },
+    });
+    dialog.show();
 }
 
 function set_due_date_default(frm, initializing = false) {
@@ -644,6 +716,18 @@ frappe.ui.form.on("Calibration Axis Master", {
 });
 
 frappe.ui.form.on("Calibration Reading", {
+    async clear_row_master(frm, cdt, cdn) {
+        const row = locals[cdt]?.[cdn];
+        if (!is_draft(frm) || !frm.doc.nominal_plan || !reading_axis(row?.parentfield) || !row.master_components) return;
+        if (has_series(row)) {
+            return frappe.msgprint(__("Clear the measured series before clearing the Master selection for this reading."));
+        }
+        await frappe.model.set_value(cdt, cdn, {
+            master_components: null, self_error_length: null, combination: null, source_calibration_master: null,
+        });
+        frm.dirty();
+        frm.refresh_field(row.parentfield);
+    },
     select_combination(frm, cdt, cdn) {
         const row = locals[cdt]?.[cdn];
         if (row?.nominal_mm) return load_nominal_axis(frm, reading_axis(row.parentfield), String(row.nominal_mm));

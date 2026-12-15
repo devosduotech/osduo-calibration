@@ -123,7 +123,8 @@ them explicitly; the upgrade does not approve them automatically.
 4. In **Axis 1 Nominal Sizes**, enter `10` for the exercise. In production, list
    all required measurement points in the axis's length unit. Models can have
    one to six axes, each with its own configuration row and nominal-size table.
-   Save the Model.
+   For bulk entry, download the CSV from the axis grid, edit the nominal sizes,
+   then upload it to replace that grid's list. Save the Model.
 
 ### 2.4 Calibration Manager: create a usable Calibration Master
 
@@ -242,9 +243,18 @@ requires the sizes to add up to the Model point, sums signed self-errors, and
 records each component's Master and revision. Use stacks only when the
 approved procedure permits it. For Squareness, choose one matching height.
 
+**Resolving several Length points:** Click **Resolve Missing Sizes** in the
+axis readings grid. A point with one suggested stack is preselected for
+review; if several are offered, choose the one you actually used. Clear a
+selection to skip that point. Click **Apply Selected Stacks** when ready.
+Suggestions cover stacks of two or three blocks and are not exhaustive. Use
+**Select Combination** on a row to enter a stack not offered in the review.
+
 **Replacing a Master or correcting preloaded data:** Keep the original
-measurements in the approved lab work record. Remove the affected reading
-rows, including any stack that uses the Master, before changing the assignment.
+measurements in the approved lab work record. Clear Series 1–3 and click
+**Clear Row Master** on each affected reading, including stacks that use the
+Master. This keeps the Model nominal row. Change or remove the Master
+assignment before saving, or the old Master may match the cleared row again.
 Click **Load Exact Matches** on the axis, then resolve any remaining points
 and re-enter measurements against the correct references.
 Do not change units or switch Models to fix a row; a confirmed Model change
