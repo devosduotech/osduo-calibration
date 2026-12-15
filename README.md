@@ -58,7 +58,9 @@ for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
 Frontal Squareness require a constant before approval. A Model
 needs a Brand and one to six configured axes to be selected on a new certificate.
 Add one configuration row per numbered axis, then list each required measurement
-point in that axis's **Nominal Sizes** table, in the axis length unit.
+point in that axis's **Nominal Sizes** table, in the axis length unit. To enter
+many points at once, download the table CSV, edit it, and upload it. Uploading
+replaces that axis's list.
 Each configuration row needs **Metric** or **Inches** and an enabled
 **Measurement Group**. The supplied groups are **Height**, **Frontal Squareness**,
 **X Axis**, and **Z Axis**. To use a custom label such as External or Depth,
@@ -150,6 +152,8 @@ Select combinations on the certificate, not in the Master catalog.
    or three blocks, or manually select the physical blocks used from the assigned
    Masters. The sizes must add up exactly to the Model point. The app adds
    their signed self-errors. Squareness only accepts a direct Master height.
+   Use **Resolve Missing Sizes** on a Length grid to review suggested stacks
+   for all unresolved points together. Only confirmed selections are applied.
    Use stacks only when the approved procedure permits signed addition.
    Each reading retains its source blocks and revisions; all readings on the axis contribute
    to one result summary. The issued PDF lists each Master in the traceability
@@ -173,8 +177,10 @@ Select combinations on the certificate, not in the Master catalog.
    Nominal Size; the zero nominal is stated in a note. The PDF uses
    **Nominal Height**, the same Series and Average columns as other axes, and
    no Combination column. Saved readings are never converted automatically.
-   Clear readings sourced from a Master, including stacks that use it, before
-   removing or replacing that assignment. In the Master catalog, clear saved
+   Before removing or replacing a Master, clear its readings' measured series,
+   then click **Clear Row Master** on affected rows, including stacks that use
+   that Master. Change the assignment before saving so the old Master isn't
+   matched again. In the Master catalog, clear saved
    Master readings before changing the unit system. Drafts can contain
    unresolved or unmeasured points. Approval requires a source and Series 1
    for every planned point on each axis.

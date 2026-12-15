@@ -10,6 +10,7 @@ from frappe.utils import getdate
 from osduo_calibration.calculations import decimal_text, decimal_value
 
 DIRECT_MATCH_TOLERANCE = Decimal("0.000001")
+SUGGESTION_BATCH_SIZE = 25
 
 
 def parse_sources(value):
@@ -101,24 +102,60 @@ def suggest_nominal_stacks(nominal: str, sizes: str):
     # Suggestions use only sizes already visible in the picker. Every selection
     # is verified separately against the current, permission-checked masters.
     try:
-        values = json.loads(sizes)
-        if not isinstance(values, list):
-            raise ValueError(_("Provide a list of candidate sizes."))
-        return suggested_stacks(decimal_value(nominal, _("Nominal size")),
-                                [decimal_value(size, _("Component nominal size")) for size in values])
+        return _suggest_nominal_stacks([nominal], sizes)[0]
     except ValueError as error:
         frappe.throw(str(error))
 
 
 @frappe.whitelist()
+def suggest_nominal_stacks_batch(nominals: str, sizes: str):
+    try:
+        targets = json.loads(nominals)
+        if not isinstance(targets, list) or len(targets) > SUGGESTION_BATCH_SIZE:
+            raise ValueError(_("Provide up to {0} nominal sizes per suggestion request.").format(SUGGESTION_BATCH_SIZE))
+        return _suggest_nominal_stacks(targets, sizes)
+    except ValueError as error:
+        frappe.throw(str(error))
+
+
+def _suggest_nominal_stacks(targets, sizes):
+    values = json.loads(sizes)
+    if not isinstance(values, list):
+        raise ValueError(_("Provide a list of candidate sizes."))
+    # Keep candidate positions aligned with the Desk options, including
+    # duplicate sizes from different physical Masters.
+    candidates = [decimal_value(size, _("Component nominal size")) for size in values]
+    return [suggested_stacks(decimal_value(target, _("Nominal size")), candidates) for target in targets]
+
+
+def _preview_sources(selections, unit_system):
+    names = {entry[0] for _nominal, entries in selections for entry in entries}
+    masters = {name: frappe.get_doc("Calibration Master", name) for name in sorted(names)}
+    for master in masters.values():
+        master.check_permission("read")
+        master.require_usable_for_calibration()
+    direct = {name: master.validate_reading_rows() for name, master in masters.items()}
+    return [resolve_nominal_source(nominal, entries, masters, direct, unit_system)
+            for nominal, entries in selections]
+
+
+@frappe.whitelist()
 def preview_nominal_source(nominal: str, sources: str, unit_system: str):
     try:
-        entries = parse_sources(sources)
-        masters = {name: frappe.get_doc("Calibration Master", name) for name in sorted({entry[0] for entry in entries})}
-        for master in masters.values():
-            master.check_permission("read")
-            master.require_usable_for_calibration()
-        direct = {name: master.validate_reading_rows() for name, master in masters.items()}
-        return resolve_nominal_source(nominal, entries, masters, direct, unit_system)
+        return _preview_sources([(nominal, parse_sources(sources))], unit_system)[0]
+    except ValueError as error:
+        frappe.throw(str(error))
+
+
+@frappe.whitelist()
+def preview_nominal_sources(selections: str, unit_system: str):
+    try:
+        values = json.loads(selections)
+        if not isinstance(values, list) or any(
+            not isinstance(item, list) or len(item) != 2 or not all(isinstance(value, str) for value in item)
+            for item in values
+        ):
+            raise ValueError(_("Provide nominal sizes and their selected master sources."))
+        return _preview_sources([(nominal, parse_sources(sources)) for nominal, sources in values], unit_system)
     except ValueError as error:
         frappe.throw(str(error))

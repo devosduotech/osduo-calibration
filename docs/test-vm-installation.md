@@ -137,7 +137,9 @@ uses the built-in layout. Then enable the sticker override, check for one
    MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
     axis number is rejected. Enter required points on each axis's **Nominal Sizes**
-    table, including a Length point that requires stacking. Check that newly created catalog records have
+    table, including Length points that require stacking. Export one axis's
+    nominal-size CSV, add points, and import it; verify only that axis's list is
+    replaced. Check that newly created catalog records have
    the default series IDs listed in the [README](../README.md#set-up-the-calibration-catalogs).
    Prepare two Calibration Masters with
    appropriate test values, one Metric and one Inches. Add nominal sizes and
@@ -175,8 +177,14 @@ uses the built-in layout. Then enable the sticker override, check for one
     different Master for the same axis and click **Load Readings**. Confirm
     direct matches fill previously unresolved points without changing existing
     sources. On a Length row, use **Select Combination** to pick a suggested
-    stack or manually select blocks from both Masters. Verify the signed sum,
-    source IDs, and rejection of an invalid total or duplicate assignment.
+    stack or manually select blocks from both Masters. Try two 50 mm blocks from
+    different Masters for a 100 mm point: selecting the suggestion should check
+    both distinct blocks. Verify the signed sum, source IDs, and rejection of an
+    invalid total or duplicate assignment. Use **Resolve Missing Sizes** for
+    several unresolved points: verify a sole suggestion is preselected, a point
+    with alternatives needs a choice, and skipped or already resolved rows are
+    unchanged. Try **Clear Row Master** with and without Series 1. Once all
+    affected rows are cleared, remove or replace that Master before saving.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
     Verify the Model populates the nominal rows before assigning Masters.
