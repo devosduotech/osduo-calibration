@@ -249,11 +249,11 @@ method default to **R (2s)**.
 A new certificate copies these settings and creates the Model-defined trials
 in the standard **Repeatability Readings** grid. Enter one raw reading per row
 in the listed unit (mm or in). Delete a row to clear its reading; saving
-restores the empty trial. The by-axis overview shows one row per position with
-its trials and RMPE. Drafts can be incomplete; both approval steps require all
-configured readings.
+restores the empty trial. This is the only repeatability table in Desk; the
+A4 report groups trials by position and shows each position's RMPE. Drafts can
+be incomplete; both approval steps require all configured readings.
 
-For Length, **Nominal Position** in the repeatability overview, printed tables, and chart shows
+For Length, **Study Position** in the Desk grid and the position in the printed tables and chart show
 the corrected reference only: Model nominal size plus the signed self-error
 of the selected Master or stack. For example, `50 mm + (−0.001 mm) = 49.999 mm`.
 Squareness shows the nominal height unadjusted. This changes only the

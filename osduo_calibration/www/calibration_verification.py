@@ -26,6 +26,7 @@ def prevent_caching(request, response):
 
 def get_context(context):
     context.no_cache = 1
+    context.calibration_verification = None
     token = frappe.form_dict.get("token")
     if isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{32}", token):
         record = frappe.db.get_value(
@@ -35,9 +36,9 @@ def get_context(context):
             as_dict=True,
         )
         if record:
-            for field in PUBLIC_FIELDS:
-                context[field] = record[field]
-            context.instrument_description = " · ".join(
-                record[field] for field in ("instrument_type", "instrument_make", "instrument_model") if record[field]
+            details = {field: record[field] for field in PUBLIC_FIELDS}
+            details["instrument_description"] = " · ".join(
+                details[field] for field in ("instrument_type", "instrument_make", "instrument_model") if details[field]
             )
-            context.status = "Issued" if record["docstatus"] == 1 else "Cancelled"
+            details["status"] = "Issued" if record["docstatus"] == 1 else "Cancelled"
+            context.calibration_verification = details
