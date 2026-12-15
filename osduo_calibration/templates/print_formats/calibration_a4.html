@@ -17,6 +17,11 @@
   </tbody>
 </table>
 {% endmacro %}
+{% macro repeatability_readings(axis, table) %}
+  <h3>Axis {{ axis.number }} - Repeatability Readings</h3>
+  <p>{{ axis.repeatability.measurement_caption | e }}</p>
+  {{ grid(table.headers, table.rows) }}
+{% endmacro %}
 <style>
   .print-format { page-size: A4; margin: 12mm; }
   .cal-a4 { font-family: sans-serif; color: #19272d; font-size: 10pt; }
@@ -38,6 +43,7 @@
   .cal-a4 .clear { clear: both; }
   .cal-a4 .axis-page { page-break-before: always; }
   .cal-a4 .axis-chart { width: 100%; display: block; margin: 2mm auto; }
+  .cal-a4 .repeatability-intro { page-break-inside: avoid; }
   .cal-a4 .signatures td { padding-top: 12mm; width: 50%; text-align: center; }
 </style>
 {% if certificate %}
@@ -96,25 +102,24 @@
     </section>
     {% if axis.repeatability %}
       <section class="axis-page">
-        <h2>Repeatability Study · {{ axis.label | e }}</h2>
-        {% for table in axis.repeatability.measurement_tables %}
-          <h3>Axis {{ axis.number }} - Repeatability Readings</h3>
-          <p>{{ axis.repeatability.measurement_caption | e }}</p>
-          {{ grid(table.headers, table.rows) }}
+        <div class="repeatability-intro">
+          <h2>Repeatability Study · {{ axis.label | e }}</h2>
+          <h3>Repeatability measurement summary</h3>
+          {{ grid(axis.repeatability.summary_headers, axis.repeatability.summary_rows) }}
+          {% if certificate.repeatability_chart and certificate.repeatability_chart.axis_number == axis.number %}
+            <h3>Repeatability Chart - All Studied Axes</h3>
+            <p>{{ certificate.repeatability_chart.caption | e }}</p>
+            <img class="axis-chart" alt="Repeatability readings by axis and nominal position"
+                 src="{{ certificate.repeatability_chart.image | e }}">
+          {% endif %}
+          {{ repeatability_readings(axis, axis.repeatability.measurement_tables[0]) }}
+        </div>
+        {% for table in axis.repeatability.measurement_tables[1:] %}
+          {{ repeatability_readings(axis, table) }}
         {% endfor %}
-        <h3>Repeatability results</h3>
-        {{ grid(axis.repeatability.summary_headers, axis.repeatability.summary_rows) }}
       </section>
     {% endif %}
   {% endfor %}
-  {% if certificate.repeatability_chart %}
-    <section class="axis-page">
-      <h2>Repeatability Chart - All Studied Axes</h2>
-      <p>{{ certificate.repeatability_chart.caption | e }}</p>
-      <img class="axis-chart" alt="Repeatability readings by axis and nominal position"
-           src="{{ certificate.repeatability_chart.image | e }}">
-    </section>
-  {% endif %}
   {% if certificate.notes %}
     <h2>Calibration Notes</h2>
     <p class="brand">{{ certificate.notes | e }}</p>
