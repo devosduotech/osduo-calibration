@@ -6,6 +6,12 @@ import frappe
 no_cache = 1
 sitemap = 0
 
+PUBLIC_FIELDS = (
+    "certificate_number", "issuer_name", "ulr_number", "instrument_type",
+    "instrument_make", "instrument_model", "oem_serial", "calibration_date",
+    "due_date", "customer_name",
+)
+
 
 def prevent_caching(request, response):
     if request.path.strip("/") in (
@@ -25,10 +31,13 @@ def get_context(context):
         record = frappe.db.get_value(
             "Calibration Certificate",
             {"verification_token": token, "docstatus": ["in", [1, 2]]},
-            ["certificate_number", "docstatus", "issuer_name"],
+            ["docstatus", *PUBLIC_FIELDS],
             as_dict=True,
         )
         if record:
-            context.certificate_number = record.certificate_number
-            context.issuer_name = record.issuer_name
-            context.status = "Issued" if record.docstatus == 1 else "Cancelled"
+            for field in PUBLIC_FIELDS:
+                context[field] = record[field]
+            context.instrument_description = " · ".join(
+                record[field] for field in ("instrument_type", "instrument_make", "instrument_model") if record[field]
+            )
+            context.status = "Issued" if record["docstatus"] == 1 else "Cancelled"

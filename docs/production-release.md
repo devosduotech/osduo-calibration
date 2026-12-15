@@ -36,7 +36,7 @@ below describe the app defaults before site overrides.
 | Calibration Engineer | Can create drafts, enter measurements, and **Submit for Approval**; cannot approve or issue. Grant only the needed ERPNext read access to customer, address, Company, and related sales records. |
 | Calibration Manager | Can maintain catalogs, **Return to Draft**, **Approve & Issue**, and update the invoice link on an issued certificate. Workflow prevents self-approval. |
 | System Manager | Can administer records using standard DocType permissions, including cancelling where applicable and deleting unlinked, disposable drafts or catalog entries. This role alone does not confer Engineer or Manager workflow actions. |
-| Guest | A valid QR token shows only the issuer, certificate number, and Issued or Cancelled status. It cannot download PDFs, browse calibration records, or see customer information. |
+| Guest | Anyone with a valid QR link can see the issuing lab, certificate number, ULR if recorded, Issued or Cancelled status, instrument description and OEM serial number, calibration and next due dates, and customer name. The QR link does not give access to addresses, measurements, sales details, PDFs, or record browsing. |
 
 - Keep the active **OSDuo Calibration Certificate** workflow. Review any site
   customizations before migration. Pending Approval is still a draft in
@@ -65,8 +65,13 @@ below describe the app defaults before site overrides.
   Form to control **Allow Bulk Edit** where necessary.
 - On a Draft certificate, use native **Add Row** in **Additional Calibration
   Masters**. Model-controlled axes, reference readings, and repeatability
-  slots deliberately do not allow arbitrary row creation or upload. Exercise
-  each role on a Draft, Pending Approval, Issued, and Cancelled example.
+  slots deliberately do not allow arbitrary row creation or upload. In the
+  native **Repeatability Readings** grid, enter a trial, select and delete it,
+  then save. Its Model-defined slot returns blank and must be filled for
+  approval. Confirm the overview uses Desk typography and the grid is
+  read-only outside Draft. Check **Naming Series** is the first field in
+  app forms that use a series. Exercise each role on a Draft, Pending Approval,
+  Issued, and Cancelled example.
 - Start with the built-in PDFs (leave both Company calibration Print Format
   selections blank). Use a representative certificate with long names,
   multiple axes, repeatability, and both unit systems. Both PDFs embed
@@ -77,7 +82,9 @@ below describe the app defaults before site overrides.
   regular and repeatability pages. The repeatability chart stays on its first
   studied axis's page with the summary and readings.
 - Print the sticker at actual size: check a single **87 × 46 mm** label,
-  no clipped borders or overlapping text, and scan the QR on both printed
+  no clipped borders or overlapping text, room at the right of the Calibration
+  Date label, and the actual engineer's name from their User profile (not
+  Administrator). Scan the QR on both printed
   documents. Check that the A4 customer address, reference details, chart
   labels, and signatures fit and that the sticker points at the same record.
 - If using a custom print format, verify it with the PDF generator installed

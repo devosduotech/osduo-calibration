@@ -190,7 +190,8 @@ frappe.ui.form.on("Calibration Certificate", {
         await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1,
             nominal_plan: JSON.stringify(setup.nominal_sizes),
             repeatability_plan: Object.keys(setup.repeatability).length ? JSON.stringify(setup.repeatability) : null });
-        ["results", "additional_masters", ...reading_fields].forEach(field => frm.refresh_field(field));
+        ["results", "additional_masters", "repeatability_readings", ...reading_fields]
+            .forEach(field => frm.refresh_field(field));
         render_repeatability_sheet(frm);
         reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
@@ -326,8 +327,14 @@ frappe.ui.form.on("Calibration Certificate", {
     },
 });
 
+frappe.ui.form.on("Calibration Repeatability Reading", {
+    measured_value: render_repeatability_sheet,
+    repeatability_readings_remove: render_repeatability_sheet,
+    repeatability_readings_delete: render_repeatability_sheet,
+});
+
 function lock_model_tables(frm) {
-    for (const field of ["results", ...reading_fields]) {
+    for (const field of ["results", "repeatability_readings", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         grid.cannot_add_rows = true;
@@ -355,10 +362,8 @@ function render_repeatability_sheet(frm) {
     const doc = frm.doc;
     const plan = JSON.parse(doc.repeatability_plan || "{}");
     const records = doc.repeatability_readings || [];
-    const editable = () => is_draft(frm) && !!frm.perm?.[0]?.[frm.is_new() ? "create" : "write"];
-    const canEdit = editable();
     const key = (axis, position, sequence) => `${axis}:${position}:${sequence}`;
-    const indices = new Map(records.map((row, index) => [key(row.axis_number, row.nominal_size, row.sequence), index]));
+    const values = new Map(records.map(row => [key(row.axis_number, row.nominal_size, row.sequence), row.measured_value]));
     const escape = value => frappe.utils.escape_html(String(value ?? ""));
     const blocks = Object.entries(plan).map(([axis, positions]) => {
         const setup = axis_setup(frm, Number(axis));
@@ -380,32 +385,18 @@ function render_repeatability_sheet(frm) {
             const position = reference ?? __("Awaiting Master");
             const cells = Array.from({ length: count }, (_, i) => {
                 if (i >= trials) return "<td></td>";
-                const recordIndex = indices.get(key(axis, nominal_size, i + 1));
-                const value = escape(records[recordIndex]?.measured_value);
-                if (!canEdit || recordIndex == null) return `<td>${value}</td>`;
-                const label = __("Axis {0}, position {1}, reading {2}",
-                    [axis, reference == null ? position : `${position} ${unit}`, i + 1]);
-                return `<td><input type="text" class="form-control input-xs" style="min-width: 7rem"
-                    aria-label="${escape(label)}" data-repeatability-index="${recordIndex}" value="${value}"></td>`;
+                return `<td>${escape(values.get(key(axis, nominal_size, i + 1)))}</td>`;
             });
             return `<tr><td>${index + 1}</td><td>${escape(position)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
         });
         return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}
             ${escape(__("Reporting method: {0}.", [method]))}</p>
-            <div class="table-responsive"><table class="table table-bordered table-sm" aria-label="${escape(title)}">
+            <div class="table-responsive"><table class="table table-bordered table-sm" style="font: inherit"
+                aria-label="${escape(title)}">
             <thead><tr>${headings.map(label => `<th scope="col" style="white-space: nowrap">${escape(label)}</th>`).join("")}</tr></thead>
             <tbody>${rows.join("")}</tbody></table></div>`;
     });
-    wrapper.off(".repeatability-sheet").html(blocks.join(""));
-    if (canEdit) {
-        wrapper.on("input.repeatability-sheet", "[data-repeatability-index]", event => {
-            const row = records[Number(event.target.dataset.repeatabilityIndex)];
-            if (frm.doc !== doc || doc.repeatability_readings !== records || !editable() || !row) return;
-            // Edit the underlying Frappe child row without rebuilding the sheet on every keystroke.
-            row.measured_value = event.target.value;
-            frm.dirty();
-        });
-    }
+    wrapper.html(blocks.join(""));
 }
 
 function configure_master_grid(frm) {

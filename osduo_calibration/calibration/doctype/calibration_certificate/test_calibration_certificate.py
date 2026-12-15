@@ -242,7 +242,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         meta = frappe.get_meta("Calibration Certificate")
         order = [field.fieldname for field in meta.fields if not field.hidden]
         details = order[order.index("certificate_details_section") + 1:order.index("customer_sales_section")]
-        self.assertEqual(details[:2], ["naming_series", "issue_date"])
+        self.assertEqual(order[0], "naming_series")
+        self.assertEqual(details[0], "issue_date")
         start = details.index("certificate_dates_column") + 1
         self.assertEqual(details[start:start + 2], ["calibration_date", "due_date"])
         self.assertEqual(meta.get_field("receipt_condition").label, "Instrument Condition on Receipt")
@@ -259,7 +260,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 tables.add(field.fieldname)
         self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability",
                                   "repeatability_readings"})
-        self.assertTrue(meta.get_field("repeatability_readings").hidden)
+        self.assertFalse(meta.get_field("repeatability_readings").hidden)
+        self.assertFalse(meta.get_field("repeatability_readings").allow_bulk_edit)
         self.assertEqual(meta.get_field("repeatability_sheet").fieldtype, "HTML")
         self.assertFalse(meta.get_field("readings").allow_bulk_edit)
         self.assertTrue(frappe.get_meta("Calibration Master").get_field("readings").allow_bulk_edit)
@@ -278,8 +280,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertTrue(all(model_meta.get_field(f"axis_{axis}_nominal_sizes").allow_bulk_edit
                             for axis in READINGS_BY_AXIS))
         self.assertEqual([field.fieldname for field in model_meta.fields if not field.hidden], [
-            "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
-            "measuring_axes", "naming_series", "axis_configuration_section", "axis_configurations",
+            "naming_series", "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
+            "measuring_axes", "axis_configuration_section", "axis_configurations",
             "nominal_sizes_section", *(f"axis_{axis}_nominal_sizes" for axis in READINGS_BY_AXIS),
         ])
         for index in range(1, 4):
@@ -876,9 +878,27 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertFalse(search_widget("User", self.manager, query=query))
         with self.assertRaisesRegex(frappe.ValidationError, "enabled user with the Calibration Engineer"):
             self.make_certificate(calibrated_by_user=self.manager).insert()
+        with self.assertRaisesRegex(frappe.ValidationError, "not Administrator"):
+            self.make_certificate(calibrated_by_user="Administrator").insert()
         doc = self.issue()
         self.assertEqual(doc.calibrated_by_user, self.engineer)
         self.assertEqual(doc.calibrated_by, get_fullname(self.engineer))
+
+    def test_issuance_requires_engineers_profile_name(self):
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate().insert()
+        self.action(draft, SEND, self.engineer)
+        name = frappe.db.get_value("User", self.engineer, "full_name")
+        frappe.db.set_value("User", self.engineer, "full_name", "Administrator")
+        try:
+            with self.assertRaisesRegex(frappe.ValidationError, "actual full name"):
+                self.action(draft, ISSUE, self.manager)
+        finally:
+            frappe.db.set_value("User", self.engineer, "full_name", name)
+        issued = self.action(draft.reload(), ISSUE, self.manager)
+        self.assertEqual(issued.calibrated_by, name)
+        text = PdfReader(BytesIO(sticker_pdf(issued, "https://example.test/verify"))).pages[0].extract_text()
+        self.assertIn(name, text)
 
     def test_device_type_accreditation_validity_and_issued_snapshot(self):
         frappe.db.savepoint("test_device_accreditation")
@@ -898,6 +918,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                                 {"ulr_number": "NEW-ULR", "cc_number": "CC-9999"})
             self.assertEqual(doc.reload().ulr_number, "ULR-42")
             self.assertEqual((str(doc.ulr_valid_till), doc.cc_number), (nowdate(), "CC-1234"))
+            self.assertEqual(self.verify(doc.verification_token).ulr_number, "ULR-42")
             text = PdfReader(BytesIO(certificate_pdf(doc, "https://example.test/verify"))).pages[0].extract_text()
             for value in ("ULR-42", "Calibration ULR Valid Till", "CC-1234"):
                 self.assertIn(value, " ".join(text.split()))
@@ -1507,6 +1528,12 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(draft.readings[0].self_error_length, "-0.00012345678901")
 
     def test_catalogs_use_distinct_default_naming_series(self):
+        for doctype in (
+            "Calibration Certificate", "Calibration Instrument", "Calibration Device Type",
+            "Calibration Device Model", "Calibration Discipline", "Calibration Device Category",
+            "Calibration Master", "Calibration Procedure", "Reference Standard",
+        ):
+            self.assertEqual(frappe.get_meta(doctype).fields[0].fieldname, "naming_series", doctype)
         for name, prefix in (
             (self.device_type.name, "CAL-DVT-"), (self.device_model.name, "CAL-MDL-"),
             (self.discipline.name, "CAL-DIS-"), (self.category.name, "CAL-CAT-"),
@@ -1706,7 +1733,15 @@ class TestCalibrationCertificate(IntegrationTestCase):
         draft.readings[1].update({**preview_nominal_source("100", stack, "Metric"), "master_components": stack,
                                   "series_1": "100.001"})
         draft.axis_2_readings[0].series_1 = "1.000002"
+        deleted = draft.repeatability_readings[0]
+        deleted.measured_value = "50"
         draft.save()
+        draft.remove(deleted)
+        draft.save()
+        replacement = draft.reload().repeatability_readings[0]
+        self.assertNotEqual(replacement.name, deleted.name)
+        self.assertEqual((replacement.axis_number, replacement.nominal_size, replacement.sequence), (1, "50", 1))
+        self.assertFalse(replacement.measured_value)
         with self.assertRaisesRegex(frappe.ValidationError, "nominal position 50: enter repeatability reading 1"):
             self.action(draft, SEND, self.engineer)
         draft.reload()
@@ -2785,7 +2820,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
         context = self.verify(doc.verification_token)
         self.assertEqual((context.status, context.issuer_name), ("Issued", self.company))
         self.assertEqual(context.certificate_number, doc.certificate_number)
-        self.assertNotIn("customer", context)
+        for field in ("customer_name", "oem_serial", "calibration_date", "due_date", "ulr_number"):
+            self.assertEqual(context[field], doc.get(field))
+        self.assertEqual(context.instrument_description, " · ".join(
+            value for value in (doc.instrument_type, doc.instrument_make, doc.instrument_model) if value
+        ))
+        for field in ("customer", "customer_address", "issuer_address", "sales_order", "report_notes", "readings",
+                      "verification_token", "calibrated_by"):
+            self.assertNotIn(field, context)
         self.assertIsNone(self.verify("invalid").status)
         self.assertIsNone(self.verify("x" * 32).status)
         with self.assertRaises(frappe.PermissionError):
