@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from osduo_calibration.calculations import decimal_value, mpe_values
+from osduo_calibration.calculations import MAX_AXES, decimal_text, decimal_value, mpe_values
 
 
 class CalibrationDeviceModel(Document):
@@ -21,8 +21,8 @@ class CalibrationDeviceModel(Document):
                                 instrument_display_values(self, instrument.oem_serial), update_modified=False)
 
     def validate(self):
-        if not self.measuring_axes or self.measuring_axes < 1:
-            frappe.throw(_("Measuring Axes must be at least 1."))
+        if not 1 <= (self.measuring_axes or 0) <= MAX_AXES:
+            frappe.throw(_("Measuring Axes must be between 1 and {0}.").format(MAX_AXES))
         previous = self.get_doc_before_save()
         # Earlier model records had no per-axis settings. Let them remain
         # unconfigured until a lab user can enter the missing information.
@@ -48,3 +48,17 @@ class CalibrationDeviceModel(Document):
                 mpe_values(row)
             except ValueError as error:
                 frappe.throw(_("Axis {0}: {1}").format(axis, str(error)))
+
+        for axis in range(1, MAX_AXES + 1):
+            sizes = set()
+            for row in self.get(f"axis_{axis}_nominal_sizes"):
+                try:
+                    if axis not in axes:
+                        raise ValueError(_("Configure this axis before adding nominal sizes."))
+                    size = decimal_value(row.nominal_size, _("Nominal size"))
+                    if size < 0 or size in sizes:
+                        raise ValueError(_("Nominal sizes must be nonnegative and unique per axis."))
+                except ValueError as error:
+                    frappe.throw(_("Axis {0}, nominal size row {1}: {2}").format(axis, row.idx, error))
+                sizes.add(size)
+                row.nominal_size = decimal_text(size)

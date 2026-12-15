@@ -1,3 +1,13 @@
+const reading_fields = ["readings", ...[2, 3, 4, 5, 6].map(axis => `axis_${axis}_readings`)];
+const reading_field = axis => reading_fields[axis - 1];
+const reading_axis = field => reading_fields.indexOf(field) + 1;
+// Eight decimal places fit within JavaScript safe integers for allowed sizes.
+const nominal_key = value => Math.round(Number(value) * 1e8);
+const direct_match_tolerance = 100; // 0.000001 in the axis length unit
+const has_reference_or_measurement = row => ["self_error_length", "series_1", "series_2", "series_3"]
+    .some(field => row[field] != null && row[field] !== "");
+const read_master_method = "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings";
+
 frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
         lock_model_tables(frm);
@@ -57,7 +67,7 @@ frappe.ui.form.on("Calibration Certificate", {
                 frm._restoring_instrument = false;
             }
         };
-        const has_readings = () => doc.readings?.length || doc.axis_2_readings?.length;
+        const has_readings = () => reading_fields.some(field => doc[field]?.some(has_reference_or_measurement));
         if (!instrument || has_readings()) {
             await restore();
             if (has_readings()) frappe.msgprint(__("Clear the previous readings before changing the Customer Instrument."));
@@ -122,9 +132,9 @@ frappe.ui.form.on("Calibration Certificate", {
             throw error;
         }
         if (!current() || !setup) return;
-        if (doc.readings?.length || doc.axis_2_readings?.length) {
+        if (reading_fields.some(field => doc[field]?.some(has_reference_or_measurement))) {
             const confirmed = await new Promise(resolve => frappe.confirm(
-                __("Changing the Model will clear all readings and replace the measurement setup on both axes. Continue?"),
+                __("Changing the Model will clear all readings and replace the measurement setup on every axis. Continue?"),
                 () => resolve(true), () => resolve(false),
             ));
             if (!confirmed) return restore();
@@ -142,8 +152,12 @@ frappe.ui.form.on("Calibration Certificate", {
             if (reference) frappe.utils.add_link_title(doctype, reference.name, reference.label);
             referenceValues[target] = oldReference?.[target] || reference?.name || null;
         }
-        frm.clear_table("readings");
-        frm.clear_table("axis_2_readings");
+        reading_fields.forEach(field => frm.clear_table(field));
+        for (const field of reading_fields) {
+            for (const size of setup.nominal_sizes[reading_axis(field)] || []) {
+                frm.add_child(field, { nominal_mm: size });
+            }
+        }
         frm.clear_table("results");
         frm.clear_table("additional_masters");
         for (const axis of setup.axes) {
@@ -160,11 +174,12 @@ frappe.ui.form.on("Calibration Certificate", {
         frm._applied_device_setup = { model, device_type: setup.header.device_type };
         frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
         frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);
-        await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1 });
-        ["results", "additional_masters", "readings", "axis_2_readings"].forEach(field => frm.refresh_field(field));
-        update_reading_headings(frm, "readings");
-        update_reading_headings(frm, "axis_2_readings");
+        await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1,
+            nominal_plan: JSON.stringify(setup.nominal_sizes) });
+        ["results", "additional_masters", ...reading_fields].forEach(field => frm.refresh_field(field));
+        reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
+        configure_nominal_grids(frm);
         frm.dirty();
     },
 
@@ -268,6 +283,7 @@ frappe.ui.form.on("Calibration Certificate", {
         lock_model_tables(frm);
         format_readings(frm);
         configure_master_grid(frm);
+        configure_nominal_grids(frm);
         const selections = frm._axis_master_selections ||= new WeakMap();
         for (const row of frm.doc.results || []) {
             if (!selections.has(row)) selections.set(row, row.calibration_master || null);
@@ -295,7 +311,7 @@ frappe.ui.form.on("Calibration Certificate", {
 });
 
 function lock_model_tables(frm) {
-    for (const field of ["results", "readings", "axis_2_readings"]) {
+    for (const field of ["results", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         grid.cannot_add_rows = true;
@@ -308,7 +324,7 @@ function configure_master_grid(frm) {
     const masters = frm.get_field("additional_masters")?.grid;
     if (!results || !masters) return;
     const canAdd = () => frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft"
-        && !!frm.doc.results?.some(row => [1, 2].includes(Number(row.axis_number)));
+        && !!frm.doc.results?.some(row => !!reading_field(Number(row.axis_number)));
     masters.cannot_add_rows = !canAdd();
     frm.refresh_field("additional_masters");
     if (canAdd() && masters.is_editable()) {
@@ -322,6 +338,175 @@ function configure_master_grid(frm) {
     } else {
         frm._add_calibration_master_button?.addClass("hidden");
     }
+}
+
+function is_draft(frm) {
+    return frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft";
+}
+
+function configure_nominal_grids(frm) {
+    for (const field of reading_fields) {
+        const grid = frm.get_field(field)?.grid;
+        if (!grid) continue;
+        const axis = reading_axis(field);
+        const enabled = is_draft(frm) && frm.doc.nominal_plan && axis_setup(frm, axis) && grid.is_editable();
+        for (const [label, choose] of [[__("Load Exact Matches"), false], [__("Choose Master Readings"), true]]) {
+            if (enabled) {
+                grid.add_custom_button(label, () => load_nominal_axis(frm, axis, choose));
+            } else {
+                grid.custom_buttons?.[label]?.addClass("hidden");
+            }
+        }
+    }
+}
+
+async function load_nominal_axis(frm, axis, choose) {
+    const doc = frm.doc;
+    const field = reading_field(axis);
+    const setup = axis_setup(frm, axis);
+    if (!setup || !field || !is_draft(frm) || !doc.nominal_plan) return;
+    const plan = doc.nominal_plan;
+    const sizes = JSON.parse(plan)[axis] || [];
+    if (!sizes.length) return frappe.msgprint(__("Set Nominal Sizes on the Device Model for Axis {0}.", [axis]));
+    const assigned_names = () => [...new Set([setup.calibration_master, ...(doc.additional_masters || [])
+        .filter(row => Number(row.axis_number) === axis).map(row => row.calibration_master)].filter(Boolean))];
+    const names = assigned_names();
+    const current = () => frm.doc === doc && is_draft(frm) && doc.nominal_plan === plan
+        && axis_setup(frm, axis) === setup && JSON.stringify(assigned_names()) === JSON.stringify(names);
+    if (!names.length) return frappe.msgprint(__("Assign at least one Calibration Master to this axis."));
+    const masters = await Promise.all(names.map(master_name => frappe.xcall(read_master_method,
+        { master_name, unit_system: setup.unit_system || "Metric" })));
+    if (!current()) return;
+    const candidates = masters.flatMap(master => master.readings.map(row => ({
+        row, source: [row.source_calibration_master, row.nominal_mm, master.certificate_number, master.calibration_date],
+    })));
+    const reading_for = size => (doc[field] || []).find(row => Number(row.nominal_mm) === Number(size));
+    const refresh = () => {
+        frm.refresh_field(field);
+        frm.dirty();
+    };
+    if (!choose) {
+        const by_size = new Map();
+        for (const candidate of candidates) {
+            const size = nominal_key(candidate.row.nominal_mm);
+            if (!by_size.has(size)) by_size.set(size, candidate);
+        }
+        const known = [...by_size.keys()].sort((a, b) => a - b);
+        const find_match = size => {
+            let low = 0, high = known.length;
+            while (low < high) {
+                const mid = Math.floor((low + high) / 2);
+                if (known[mid] < size) low = mid + 1;
+                else high = mid;
+            }
+            const nearest = [known[low], known[low - 1]]
+                .filter(candidate => Math.abs(candidate - size) <= direct_match_tolerance)
+                .sort((a, b) => Math.abs(a - size) - Math.abs(b - size))[0];
+            return by_size.get(nearest);
+        };
+        const rows = new Map((doc[field] || []).map(row => [nominal_key(row.nominal_mm), row]));
+        let changed = false;
+        for (const size of sizes) {
+            const nominal = nominal_key(size);
+            const match = find_match(nominal);
+            const existing = rows.get(nominal);
+            if (existing?.master_components) continue;
+            if (!match && existing) continue;
+            const values = match
+                ? { ...match.row, nominal_mm: size, master_components: JSON.stringify([match.source]) }
+                : { nominal_mm: size };
+            if (existing) await frappe.model.set_value(existing.doctype, existing.name, values);
+            else frm.add_child(field, values);
+            changed = true;
+            if (!current()) return;
+        }
+        if (changed) refresh();
+        const missing = (doc[field] || []).filter(row => !row.master_components).length;
+        if (missing) frappe.show_alert({ message: __("{0} nominal sizes still need a master selection on Axis {1}.",
+            [missing, axis]), indicator: "orange" });
+        return;
+    }
+    async function choose_sources(size) {
+        const row = reading_for(size);
+        const chosen = JSON.parse(row?.master_components || "[]");
+        const squareness = is_squareness(setup);
+        const eligible = candidates.filter(item => {
+            const difference = nominal_key(item.row.nominal_mm) - nominal_key(size);
+            return (squareness ? Math.abs(difference) : difference) <= direct_match_tolerance;
+        });
+        if (!eligible.length) return frappe.msgprint(__("No assigned Master has a matching reading or usable component."));
+        const suggestions = squareness ? [] : await frappe.xcall("osduo_calibration.nominal_sources.suggest_nominal_stacks",
+            { nominal: size, sizes: JSON.stringify(eligible.map(item => item.source[1])) });
+        if (!current() || reading_for(size) !== row) return;
+        const unit = setup.unit_system === "Inches" ? "in" : "mm";
+        const fields = [{
+            fieldname: "components", fieldtype: "MultiCheck", label: __("Master Readings"), columns: 2,
+            sort_options: false,
+            options: eligible.map(({ row: candidate, source }, index) => ({
+                label: `${frappe.utils.escape_html(source[0])} · ${source[1]} · ${candidate.self_error_length} ${unit}`,
+                value: String(index),
+                checked: chosen.some(([name, nominal]) => name === source[0] && nominal_key(nominal) === nominal_key(source[1])),
+            })),
+            description: squareness ? __("Select one master reading at this height.")
+                : __("Select one exact match or multiple physical sizes that add up to this nominal size."),
+        }];
+        if (suggestions.length) {
+            fields.unshift({
+                fieldname: "suggestion", fieldtype: "Select", label: __("Suggested Valid Stacks"),
+                options: ["", ...suggestions.map((stack, i) => ({
+                    value: String(i), label: stack.map(index => {
+                        const [name, nominal] = eligible[index].source;
+                        return `${name}: ${nominal}`;
+                    }).join(" + "),
+                }))],
+                onchange() {
+                    const stack = suggestions[this.get_value()];
+                    if (!stack) return;
+                    const checks = dialog.fields_dict.components;
+                    checks.selected_options = stack.map(String);
+                    checks.select_options(checks.selected_options);
+                },
+            });
+        }
+        const dialog = new frappe.ui.Dialog({
+            title: __("Select Master Readings for {0}", [size]),
+            fields,
+            primary_action_label: __("Use Selection"),
+            async primary_action({ components }) {
+                if (!current() || reading_for(size) !== row) return dialog.hide();
+                if (!components?.length || (squareness && components.length !== 1)) {
+                    return frappe.msgprint(__("Select a valid set of master readings."));
+                }
+                const entries = [...components].sort((a, b) => Number(a) - Number(b)).map(index => eligible[index].source);
+                const sources = JSON.stringify(entries);
+                if (row && JSON.stringify(chosen) !== sources && [row.series_1, row.series_2, row.series_3]
+                    .some(value => value != null && value !== "")) {
+                    return frappe.msgprint(__("Clear the measured series before changing the master sources for this reading."));
+                }
+                const reference = await frappe.xcall("osduo_calibration.nominal_sources.preview_nominal_source",
+                    { nominal: size, sources, unit_system: setup.unit_system || "Metric" });
+                if (!current() || reading_for(size) !== row) return dialog.hide();
+                const values = { ...reference, master_components: sources };
+                if (row) await frappe.model.set_value(row.doctype, row.name, values);
+                else frm.add_child(field, values);
+                refresh();
+                dialog.hide();
+            },
+        });
+        dialog.show();
+    }
+    if (typeof choose === "string") return choose_sources(choose);
+    const size_dialog = new frappe.ui.Dialog({
+        title: __("Choose Nominal Size for Axis {0}", [axis]),
+        fields: [{ fieldname: "size", fieldtype: "Select", label: __("Nominal Size"), reqd: 1,
+            options: sizes, default: sizes.find(size => !reading_for(size)?.master_components) || sizes[0] }],
+        primary_action_label: __("Choose Sources"),
+        primary_action({ size }) {
+            size_dialog.hide();
+            if (current()) return choose_sources(size);
+        },
+    });
+    size_dialog.show();
 }
 
 function set_due_date_default(frm, initializing = false) {
@@ -343,7 +528,7 @@ frappe.ui.form.on("Calibration Result", {
         const masterName = setup?.calibration_master || null;
         const isDraft = () => frm.doc.docstatus === 0 && (frm.doc.workflow_state || "Draft") === "Draft";
         if (!setup || !isDraft()) return;
-        if (![1, 2].includes(axis) || axis > frm.doc.measuring_axes || axis_setup(frm, axis) !== setup) {
+        if (!reading_field(axis) || axis > frm.doc.measuring_axes || axis_setup(frm, axis) !== setup) {
             return frappe.msgprint(__("Select a valid axis number before loading master readings."));
         }
         const selections = frm._axis_master_selections ||= new WeakMap();
@@ -355,7 +540,18 @@ frappe.ui.form.on("Calibration Result", {
             await frappe.model.set_value(cdt, cdn, "calibration_master", previous);
             return frappe.msgprint(__("Select each Calibration Master only once per axis."));
         }
-        const field = axis === 2 ? "axis_2_readings" : "readings";
+        const field = reading_field(axis);
+        if (frm.doc.nominal_plan) {
+            const in_use = previous && (frm.doc[field] || []).some(row =>
+                JSON.parse(row.master_components || "[]").some(entry => entry[0] === previous));
+            if (in_use) {
+                await frappe.model.set_value(cdt, cdn, "calibration_master", previous);
+                return frappe.msgprint(__("Clear the readings that use this Master before changing it."));
+            }
+            selections.set(setup, masterName);
+            if (masterName) return load_nominal_axis(frm, axis, false);
+            return;
+        }
         const primaryReadings = () => (frm.doc[field] || []).filter(row =>
             !row.source_calibration_master || row.source_calibration_master === previous);
         const hasReadings = () => Boolean(primaryReadings().length);
@@ -382,8 +578,8 @@ frappe.ui.form.on("Calibration Result", {
         let master;
         try {
             ({ message: master } = await frappe.call({
-                method: "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings",
-                args: { master_name: masterName, unit_system: setup.unit_system || "Metric" },
+                method: read_master_method,
+                args: { master_name: masterName, unit_system: setup.unit_system || "Metric", include_legacy: true },
             }));
         } catch (error) {
             if (current()) await frappe.model.set_value(cdt, cdn, "calibration_master", previous);
@@ -421,15 +617,16 @@ frappe.ui.form.on("Calibration Axis Master", {
         const duplicate = () => setup.calibration_master === masterName || doc.additional_masters.some(row =>
             row !== assignment && Number(row.axis_number) === axis && row.calibration_master === masterName);
         if (duplicate()) return frappe.msgprint(__("Select each Calibration Master only once per axis."));
-        const field = axis === 2 ? "axis_2_readings" : "readings";
+        if (doc.nominal_plan) return load_nominal_axis(frm, axis, false);
+        const field = reading_field(axis);
         const loaded = () => (doc[field] || []).some(row => row.source_calibration_master === masterName);
         if (loaded()) return frappe.msgprint(__("Clear this Master's readings on Axis {0} before reloading them.", [axis]));
         const requests = frm._extra_master_requests ||= new WeakMap();
         const token = {};
         requests.set(assignment, token);
         const { message: master } = await frappe.call({
-            method: "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings",
-            args: { master_name: masterName, unit_system: setup.unit_system || "Metric" },
+            method: read_master_method,
+            args: { master_name: masterName, unit_system: setup.unit_system || "Metric", include_legacy: true },
         });
         if (frm.doc !== doc || !draft() || !doc.additional_masters.includes(assignment)
             || axis_setup(frm, axis) !== setup || Number(assignment.axis_number) !== axis
@@ -447,6 +644,10 @@ frappe.ui.form.on("Calibration Axis Master", {
 });
 
 frappe.ui.form.on("Calibration Reading", {
+    select_combination(frm, cdt, cdn) {
+        const row = locals[cdt]?.[cdn];
+        if (row?.nominal_mm) return load_nominal_axis(frm, reading_axis(row.parentfield), String(row.nominal_mm));
+    },
     form_render(frm, cdt, cdn) {
         const row = locals[cdt]?.[cdn];
         const gridRow = row && frm.get_field(row.parentfield)?.grid?.grid_rows_by_docname?.[cdn];
@@ -461,14 +662,13 @@ frappe.ui.form.on("Calibration Reading", {
     series_1: preview_reading,
     series_2: preview_reading,
     series_3: preview_reading,
-    readings_remove: frm => preview_axis_summary(frm, 1),
-    axis_2_readings_remove: frm => preview_axis_summary(frm, 2),
+    ...Object.fromEntries(reading_fields.map(field => [`${field}_remove`, frm => preview_axis_summary(frm, reading_axis(field))])),
 });
 
 function preview_reading(frm, cdt, cdn) {
     const row = locals[cdt]?.[cdn];
     if (!row || frm.doc.docstatus !== 0) return;
-    const axis = row.parentfield === "axis_2_readings" ? 2 : 1;
+    const axis = reading_axis(row.parentfield);
     return Promise.all([update_reading_preview(frm, row, axis), preview_axis_summary(frm, axis)]);
 }
 
@@ -490,7 +690,7 @@ function uses_length_series(doc) {
 }
 
 function reading_headings(frm, field) {
-    const setup = axis_setup(frm, field === "axis_2_readings" ? 2 : 1);
+    const setup = axis_setup(frm, reading_axis(field));
     const squareness = is_squareness(setup);
     const inches = setup?.unit_system === "Inches";
     const lengthUnit = inches ? "in" : "mm";
@@ -503,7 +703,7 @@ function reading_headings(frm, field) {
 }
 
 function update_reading_headings(frm, field) {
-    if (!["readings", "axis_2_readings"].includes(field)) return;
+    if (!reading_axis(field)) return;
     const grid = frm.get_field(field)?.grid;
     if (!grid?.wrapper) return;
     const { positionLabel, seriesLabel, note } = reading_headings(frm, field);
@@ -565,14 +765,14 @@ function update_reading_preview(frm, row, axis) {
 function preview_axis_summary(frm, axis) {
     const setup = axis_setup(frm, axis);
     if (!setup || frm.doc.docstatus !== 0) return;
-    const rows = (axis === 2 ? frm.doc.axis_2_readings : frm.doc.readings) || [];
+    const rows = frm.doc[reading_field(axis)] || [];
     const deviations = rows.map(row => reading_preview(row, setup, uses_length_series(frm.doc)).deviation_length)
         .filter(value => value != null)
         .map(value => value * error_unit_factor(setup));
     const scale = 10 ** error_precision(setup);
     const round = value => Math.sign(value) * Math.round(Math.abs(value) * scale + 1e-8) / scale;
-    const min = deviations.length ? round(Math.min(...deviations)) : null;
-    const max = deviations.length ? round(Math.max(...deviations)) : null;
+    const min = deviations.length ? round(deviations.reduce((a, b) => Math.min(a, b))) : null;
+    const max = deviations.length ? round(deviations.reduce((a, b) => Math.max(a, b))) : null;
     return frappe.model.set_value(setup.doctype, setup.name, {
         minimum_um: min,
         maximum_um: max,
@@ -604,7 +804,7 @@ function format_deviation(value) {
 function format_readings(frm) {
     const current = frm.doc.docstatus === 0 || frm.doc.report_precision_v2;
     const errorDisplayV2 = frm.doc.docstatus === 0 || frm.doc.error_display_precision_v2;
-    for (const field of ["readings", "axis_2_readings", "results"]) {
+    for (const field of [...reading_fields, "results"]) {
         const grid = frm.get_field(field)?.grid;
         const isResult = field === "results";
         if (!grid) continue;
@@ -623,9 +823,7 @@ function format_readings(frm) {
             }
         };
         if (!isResult) {
-            const axis = field === "axis_2_readings" ? 2 : 1;
-            const getResult = row => axis_setup(frm, row?.parentfield === "axis_2_readings" ? 2
-                : row?.parentfield === "readings" ? 1 : axis)
+            const getResult = row => axis_setup(frm, reading_axis(row?.parentfield) || reading_axis(field))
                 || (frm.doc.results || []).find(result => result.measurement_group === row?.measurement_group);
             const isNumber = value => value != null && String(value).trim() && Number.isFinite(Number(value));
             const microunit = setup => setup?.unit_system === "Inches" ? "µin" : "µm";
@@ -649,7 +847,7 @@ function format_readings(frm) {
         const columns = isResult ? ["minimum_um", "maximum_um", "span_um"] : ["average_mm"];
         for (const column of columns) {
             setFormatter(column, (value, df, options, row) => {
-                const axisNo = row?.parentfield === "axis_2_readings" ? 2 : 1;
+                const axisNo = reading_axis(row?.parentfield) || reading_axis(field);
                 const result = isResult ? row : axis_setup(frm, axisNo);
                 if (column === "average_mm" && is_squareness(result) && !uses_length_series(frm.doc)) return "";
                 const precision = isResult

@@ -38,9 +38,8 @@
   },
   {
    "fieldname": "series_1",
-   "label": "Series 1",
-   "fieldtype": "Data",
-    "reqd": 1,
+     "label": "Series 1",
+     "fieldtype": "Data",
     "in_list_view": 1,
     "columns": 1,
     "description": "Required. Enter measurements in mm or in on new certificates. For Squareness, leave Series 2 and 3 blank."
@@ -68,12 +67,16 @@
    "options": "Calibration Master",
    "read_only": 1
   },
-  {
-   "fieldname": "combination",
+   {
+    "fieldname": "combination",
    "label": "Combination",
    "fieldtype": "Small Text",
    "read_only": 1
-  },
+   },
+   {"fieldname": "master_components", "label": "Master Component Sources", "fieldtype": "Long Text",
+    "hidden": 1, "read_only": 1, "print_hide": 1},
+   {"fieldname": "select_combination", "label": "Select Combination", "fieldtype": "Button", "print_hide": 1,
+    "depends_on": "eval:!!parent.nominal_plan && parent.docstatus === 0 && (parent.workflow_state || 'Draft') === 'Draft'"},
   {
     "fieldname": "average_mm",
     "label": "Average",
@@ -110,7 +113,9 @@
   "series_2",
   "series_3",
   "source_calibration_master",
-  "combination",
+   "combination",
+   "master_components",
+   "select_combination",
   "average_mm",
   "deviation_length",
   "deviation_um"

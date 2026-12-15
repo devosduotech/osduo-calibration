@@ -136,7 +136,8 @@ uses the built-in layout. Then enable the sticker override, check for one
    Range, Least Count, Thermal Expansion Coefficient, MPE Constant and optional
    MPE Divisor in the rows, not in the Model header. Try Metric
    and Inches on different rows and verify a row-count mismatch or duplicate
-   axis number is rejected. Check that newly created catalog records have
+    axis number is rejected. Enter required points on each axis's **Nominal Sizes**
+    table, including a Length point that requires stacking. Check that newly created catalog records have
    the default series IDs listed in the [README](../README.md#set-up-the-calibration-catalogs).
    Prepare two Calibration Masters with
    appropriate test values, one Metric and one Inches. Add nominal sizes and
@@ -145,8 +146,8 @@ uses the built-in layout. Then enable the sticker override, check for one
    retains its original mm or inch value. Set a certificate number,
    calibration date, and next due date covering both today and the test's
    calibration date. Check **Enabled & Usable for Calibration** with a due date
-   of today, a past date, and no date. Add a combination row using two distinct
-   direct sizes; verify the two sums and that a duplicate nominal size is rejected.
+    of today, a past date, and no date. Verify only direct physical sizes can be
+    entered and a duplicate nominal size is rejected.
    Verify a populated master's unit system cannot change while its saved rows remain.
 3. As the engineer,
    select a **Customer Instrument** created by the manager for the chosen Model,
@@ -171,18 +172,21 @@ uses the built-in layout. Then enable the sticker override, check for one
    Calibration Master for each numbered axis. Click **Add Calibration Master**
    below the Model-controlled results table and verify it opens a row in
    **Additional Calibration Masters**, not another result row. Choose a
-   different Master for the same axis and click **Load Readings**. Confirm both sets of readings remain, each
-   identifies its source, and the summary combines them. Reject a duplicate
-   assignment and removing a Master with readings still attached to it.
+    different Master for the same axis and click **Load Readings**. Confirm
+    direct matches fill previously unresolved points without changing existing
+    sources. On a Length row, use **Select Combination** to pick a suggested
+    stack or manually select blocks from both Masters. Verify the signed sum,
+    source IDs, and rejection of an invalid total or duplicate assignment.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
-   Select a usable Calibration Master and verify the empty axis fills
-   automatically, including any combination labels. Confirm expired masters
+    Verify the Model populates the nominal rows before assigning Masters.
+    Confirm expired Masters
    are unavailable and switching a master with existing readings or selecting
    one with mismatched units is rejected. Verify Nominal Size and Self Error
    cannot be edited but measured series can. On both axes, confirm Self Error
-   displays two decimals in the appropriate error unit. Try saving a reading
-   without Series 1 and confirm it is rejected. For a Length axis, enter only
+    displays two decimals in the appropriate error unit. Save an incomplete
+    Draft and verify it cannot enter Pending Approval until all planned points are
+    resolved and have Series 1. For a Length axis, enter only
    Series 1, then try with two supplied series; both should be eligible for
    approval, with the average based on the supplied values. For Squareness,
    put different heights and signed corrections on the Master. Load the

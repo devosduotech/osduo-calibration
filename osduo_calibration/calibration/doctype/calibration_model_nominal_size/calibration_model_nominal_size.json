@@ -1,0 +1,12 @@
+{
+ "doctype": "DocType",
+ "name": "Calibration Model Nominal Size",
+ "module": "Calibration",
+ "engine": "InnoDB",
+ "istable": 1,
+ "editable_grid": 1,
+ "fields": [
+  {"fieldname": "nominal_size", "label": "Nominal Size", "fieldtype": "Data", "reqd": 1, "in_list_view": 1}
+ ],
+ "permissions": []
+}

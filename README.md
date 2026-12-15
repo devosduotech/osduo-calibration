@@ -56,9 +56,10 @@ blank for a fixed limit, or set it for `constant + L / divisor`, where `L`
 is the nominal position in mm or in. For example, enter `2` and `300`
 for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
 Frontal Squareness require a constant before approval. A Model
-needs a Brand and one or two supported axes to be selected on a new certificate.
-For a two-axis certificate, set **Measuring Axes** to `2` and configure two
-rows numbered `1` and `2`. Each row needs **Metric** or **Inches** and an enabled
+needs a Brand and one to six configured axes to be selected on a new certificate.
+Add one configuration row per numbered axis, then list each required measurement
+point in that axis's **Nominal Sizes** table, in the axis length unit.
+Each configuration row needs **Metric** or **Inches** and an enabled
 **Measurement Group**. The supplied groups are **Height**, **Frontal Squareness**,
 **X Axis**, and **Z Axis**. To use a custom label such as External or Depth,
 create it in **Measurement Groups** and select its calculation method. Use
@@ -71,13 +72,10 @@ axis setup and A4 axis sections, not in the Instrument header.
 
 On a **Calibration Master**, **Enabled & Usable for Calibration** is read-only
 and checked when **Next Due Date** is today or later. A past or missing due
-date makes the master unavailable for certificates. To enter a combination,
-first enter the direct nominal sizes and signed self-errors. Add a row, check
-**Is Combination**, open the row, and use **Select Components** to choose at
-least two distinct direct readings. On save, the app sums the nominal sizes
-and signed self-errors. For example, `50 + 100` gives a nominal size of `150`.
-Use combinations only where the approved procedure permits signed addition.
-Each nominal size must be unique within the master, whether direct or combined.
+date makes the master unavailable for certificates. Enter only the physical
+Master's nominal sizes and signed self-errors in mm or in; the calculated
+display shows µm or µin. Each nominal size must be unique within the Master.
+Select combinations on the certificate, not in the Master catalog.
 
 ## Issue a certificate
 
@@ -145,40 +143,41 @@ Each nominal size must be unique within the master, whether direct or combined.
    axis, click **Add Calibration Master** below **Measurement Axes, Reference
    and Results**, or **Add Row** in **Additional Calibration Masters**. Set the same axis
    number, select another Master, open the row, and click **Load Readings**.
-   Each loaded reading retains its source; all readings on the axis contribute
+   The app fills unresolved Model points that match a direct size on an assigned Master
+   within `0.000001` mm or in; it never overwrites an existing selection. On a
+   Length axis, open a reading and click **Select Combination** to override the
+   automatic source or resolve a missing size. Choose a suggested stack of two
+   or three blocks, or manually select the physical blocks used from the assigned
+   Masters. The sizes must add up exactly to the Model point. The app adds
+   their signed self-errors. Squareness only accepts a direct Master height.
+   Use stacks only when the approved procedure permits signed addition.
+   Each reading retains its source blocks and revisions; all readings on the axis contribute
    to one result summary. The issued PDF lists each Master in the traceability
    section. The readings tables do not repeat a Master column; the source
    remains recorded on each loaded reading in Desk.
    The Model supplies the read-only MPE Constant and Divisor for each axis.
    Updating the Model does not replace limits already saved on a certificate.
-   Switching models replaces both axes' setup and resets the calibration
+   Switching models replaces the axis setup and resets the calibration
    ranges and axis-specific lab inputs. If readings exist, confirm before
    they are cleared. Cancelling keeps the prior model and readings.
-4. Enter measured values in **Axis 1 Readings**, and in **Axis 2 Readings**
-   if the device has two axes. Nominal Size, Self Error, and Combination are
+4. Enter measured values in each configured **Axis Readings** table. New certificates
+   snapshot the Model's nominal rows. Nominal Size, Self Error, and Combination are
    read-only on the certificate. Desk displays Self Error in µm (Metric) or
-   µin (Inches) to two decimals. On the Calibration Master, edit **Self Error
-   Input** in mm or inches as before; the converted display does not change
-   the stored input or the calculation. Enter **Series 1** on each loaded
-   reading before saving. On new certificates, enter Series 1 in mm for Metric
+   µin (Inches) to two decimals. On the Calibration Master, edit **Self Error**
+   in mm or inches; the converted display does not change
+   the stored input or the calculation. On new certificates, enter Series 1 in mm for Metric
    or inches for Inches, including Squareness axes. **Series 2** and
    **Series 3** are optional for Length and stay blank for Squareness. In the Master,
-   use **Nominal Size / Height** to enter each distinct measurement height with
+   use **Nominal Size** to enter each distinct measurement height with
    its own signed Self Error. The Squareness grid shows **Height** instead of
    Nominal Size; the zero nominal is stated in a note. The PDF uses
    **Nominal Height**, the same Series and Average columns as other axes, and
-   no Combination column. Saved
-    readings are never converted automatically. Selecting a **Calibration
-    Master** fills an empty axis automatically when the units match and the
-    master has valid traceability and usable dates. It copies nominal sizes,
-    signed self-errors, and combination labels, but not measured series.
-    Existing readings are never overwritten. Clear readings from a Master
-    before removing or replacing that assignment. To reload an additional
-    Master, remove only its readings and use **Load Readings** again. In the
-   master catalog itself, clear saved master readings before
-   changing their unit system; the app never converts stored readings
-   automatically. You can save a Draft before loading readings; after loading
-   them, enter Series 1 on every row. Approval still requires a reading on each axis.
+   no Combination column. Saved readings are never converted automatically.
+   Clear readings sourced from a Master, including stacks that use it, before
+   removing or replacing that assignment. In the Master catalog, clear saved
+   Master readings before changing the unit system. Drafts can contain
+   unresolved or unmeasured points. Approval requires a source and Series 1
+   for every planned point on each axis.
 5. Average and deviation update while you enter readings and are recalculated
    on save. Before **Submit for Approval** and again at **Approve & Issue**,
    every assigned Master must have a certificate number, calibration date, and
@@ -222,6 +221,12 @@ Each nominal size must be unique within the master, whether direct or combined.
    fails, the whole transaction fails.
 
 ## Moving an existing site to Phase 1
+
+- Add nominal sizes to each axis on the Device Model before opening new
+  certificates. Draft or Pending Approval certificates with saved legacy
+  readings can finish under their original rules, and issued/cancelled
+  certificates are unchanged. Previously saved Master combinations are kept
+  internally for legacy readings and are no longer offered to new certificates.
 
 - Existing Calibration Procedures remain Draft after migration; their text is
   carried into the rich-text editor without automatic approval. Review and

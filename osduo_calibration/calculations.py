@@ -8,6 +8,8 @@ GROUPS = (HEIGHT, SQUARENESS, *AXES)
 LENGTH_METHOD = "Length"
 SQUARENESS_METHOD = "Squareness"
 METHODS = (LENGTH_METHOD, SQUARENESS_METHOD)
+MAX_AXES = 6
+READINGS_BY_AXIS = {axis: "readings" if axis == 1 else f"axis_{axis}_readings" for axis in range(1, MAX_AXES + 1)}
 METRIC = "Metric"
 INCHES = "Inches"
 # Older certificates have no Unit System and were always measured in metric.
@@ -27,6 +29,10 @@ def decimal_value(value, label, places=8):
             f"{label} must be a finite number with up to {places} decimal places and a magnitude of at most 1,000,000."
         ) from None
     return number
+
+
+def decimal_text(number):
+    return format(number.normalize(), "f") if number else "0"
 
 
 def reading_values(row, group, unit_system=METRIC, *, optional_series=False, squareness_length_input=False):
