@@ -23,7 +23,7 @@ from osduo_calibration.calculations import (
     calculation_method, decimal_text, decimal_value,
     error_precision, mpe_values, report_precision,
 )
-from osduo_calibration.repeatability import repeatability_statistics
+from osduo_calibration.repeatability import METHOD_LABELS, TWO_SIGMA, repeatability_result
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR, BOLD = CERTIFICATE_FONTS = ("Inter-Regular", "Inter-Bold")
@@ -438,14 +438,17 @@ def repeatability_report_data(doc, result):
     if not samples:
         return None
     length_unit, error_unit, factor = UNITS[result.unit_system or METRIC]
+    # The Model allows one method across all axes. Older snapshots predate the
+    # selector and report the original primary method, R (2s).
+    method = samples[0][0].get("method", TWO_SIGMA)
     summary_rows = []
     measurements = []
     count = max(position["count"] for position, _ in samples)
     for index, (position, values) in enumerate(samples, 1):
         reference = position["reference_position"]
-        repeatability, spread = repeatability_statistics(values)
+        repeatability = repeatability_result(values, method)
         limit = fixed(position["rmpe"], 2)
-        summary_rows.append([reference, len(values), fixed(repeatability * factor, 2), fixed(spread * factor, 2), limit])
+        summary_rows.append([reference, len(values), fixed(repeatability * factor, 2), limit])
         measurements.append([index, reference, *map(decimal_text, values), *([""] * (count - len(values))), limit])
     measurement_headers = ["No.", "Nominal Position", *(f"Reading {i}" for i in range(1, count + 1)), "RMPE"]
     # Keep longer studies readable on A4. Repeat the position and limit in each
@@ -461,8 +464,8 @@ def repeatability_report_data(doc, result):
     position_label = "Corrected positions" if calculation_method(result) == LENGTH_METHOD else "Nominal heights"
     return {
         "measurement_caption": f"{position_label} and readings in {length_unit}. RMPE in {error_unit}.",
-        "summary_headers": [f"Position ({length_unit})", "Readings", f"Repeatability R (2s) ({error_unit})",
-                            f"Range (Max − Min) ({error_unit})", f"RMPE ({error_unit})"],
+        "summary_headers": [f"Position ({length_unit})", "Readings", f"{METHOD_LABELS[method]} ({error_unit})",
+                            f"RMPE ({error_unit})"],
         "summary_rows": summary_rows,
         "measurement_tables": measurement_tables,
         # Installed copies of earlier starter formats still use these keys.

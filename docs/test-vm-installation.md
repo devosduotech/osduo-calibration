@@ -266,8 +266,13 @@ uses the built-in layout. Then enable the sticker override, check for one
       distinct axis colors, position line styles, and axis/group/position
       legend. Confirm the plotted readings are centered at each
      position's mean, mixed axes share a µm chart scale, and unconfigured
-     certificates have no study pages or chart. The example prints R **3.46 µm**, range
-    **3.00 µm**, and the saved RMPE with no pass/fail result. Check that unitless numeric
+      certificates have no study pages or chart. With **Use Range** unchecked,
+      the example prints R **3.46 µm** and no Range result. Check **Use Range**
+      at all enabled Model positions, set the RMPE for Range, and issue a
+      new certificate: it should print Range **3.00 µm** and no R (2s) result.
+      Verify mixed Model settings are rejected, neither field can be overridden
+      on the certificate, and changing the Model does not switch the method or
+      RMPE on a saved certificate. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, the **Combination** heading fits on one line, and
    the Model's axis thermal expansion value and unit print on the same line.

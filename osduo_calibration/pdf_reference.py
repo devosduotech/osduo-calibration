@@ -293,7 +293,7 @@ def render_certificate(doc, verification_url):
             introduction = [
                 band(f"Repeatability Study · {axis_label(result)}"), Spacer(1, 8),
                 band("Repeatability measurement summary"),
-                grid(study["summary_headers"], study["summary_rows"], [WIDTH / 5] * 5, center_values=True),
+                grid(study["summary_headers"], study["summary_rows"], [WIDTH / 4] * 4, center_values=True),
                 Spacer(1, 8),
             ]
             if result.axis_number == chart_axis:

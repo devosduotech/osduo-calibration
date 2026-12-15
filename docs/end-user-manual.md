@@ -269,7 +269,11 @@ replaces the axis setup and readings on all axes.
 1. A manager enables **Repeatability** in the Model's nominal-size tables for
    up to three positions on each studied axis. Enter the fixed **RMPE** in the
    axis error unit (µm or µin) and the trial count (default 10; minimum 3,
-   maximum 1,000 per position).
+   maximum 1,000 per position). Leave **Use Range** unchecked for **R (2s)**,
+   or check it for **Range (Max − Min)**. Use the same setting for every
+   enabled position on the Model, even across axes. Enter each position's
+   RMPE for that method on the Model. Both settings are read-only on the
+   certificate.
 2. Select the Model on a new certificate. In **Repeatability Study**, each
    studied axis has a **Repeatability Readings** table. Enter the raw mm or in
    values across the row for each nominal position. A three-reading study uses:
@@ -284,9 +288,11 @@ replaces the axis setup and readings on all axes.
    but must finish every planned trial before submitting for approval.
 3. On the A4 PDF, each studied axis starts a separate page with a heading, a
    measurement summary, and a row-per-position readings table. Longer studies
-   wrap the reading columns into blocks. The summary shows **Repeatability R (2s)** and
-   **Range (Max − Min)**. For `50`, `50`, and `50.003 mm`, R is **3.46 µm**
-   and Range is **3.00 µm**. A single **Repeatability Chart – All Studied Axes**
+   wrap the reading columns into blocks. The summary shows only the method
+   saved on the certificate and its fixed RMPE. For `50`, `50`, and
+   `50.003 mm`, it shows **3.46 µm** with **R (2s)** or **3.00 µm** with
+   **Range (Max − Min)**, never both. Earlier certificates without a saved
+   method show **R (2s)**. A single **Repeatability Chart – All Studied Axes**
    appears between the summary and readings on the first studied axis's page.
    It compares readings after subtracting each position's mean. The legend
    lists the axis, measurement group, and the position shown in the readings table.
