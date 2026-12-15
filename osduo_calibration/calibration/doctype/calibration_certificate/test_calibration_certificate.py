@@ -13,6 +13,8 @@ from erpnext.accounts.utils import get_fiscal_years
 from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 
 from osduo_calibration.api import download_pdf
+from osduo_calibration.calculations import READINGS_BY_AXIS
+from osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate import CalibrationCertificate
 from osduo_calibration.install import WORKFLOW
 from osduo_calibration.pdf import DeviationPlot, certificate_pdf, qr_widget, sticker_pdf
 from osduo_calibration.workflow import (
@@ -92,6 +94,11 @@ class TestCalibrationCertificate(IntegrationTestCase):
         frappe.set_user("Administrator")
         self.addCleanup(frappe.set_user, "Administrator")
         self.order = self.make_order()
+        # Historical fixtures exercise certificates without a Model nominal plan.
+        # Stub only plan initialization; the nominal-plan tests use the real path.
+        self.legacy_fixture = patch.object(CalibrationCertificate, "read_model_nominal_plan", return_value=None)
+        self.legacy_fixture.start()
+        self.addCleanup(self.legacy_fixture.stop)
 
     @staticmethod
     def make_company(name, abbreviation):
@@ -246,7 +253,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
             elif field.fieldtype == "Table":
                 self.assertEqual(columns, 1, field.fieldname)
                 tables.add(field.fieldname)
-        self.assertEqual(tables, {"readings", "axis_2_readings", "results", "additional_masters", "traceability"})
+        self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability"})
         axes_meta = frappe.get_meta("Calibration Result")
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
@@ -1498,7 +1505,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         next_master = frappe.get_doc(doctype=master.doctype, master_name=frappe.generate_hash(length=12)).insert()
         self.assertGreater(int(next_master.name.rsplit("-", 1)[1]), int(master.name.rsplit("-", 1)[1]))
 
-    def test_master_combinations_sum_direct_values_and_load_with_labels(self):
+    def test_existing_master_combinations_are_only_available_to_legacy_certificates(self):
         from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
 
         frappe.set_user(self.manager)
@@ -1506,26 +1513,21 @@ class TestCalibrationCertificate(IntegrationTestCase):
             doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
             certificate_number="COMBINATIONS", calibration_date=add_days(nowdate(), -1), next_due_date=nowdate(),
             readings=[
-                dict(is_combination=1, component_sizes='["100.000", "50"]'),
                 dict(nominal_size="50.0", self_error="-0.00000000000003"),
                 dict(nominal_size="100", self_error="0.00000000000005"),
                 dict(nominal_size="200", self_error="-0.001"),
                 dict(nominal_size="500", self_error="0.0002"),
-                dict(is_combination=1, component_sizes='["500", "50", "200"]'),
             ],
-        ).insert().reload()
-        self.assertEqual(
-            (master.readings[0].nominal_size, master.readings[0].self_error, master.readings[0].combination),
-            ("150", "0.00000000000002", "50 + 100"),
-        )
-        self.assertEqual(master.readings[-1].nominal_size, "750")
-        self.assertEqual(master.readings[-1].combination, "50 + 200 + 500")
-        master.readings[2].self_error = "0.002"
+        ).insert()
+        master.db_set("legacy_combinations", '[["50", "100"], ["50", "200", "500"]]')
+        master.reload().readings[1].self_error = "0.002"
         master.save().reload()
         frappe.set_user(self.engineer)
-        template = get_axis_readings(master.name, "Metric")
+        self.assertEqual([row["nominal_mm"] for row in get_axis_readings(master.name, "Metric")["readings"]],
+                         ["50", "100", "200", "500"])
+        template = get_axis_readings(master.name, "Metric", include_legacy=True)
         self.assertEqual(template["certificate_number"], "COMBINATIONS")
-        self.assertEqual(template["readings"][0], dict(
+        self.assertEqual(template["readings"][4], dict(
             nominal_mm="150", self_error_length="0.00199999999997", combination="50 + 100",
             source_calibration_master=master.name,
         ))
@@ -1535,19 +1537,90 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             get_axis_readings(master.name, "Metric")
 
-    def test_master_rejects_duplicate_nominals_and_non_direct_components(self):
-        direct = [dict(nominal_size=str(size), self_error="0") for size in (50, 100, 150)]
-        for extra, message in (
-            (dict(nominal_size="050.00", self_error="0"), "Nominal size 50 is duplicated"),
-            (dict(is_combination=1, component_sizes='["50","100"]'), "Nominal size 150 is duplicated"),
-            (dict(is_combination=1, component_sizes='["50","500"]'), "only existing direct"),
-            (dict(is_combination=1, component_sizes='["50","50.0"]'), "two distinct direct readings"),
-        ):
-            with self.subTest(extra=extra), self.assertRaisesRegex(frappe.ValidationError, message):
-                frappe.get_doc(
-                    doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
-                    readings=[*direct, extra],
-                ).insert()
+    def test_master_rejects_duplicate_nominals(self):
+        with self.assertRaisesRegex(frappe.ValidationError, "Nominal size 50 is duplicated"):
+            frappe.get_doc(
+                doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+                readings=[{"nominal_size": size, "self_error": "0"} for size in ("50", "050.00")],
+            ).insert()
+
+    def test_model_nominal_plan_requires_points_and_keeps_existing_draft_readings(self):
+        frappe.set_user(self.engineer)
+        existing = self.make_certificate().insert()
+        self.legacy_fixture.stop()
+        self.assertFalse(existing.reload().nominal_plan)
+        self.action(existing, SEND, self.engineer)
+        self.assertEqual(self.action(existing, ISSUE, self.manager).readings[0].nominal_mm, "10")
+        frappe.set_user(self.engineer)
+        with self.assertRaisesRegex(frappe.ValidationError, "Set nominal sizes on the Device Model"):
+            self.make_certificate(readings=[]).insert()
+
+    def test_model_nominal_sizes_and_cross_master_combinations_on_six_axes(self):
+        from osduo_calibration.nominal_sources import preview_nominal_source, suggest_nominal_stacks
+
+        self.legacy_fixture.stop()
+        axes = [{"measurement_group_link": "Height", "measuring_range": "0–200 mm",
+                 "unit_system": "Metric", "mpe_base_um": "3"}] * 6
+        plan = {f"axis_{axis}_nominal_sizes": [{"nominal_size": "50"}] for axis in range(1, 7)}
+        plan["axis_6_nominal_sizes"].extend([{"nominal_size": "150"}, {"nominal_size": "200"}])
+        model = self.make_model(axes, **plan)
+
+        def make_master(code, rows):
+            return frappe.get_doc(
+                doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+                certificate_number=code, calibration_date=add_days(nowdate(), -1), next_due_date=add_days(nowdate(), 10),
+                readings=[{"nominal_size": size, "self_error": error} for size, error in rows],
+            ).insert()
+
+        first = make_master("PRIMARY", [("50", "-0.0011"), ("150", "0.0050")])
+        second = make_master("ADDITIONAL", [("100", "0.0023")])
+
+        def reading(nominal, *parts):
+            sources = json.dumps([[master.name, size, master.certificate_number, str(master.calibration_date)]
+                                  for master, size in parts])
+            return {**preview_nominal_source(nominal, sources, "Metric"),
+                    "master_components": sources, "series_1": nominal}
+
+        exact = reading("50.000001", (first, "50"))
+        combined = reading("150", (first, "50"), (second, "100"))
+        same_master = reading("200", (first, "50"), (first, "150"))
+        self.assertEqual(combined["combination"], f"{first.name}: 50 + {second.name}: 100")
+        self.assertEqual(combined["self_error_length"], "0.0012")
+        self.assertEqual(suggest_nominal_stacks("700", '["200", "500", "300", "400", "25", "75"]'),
+                         [[0, 1], [2, 3]])
+        self.assertEqual(suggest_nominal_stacks("275", '["25", "50", "200"]'), [[0, 1, 2]])
+        with self.assertRaisesRegex(frappe.ValidationError, "must total"):
+            reading("175", (first, "50"), (second, "100"))
+        with self.assertRaisesRegex(frappe.ValidationError, "only once"):
+            reading("100", (first, "50"), (first, "050.0"))
+
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(
+            device_model=model.name, customer_instrument=instrument.name,
+            results=[{"axis_number": axis, "coverage_factor": "2", "confidence_percent": "95",
+                      "calibration_master": first.name} for axis in range(1, 7)],
+            additional_masters=[{"axis_number": 6, "calibration_master": second.name}],
+            **{field: [{**exact, "nominal_mm": "50"}] for field in READINGS_BY_AXIS.values()},
+        ).insert()
+        self.assertEqual([row.nominal_mm for row in draft.axis_6_readings], ["50", "150", "200"])
+        self.assertEqual(draft.axis_6_readings[1].self_error_length, "0.005")
+        self.assertFalse(draft.axis_6_readings[2].self_error_length)
+        with self.assertRaisesRegex(frappe.ValidationError, "missing Model nominal sizes: 200"):
+            self.action(draft, SEND, self.engineer)
+        draft.reload()
+        draft.axis_6_readings[1].update({**combined, "self_error_length": "0"})
+        with self.assertRaisesRegex(frappe.ValidationError, "self error changed or does not match"):
+            draft.save()
+        draft.reload().axis_6_readings[1].update(combined)
+        draft.axis_6_readings[2].update(same_master)
+        draft.save()
+        self.action(draft, SEND, self.engineer)
+        issued = self.action(draft, ISSUE, self.manager)
+        self.assertEqual(issued.axis_6_readings[1].deviation_um, -1.2)
+        self.assertEqual(issued.additional_masters[0].master_certificate_no_snapshot, "ADDITIONAL")
+        pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        self.assertIn(f"{second.name}: 100", " ".join(pdf.pages[-1].extract_text().split()))
 
     def test_master_unit_cannot_reinterpret_saved_values_and_populated_master_needs_units(self):
         frappe.set_user(self.manager)

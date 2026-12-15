@@ -18,7 +18,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    INCHES, METRIC, SQUARENESS_METHOD, UNITS, calculation_method, error_precision, mpe_values, report_precision,
+    INCHES, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS, calculation_method, error_precision, mpe_values,
+    report_precision,
 )
 
 FONT_DIR = Path(__file__).with_name("fonts")
@@ -281,7 +282,7 @@ def axis_measurement_data(doc, result, current_format, metrology):
         return fixed(row.deviation_um, 2)
 
     if result.axis_number:
-        readings = doc.readings if result.axis_number == 1 else doc.axis_2_readings
+        readings = doc.get(READINGS_BY_AXIS[result.axis_number])
     else:
         readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
     readings = sorted(readings, key=lambda row: float(row.nominal_mm))

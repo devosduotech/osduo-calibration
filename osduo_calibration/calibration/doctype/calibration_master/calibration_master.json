@@ -9,7 +9,7 @@
  "show_title_field_in_link": 1,
  "field_order": ["master_name", "serial_number", "unit_system", "naming_series", "traceability_column",
                  "certificate_number", "calibration_date", "next_due_date", "enabled_for_calibration", "calibrated_by",
-                 "readings_section", "readings"],
+                  "readings_section", "readings", "legacy_combinations"],
  "fields": [
   {"fieldname": "master_name", "label": "Calibration Master", "fieldtype": "Data", "reqd": 1, "unique": 1, "in_list_view": 1},
   {"fieldname": "serial_number", "label": "Serial Number", "fieldtype": "Data"},
@@ -25,7 +25,8 @@
   {"fieldname": "calibrated_by", "label": "Calibrated By", "fieldtype": "Data"},
   {"fieldname": "readings_section", "fieldtype": "Section Break"},
   {"fieldname": "readings", "label": "Master Readings", "fieldtype": "Table", "options": "Calibration Master Reading",
-   "description": "Enter nominal sizes and signed calibrated self-errors in mm (Metric) or in (Inches)."}
+    "description": "Enter nominal sizes and signed calibrated self-errors in mm (Metric) or in (Inches)."},
+   {"fieldname": "legacy_combinations", "fieldtype": "Long Text", "hidden": 1, "read_only": 1, "no_copy": 1}
  ],
  "permissions": [
   {"role": "Calibration Engineer", "read": 1},

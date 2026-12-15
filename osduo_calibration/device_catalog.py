@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
-from osduo_calibration.calculations import UNITS
+from osduo_calibration.calculations import MAX_AXES, UNITS
 from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, read_device_type, read_reference,
 )
@@ -43,9 +43,8 @@ def read_certificate_model(model_name):
     model = frappe.get_doc("Calibration Device Model", model_name)
     model.check_permission("read")
     axes = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
-    if model.measuring_axes not in (1, 2):
-        frappe.throw(_("Certificates support one or two measuring axes. The selected Model has Measuring Axes set to {0}.")
-                     .format(model.measuring_axes or 0))
+    if not 1 <= (model.measuring_axes or 0) <= MAX_AXES:
+        frappe.throw(_("Certificates support between 1 and {0} measuring axes.").format(MAX_AXES))
     if len(axes) != model.measuring_axes:
         frappe.throw(_("The selected Model has Measuring Axes set to {0}, but the number of configuration rows is {1}.")
                      .format(model.measuring_axes, len(axes)))
@@ -80,6 +79,11 @@ def get_certificate_model_setup(model_name: str):
         return None
 
     return {
+        "nominal_sizes": {
+            row.axis_no or row.idx: [
+                point.nominal_size for point in model.get(f"axis_{row.axis_no or row.idx}_nominal_sizes")
+            ] for row in axes
+        },
         "header": {
             "device_type": model.device_type,
             "instrument_type": device.device_type,
