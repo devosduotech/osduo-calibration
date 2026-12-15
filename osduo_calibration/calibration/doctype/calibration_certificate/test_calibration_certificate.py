@@ -1729,7 +1729,13 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertIn("1.000003", studies[1])
         self.assertNotIn("freedom from bias", " ".join(studies).lower())
         charts = [page for page in pages if "REPEATABILITY CHART - ALL STUDIED AXES" in page]
-        self.assertEqual(len(charts), 1)
+        self.assertEqual(charts, studies[:1])
+        self.assertLess(charts[0].index("REPEATABILITY MEASUREMENT SUMMARY"),
+                        charts[0].index("REPEATABILITY CHART - ALL STUDIED AXES"))
+        self.assertLess(charts[0].index("REPEATABILITY CHART - ALL STUDIED AXES"),
+                        charts[0].index("AXIS 1 - REPEATABILITY READINGS"))
+        self.assertLess(studies[1].index("REPEATABILITY MEASUREMENT SUMMARY"),
+                        studies[1].index("AXIS 2 - REPEATABILITY READINGS"))
         self.assertIn("Axis 1 · Height · 50 mm", charts[0])
         self.assertIn("Axis 1 · Height · 100 mm", charts[0])
         self.assertIn("Axis 2 · X Axis · 1 in", charts[0])

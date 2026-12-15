@@ -246,9 +246,12 @@ steps require all configured readings.
 
 The A4 PDF uses the same position-by-position layout, starting a separate page
 for each studied axis. Longer tables split the reading columns into blocks
-and repeat position and RMPE in each block. A separate summary shows **R = 2 ×
-sample standard deviation** (using `n − 1`) and **Range = Max − Min**.
-One combined repeatability chart plots readings relative to the mean at each
+and repeat position and RMPE in each block. The heading is followed by a
+measurement summary showing **R = 2 × sample standard deviation** (using
+`n − 1`) and **Range = Max − Min**. On the first studied axis's page, the
+combined chart follows the summary and precedes the readings. Later axis
+pages show the summary and readings without duplicating the chart.
+The chart plots readings relative to the mean at each
 nominal position. The legend identifies the axis, measurement group, and
 position. Colors distinguish axes; line styles distinguish positions on an
 axis. The vertical scale uses µm for Metric or mixed studies and µin for

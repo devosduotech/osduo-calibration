@@ -133,5 +133,7 @@ def calibration_print_data(name, kind="certificate"):
         ))
     plot = RepeatabilityPlot(doc, results, font="Helvetica")
     if plot.traces:
-        data["repeatability_chart"] = {"image": svg_image(plot.drawing), "caption": plot.caption}
+        data["repeatability_chart"] = {
+            "image": svg_image(plot.drawing), "caption": plot.caption, "axis_number": plot.traces[0]["axis"],
+        }
     return data
