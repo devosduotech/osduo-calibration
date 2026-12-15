@@ -278,10 +278,15 @@ replaces the axis setup and readings on all axes.
    conditions at the same nominal position. You may save an incomplete Draft
    but must finish every planned trial before submitting for approval.
 3. On the A4 PDF, each studied axis starts a separate page with the same
-   row-per-position table and no chart. Longer studies wrap the reading columns
+   row-per-position table. Longer studies wrap the reading columns
    into blocks. The separate results table shows **Repeatability R (2s)** and
    **Range (Max − Min)**. For `50`, `50`, and `50.003 mm`, R is **3.46 µm**
-   and Range is **3.00 µm**. The PDF does not make a pass/fail decision. If a
+   and Range is **3.00 µm**. A single **Repeatability Chart – All Studied Axes**
+   page compares readings after subtracting each position's mean. The legend
+   lists the axis, measurement group, and nominal position. Axes use different
+   colors, and positions on the same axis use different line styles. On mixed
+   Metric/Inches certificates, the chart uses µm for comparison; the tables
+   keep each axis's own units. The PDF does not make a pass/fail decision. If a
    previously installed custom print format does not show the study, use the
    built-in A4 PDF or ask a manager to update the custom layout.
 

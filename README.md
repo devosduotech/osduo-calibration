@@ -246,9 +246,13 @@ steps require all configured readings.
 The A4 PDF uses the same position-by-position layout, starting a separate page
 for each studied axis. Longer tables split the reading columns into blocks
 and repeat position and RMPE in each block. A separate summary shows **R = 2 ×
-sample standard deviation** (using `n − 1`) and **Range = Max − Min**. The study
-has no chart or pass/fail result and does not change deviation calculations or
-Expanded Uncertainty.
+sample standard deviation** (using `n − 1`) and **Range = Max − Min**.
+One combined repeatability chart plots readings relative to the mean at each
+nominal position. The legend identifies the axis, measurement group, and
+position. Colors distinguish axes; line styles distinguish positions on an
+axis. The vertical scale uses µm for Metric or mixed studies and µin for
+Inches-only studies. The chart does not change the raw values, deviation
+calculations, or Expanded Uncertainty, and it shows no pass/fail result.
 Existing certificates keep their saved study settings; the migration does not
 add studies to them.
 
@@ -383,7 +387,7 @@ upgrade does not add a symbol to older certificates. The built-in sticker is unc
 Custom downloads use ERPNext's PDF renderer (wkhtmltopdf on the tested v15
 stack). The starter layouts are installed by `migrate`; later migrations do
 not overwrite them. To add repeatability to an existing custom layout, copy the
-repeatability section from the repository's A4 starter template or use the
+repeatability sections and combined chart from the repository's A4 starter template or use the
 built-in A4 PDF. Reprints keep the stored certificate data and QR token,
 but use the Company's **current** format and template. Archive the issued
 PDF separately if an exact copy of the original layout is required.

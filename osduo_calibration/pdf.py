@@ -8,7 +8,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.graphics.barcode.qr import QrCodeWidget
-from reportlab.graphics.shapes import Circle, Drawing, Line, String
+from reportlab.graphics.shapes import Circle, Drawing, Line, PolyLine, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -38,6 +38,8 @@ WIDTH = A4[0] - 84
 STICKER_SIZE = (87 * mm, 46 * mm)
 SPEC_NUMBER = r"[+\-−±]?[ \t]*(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+\-−]?\d+)?"
 UNITLESS_LENGTH_SPEC = re.compile(rf"{SPEC_NUMBER}(?:[ \t]*(?:[-–—±]|to)[ \t]*{SPEC_NUMBER})?", re.I)
+REPEATABILITY_COLORS = tuple(map(colors.HexColor, ("#0059A9", "#AD4600", "#00765E", "#773F99", "#A71B4F", "#675700")))
+REPEATABILITY_DASHES = (None, [5, 2], [2, 2])
 
 
 def pdf_date(value):
@@ -317,19 +319,114 @@ def axis_measurement_data(doc, result, current_format, metrology):
     return specifications, readings, headers, rows, widths
 
 
-def repeatability_report_data(doc, result):
+def repeatability_samples(doc, result):
     positions = json.loads(doc.get("repeatability_plan") or "{}").get(str(result.axis_number))
     if not positions:
-        return None
-    length_unit, error_unit, factor = UNITS[result.unit_system or METRIC]
+        return []
     observed = {(row.nominal_size, row.sequence): decimal_value(row.measured_value, "Repeatability reading")
                 for row in doc.get("repeatability_readings") if row.axis_number == result.axis_number}
+    return [(point, [observed[point["nominal_size"], sequence] for sequence in range(1, point["count"] + 1)])
+            for point in positions]
+
+
+def repeatability_chart_data(doc, results):
+    studies = [(result, repeatability_samples(doc, result)) for result in results]
+    studies = [(result, samples) for result, samples in studies if samples]
+    systems = {result.unit_system or METRIC for result, _ in studies}
+    error_unit = "µin" if systems == {INCHES} else "µm"
+    traces = []
+    for result, samples in studies:
+        unit_system = result.unit_system or METRIC
+        length_unit, _, native_factor = UNITS[unit_system]
+        # 1 inch = 25.4 mm. Only the graph's vertical scale changes for mixed-unit studies.
+        factor = 25_400 if unit_system == INCHES and error_unit == "µm" else native_factor
+        for index, (point, values) in enumerate(samples):
+            mean = sum(values) / len(values)
+            traces.append({
+                "axis": result.axis_number,
+                "group": result.measurement_group,
+                "position": f'{point["nominal_size"]} {length_unit}',
+                "dash": REPEATABILITY_DASHES[index],
+                "values": [float((value - mean) * factor) for value in values],
+            })
+    return error_unit, traces, len(systems) > 1
+
+
+class RepeatabilityPlot(Flowable):
+    def __init__(self, doc, results, *, font=REGULAR):
+        super().__init__()
+        error_unit, self.traces, mixed_units = repeatability_chart_data(doc, results)
+        self.caption = "Each series is centered on the mean at that nominal position."
+        if mixed_units:
+            self.caption += " Inch readings are converted to µm for the chart only."
+        legend_height = 14 * ceil(len(self.traces) / 2)
+        self.width, self.height = WIDTH, 175 + legend_height
+        self.drawing = Drawing(self.width, self.height)
+        self.drawing.initialFontName = font
+        if self.traces:
+            self.build_chart(error_unit, legend_height, font)
+
+    def draw(self):
+        self.drawing.drawOn(self.canv, 0, 0)
+
+    def build_chart(self, error_unit, legend_height, font):
+        add = self.drawing.add
+        left, right, bottom, top = 60, self.width - 15, legend_height + 35, self.height - 18
+        max_reading = max(len(trace["values"]) for trace in self.traces)
+        max_value = max(abs(value) for trace in self.traces for value in trace["values"])
+        target = max_value / 3 if max_value else .01
+        magnitude = 10 ** floor(log10(target))
+        tick = next(step * magnitude for step in (1, 2, 2.5, 5, 10) if step * magnitude >= target)
+        bound = 3 * tick
+
+        def x(reading):
+            return left + (reading - 1) / (max_reading - 1) * (right - left)
+
+        def y(value):
+            return bottom + (value + bound) / (2 * bound) * (top - bottom)
+
+        def text(x, y, value, anchor="start"):
+            add(String(x, y, value, fontName=font, fontSize=8, fillColor=INK, textAnchor=anchor))
+
+        for i in range(-3, 4):
+            value = i * tick
+            add(Line(left, y(value), right, y(value), strokeColor=INK if i == 0 else BORDER))
+            text(left - 6, y(value) - 3, f"{value:.4g}", "end")
+        reading_ticks = sorted({1 + round(i * (max_reading - 1) / 5) for i in range(6)})
+        for reading in reading_ticks:
+            text(x(reading), bottom - 12, str(reading), "middle")
+        text(left, top + 7, f"Reading − position mean ({error_unit})")
+        text((left + right) / 2, bottom - 26, "Reading number", "middle")
+        add(Line(left, bottom, left, top, strokeColor=BORDER))
+
+        for index, trace in enumerate(self.traces):
+            color = REPEATABILITY_COLORS[trace["axis"] - 1]
+            coordinates = [(x(i), y(value)) for i, value in enumerate(trace["values"], 1)]
+            add(PolyLine(coordinates, strokeColor=color, strokeWidth=1.2, strokeDashArray=trace["dash"]))
+            if len(coordinates) <= 20:
+                for px, py in coordinates:
+                    add(Circle(px, py, 1.9, fillColor=color, strokeColor=None))
+            lx, ly = 8 + index % 2 * self.width / 2, legend_height - 8 - index // 2 * 14
+            add(Line(lx, ly + 2, lx + 24, ly + 2, strokeColor=color, strokeWidth=1.6, strokeDashArray=trace["dash"]))
+            prefix, suffix = f"Axis {trace['axis']} · ", f" · {trace['position']}"
+            group = trace["group"] or ""
+            if pdfmetrics.stringWidth(prefix + group + suffix, font, 8) > self.width / 2 - 45:
+                while group and pdfmetrics.stringWidth(prefix + group + "…" + suffix, font, 8) > self.width / 2 - 45:
+                    group = group[:-1]
+                group += "…"
+            text(lx + 30, ly, prefix + group + suffix)
+
+
+def repeatability_report_data(doc, result):
+    samples = repeatability_samples(doc, result)
+    if not samples:
+        return None
+    length_unit, error_unit, factor = UNITS[result.unit_system or METRIC]
     summary_rows = []
     measurements = []
-    count = max(position["count"] for position in positions)
-    for index, position in enumerate(positions, 1):
+    count = max(position["count"] for position, _ in samples)
+    for index, (position, values) in enumerate(samples, 1):
         nominal = position["nominal_size"]
-        values = [observed[nominal, sequence] for sequence in range(1, position["count"] + 1)]
         repeatability, spread = repeatability_statistics(values)
         limit = fixed(position["rmpe"], 2)
         summary_rows.append([nominal, len(values), fixed(repeatability * factor, 2), fixed(spread * factor, 2), limit])
