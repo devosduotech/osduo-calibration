@@ -9,8 +9,9 @@
 
 This manual starts **after your ERPNext administrator has installed and migrated
 the app**. See the [test VM guide](test-vm-installation.md) on the matching
-release branch for deployment. The steps below are performed in ERPNext Desk,
-not on the server.
+release branch for deployment and the [production checklist](production-release.md)
+for access, print, and cleanup sign-off. The steps below are performed in ERPNext
+Desk, not on the server.
 
 **Jump to:** [Start here](#1-start-here) · [New-site setup](#2-set-up-a-new-site) ·
 [First certificate](#3-issue-your-first-certificate) · [Print and verify](#4-download-print-and-verify) ·
@@ -46,7 +47,7 @@ not on the server.
 
 | Role | What to do |
 |---|---|
-| **System Manager** | Assign roles and ERPNext access, confirm Company setup, and configure optional Print Formats. This role alone does not grant approval authority. |
+| **System Manager** | Assign roles and ERPNext access, confirm Company setup, and configure optional Print Formats. Standard permissions allow cancellation and deletion where permitted. This role alone does not grant approval authority. Issued or cancelled certificates and submitted or cancelled procedure revisions are retained. |
 | **Calibration Manager** | Maintain lab catalogs and instruments, review pending work, and use **Approve & Issue** or **Return to Draft**. Handle corrections, cancellations, and permitted invoice-link updates. |
 | **Calibration Engineer** | Create and edit drafts, select references, enter readings, and use **Submit for Approval**. |
 
@@ -147,6 +148,13 @@ For training only, use a nominal of `10.0000 mm` with a self-error of
 `+0.0010 mm`. Enter only physical reference sizes here. Choose any combination
 used for a measurement on the certificate, not on the Master.
 
+The **Master Readings**, **Measuring Axis Configuration**, and per-axis
+**Nominal Sizes** tables use the standard ERPNext grid controls. Use **Add
+Row** for individual entries, or download the grid CSV, edit it, and upload it.
+Uploading replaces that table's rows: keep a copy of the original and review
+the imported rows before saving. The certificate's Model-generated
+measurements do not accept CSV or manually added rows.
+
 ### 2.5 Calibration Manager: register the Customer Instrument
 
 1. Open **Work & Renewals → Customer Instruments → New**.
@@ -234,8 +242,8 @@ measurement **height** (mm or in) and the vertical axis as signed **deviation**
 (µm or µin). The vertical scale is symmetric about zero and includes all
 readings and any dashed limits. A negative result stays below zero.
 
-**Using more than one Master on the same axis:** Click **Add Calibration
-Master** or add a row in **Additional Calibration Masters**. Enter the
+**Using more than one Master on the same axis:** Use **Add Row** in
+**Additional Calibration Masters**. Enter the
 existing axis number and select a different Master. Open the row and click
 **Load Readings** to fill remaining direct matches. For a missing Length size or
 to replace the automatic match, open the reading row and click **Select

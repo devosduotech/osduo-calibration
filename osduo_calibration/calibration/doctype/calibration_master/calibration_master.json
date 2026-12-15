@@ -24,7 +24,8 @@
    "read_only": 1, "is_virtual": 1, "description": "Checked when Next Due Date is today or later."},
   {"fieldname": "calibrated_by", "label": "Calibrated By", "fieldtype": "Data"},
   {"fieldname": "readings_section", "fieldtype": "Section Break"},
-  {"fieldname": "readings", "label": "Master Readings", "fieldtype": "Table", "options": "Calibration Master Reading",
+   {"fieldname": "readings", "label": "Master Readings", "fieldtype": "Table", "options": "Calibration Master Reading",
+    "allow_bulk_edit": 1,
     "description": "Enter nominal sizes and signed calibrated self-errors in mm (Metric) or in (Inches)."},
    {"fieldname": "legacy_combinations", "fieldtype": "Long Text", "hidden": 1, "read_only": 1, "no_copy": 1}
  ],

@@ -26,11 +26,17 @@ from osduo_calibration.calculations import (
 from osduo_calibration.repeatability import METHOD_LABELS, TWO_SIGMA, repeatability_result
 
 FONT_DIR = Path(__file__).with_name("fonts")
-REGULAR, BOLD = CERTIFICATE_FONTS = ("Inter-Regular", "Inter-Bold")
-STICKER_FONTS = ("DejaVuSans", "DejaVuSans-Bold")
-for font in (*CERTIFICATE_FONTS, *STICKER_FONTS):
+REGULAR, BOLD = PRINT_FONTS = ("Inter-Regular", "Inter-Bold")
+for font in PRINT_FONTS:
     pdfmetrics.registerFont(TTFont(font, str(FONT_DIR / f"{font}.ttf")))
 
+REPORT_TEXT_PT = 8.5
+REPORT_SECTION_PT = 9
+REPORT_TITLE_PT = 16
+REPORT_CAPTION_PT = 8
+STICKER_TEXT_PT = 7
+STICKER_TITLE_PT = 11
+STICKER_ADDRESS_PT = 6.5
 
 INK = colors.HexColor("#19272D")
 ACCENT = colors.HexColor("#215967")
@@ -47,9 +53,9 @@ def pdf_date(value):
     return date.fromisoformat(str(value)).strftime("%d %B %Y") if value else ""
 
 
-def p(value, size=9, bold=False, color=INK, *, fonts=CERTIFICATE_FONTS):
+def p(value, size=REPORT_TEXT_PT, bold=False, color=INK):
     style = ParagraphStyle(
-        "calibration", fontName=fonts[bool(bold)],
+        "calibration", fontName=PRINT_FONTS[bool(bold)],
         fontSize=size, leading=size * 1.24, textColor=color, splitLongWords=True,
     )
     text = escape(str(value) if value is not None else "").replace("\n", "<br/>")
@@ -149,7 +155,7 @@ class DeviationPlot(Flowable):
             return bottom + (value - low) / (high - low) * (top - bottom)
 
         def text(x, y, value, anchor="start"):
-            add(String(x, y, value, fontName=font, fontSize=7, fillColor=INK, textAnchor=anchor))
+            add(String(x, y, value, fontName=font, fontSize=REPORT_CAPTION_PT, fillColor=INK, textAnchor=anchor))
 
         for i, value in enumerate(ticks):
             add(Line(left, y(value), right, y(value),
@@ -402,7 +408,7 @@ class RepeatabilityPlot(Flowable):
             return bottom + (value + bound) / (2 * bound) * (top - bottom)
 
         def text(x, y, value, anchor="start"):
-            add(String(x, y, value, fontName=font, fontSize=8, fillColor=INK, textAnchor=anchor))
+            add(String(x, y, value, fontName=font, fontSize=REPORT_CAPTION_PT, fillColor=INK, textAnchor=anchor))
 
         for i in range(-3, 4):
             value = i * tick
@@ -489,32 +495,37 @@ def axis_measurement_elements(doc, result, current_format, metrology, *, build_t
     return elements
 
 
-def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK, *, fonts=CERTIFICATE_FONTS):
+def fitted_text(value, available_width, max_size, max_height, bold=False, color=INK):
     size = max_size
     while size >= 4:
-        content = p(value, size, bold, color, fonts=fonts)
+        content = p(value, size, bold, color)
         _, height = content.wrap(available_width, max_height)
         if height <= max_height:
             return content, height
         size -= 0.5
     text = " ".join(str(value or "").split())
     size = 4
-    while pdfmetrics.stringWidth(text + "…", fonts[bool(bold)], size) > available_width:
+    while pdfmetrics.stringWidth(text + "…", PRINT_FONTS[bool(bold)], size) > available_width:
         text = text[:-1]
-    content = p(text.rstrip() + "…", size, bold, color, fonts=fonts)
+    content = p(text.rstrip() + "…", size, bold, color)
     return content, content.wrap(available_width, max_height)[1]
+
+
+def compact_issuer_address(address):
+    lines = (line.strip().rstrip(", \t") for line in (address or "").splitlines())
+    return " · ".join(line for line in lines if line)
 
 
 def sticker_pdf(doc, verification_url):
     out = BytesIO()
     width, height = STICKER_SIZE
-    c = canvas.Canvas(out, pagesize=STICKER_SIZE)
+    c = canvas.Canvas(out, pagesize=STICKER_SIZE, initialFontName=REGULAR)
     c.setTitle(f"Calibration Sticker {doc.certificate_number}")
     c.setFillColor(INK)
     c.setStrokeColor(INK)
     c.setLineWidth(0.5)
     c.rect(2, 2, width - 4, height - 4)
-    issuer, used = fitted_text(doc.issuer_name, width - 12, 11, 16, bold=True, fonts=STICKER_FONTS)
+    issuer, used = fitted_text(doc.issuer_name, width - 12, STICKER_TITLE_PT, 16, bold=True)
     issuer.style.alignment = 1
     issuer.drawOn(c, 6, height - 10 - used / 2)
     top = height - 20
@@ -529,22 +540,23 @@ def sticker_pdf(doc, verification_url):
     c.line(label_width, bottom, label_width, top)
     rows = [
         ("Customer", doc.customer_name), ("Certificate No.", doc.certificate_number),
-        ("OEM S. No.", doc.oem_serial), ("Asset Tag / ID", doc.asset_tag),
+        ("OEM Serial No.", doc.oem_serial), ("Asset Tag / ID", doc.asset_tag),
         ("Calibration Date", pdf_date(doc.calibration_date)), ("Next Due On", pdf_date(doc.due_date)),
         ("Calibrated By", doc.calibrated_by),
     ]
     for i, (label, value) in enumerate(rows):
         y = top - (i + 1) * step
         c.line(2, y, cut, y)
-        c.setFont(STICKER_FONTS[1], 7)
-        c.drawString(5, y + (step - 7) / 2 + 1, label)
-        content, used = fitted_text(value, cut - label_width - 5, 7, step - 1, fonts=STICKER_FONTS)
+        c.setFont(BOLD, STICKER_TEXT_PT)
+        c.drawString(5, y + (step - STICKER_TEXT_PT) / 2 + 1, label)
+        content, used = fitted_text(value, cut - label_width - 5, STICKER_TEXT_PT, step - 1)
         content.drawOn(c, label_width + 3, y + (step - used) / 2)
     size = min(qr_width, top - bottom) - 8
-    qr_widget(verification_url, size).drawOn(c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2)
-    lines = (line.strip().rstrip(", \t") for line in (doc.issuer_address or "").splitlines())
-    address = " · ".join(line for line in lines if line)
-    issuer_address, used = fitted_text(address, width - 12, 6.5, 19, fonts=STICKER_FONTS)
+    qr_widget(verification_url, size, font=REGULAR).drawOn(
+        c, cut + (qr_width - size) / 2, bottom + (top - bottom - size) / 2,
+    )
+    address = compact_issuer_address(doc.issuer_address)
+    issuer_address, used = fitted_text(address, width - 12, STICKER_ADDRESS_PT, 19)
     issuer_address.style.alignment = 1
     issuer_address.drawOn(c, 6, (bottom - used) / 2)
     c.showPage()
