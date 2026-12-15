@@ -324,27 +324,36 @@ def repeatability_report_data(doc, result):
     length_unit, error_unit, factor = UNITS[result.unit_system or METRIC]
     observed = {(row.nominal_size, row.sequence): decimal_value(row.measured_value, "Repeatability reading")
                 for row in doc.get("repeatability_readings") if row.axis_number == result.axis_number}
-    measurement_headers = [f"Axis {result.axis_number} · Reading No."]
     summary_rows = []
     measurements = []
-    for position in positions:
+    count = max(position["count"] for position in positions)
+    for index, position in enumerate(positions, 1):
         nominal = position["nominal_size"]
-        count = position["count"]
-        values = [observed[nominal, sequence] for sequence in range(1, count + 1)]
+        values = [observed[nominal, sequence] for sequence in range(1, position["count"] + 1)]
         repeatability, spread = repeatability_statistics(values)
-        summary_rows.append([nominal, count, fixed(repeatability * factor, 2), fixed(spread * factor, 2),
-                             fixed(position["rmpe"], 2)])
-        measurement_headers.append(f"{nominal} {length_unit}")
-        measurements.append(values)
+        limit = fixed(position["rmpe"], 2)
+        summary_rows.append([nominal, len(values), fixed(repeatability * factor, 2), fixed(spread * factor, 2), limit])
+        measurements.append([index, nominal, *map(decimal_text, values), *([""] * (count - len(values))), limit])
+    measurement_headers = ["No.", "Nominal Position", *(f"Reading {i}" for i in range(1, count + 1)), "RMPE"]
+    # Keep longer studies readable on A4. Repeat the position and limit in each
+    # horizontal block so it can be read on its own if it flows to another page.
+    block_width = 6
+    measurement_tables = []
+    for start in range(2, count + 2, block_width):
+        end = min(start + block_width, count + 2)
+        measurement_tables.append({
+            "headers": [*measurement_headers[:2], *measurement_headers[start:end], measurement_headers[-1]],
+            "rows": [[*row[:2], *row[start:end], row[-1]] for row in measurements],
+        })
     return {
+        "measurement_caption": f"Nominal positions and readings in {length_unit}. RMPE in {error_unit}.",
         "summary_headers": [f"Position ({length_unit})", "Readings", f"Repeatability R (2s) ({error_unit})",
                             f"Range (Max − Min) ({error_unit})", f"RMPE ({error_unit})"],
         "summary_rows": summary_rows,
+        "measurement_tables": measurement_tables,
+        # Installed copies of earlier starter formats still use these keys.
         "measurement_headers": measurement_headers,
-        "measurement_rows": [
-            [i + 1, *(decimal_text(values[i]) if i < len(values) else "" for values in measurements)]
-            for i in range(max(map(len, measurements)))
-        ],
+        "measurement_rows": measurements,
     }
 
 
