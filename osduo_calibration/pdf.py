@@ -19,7 +19,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    INCHES, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS, calculation_method, decimal_text, decimal_value,
+    INCHES, LENGTH_METHOD, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS,
+    calculation_method, decimal_text, decimal_value,
     error_precision, mpe_values, report_precision,
 )
 from osduo_calibration.repeatability import repeatability_statistics
@@ -325,8 +326,23 @@ def repeatability_samples(doc, result):
         return []
     observed = {(row.nominal_size, row.sequence): decimal_value(row.measured_value, "Repeatability reading")
                 for row in doc.get("repeatability_readings") if row.axis_number == result.axis_number}
-    return [(point, [observed[point["nominal_size"], sequence] for sequence in range(1, point["count"] + 1)])
-            for point in positions]
+    length = calculation_method(result) == LENGTH_METHOD
+    corrections = {
+        decimal_value(row.nominal_mm, "Nominal size"): decimal_value(row.self_error_length, "Self error", places=14)
+        for row in (doc.get(READINGS_BY_AXIS[result.axis_number]) or []) if row.self_error_length not in (None, "")
+    } if length else {}
+    samples = []
+    for point in positions:
+        nominal = point["nominal_size"]
+        reference = nominal
+        if length:
+            size = decimal_value(nominal, "Nominal size")
+            error = corrections.get(size)
+            # Use the correction saved on the certificate, including the sum for a stack.
+            reference = decimal_text(size + error) if error is not None else "—"
+        samples.append(({**point, "reference_position": reference},
+                        [observed[nominal, sequence] for sequence in range(1, point["count"] + 1)]))
+    return samples
 
 
 def repeatability_chart_data(doc, results):
@@ -345,7 +361,7 @@ def repeatability_chart_data(doc, results):
             traces.append({
                 "axis": result.axis_number,
                 "group": result.measurement_group,
-                "position": f'{point["nominal_size"]} {length_unit}',
+                "position": f'{point["reference_position"]} {length_unit}',
                 "dash": REPEATABILITY_DASHES[index],
                 "values": [float((value - mean) * factor) for value in values],
             })
@@ -356,7 +372,7 @@ class RepeatabilityPlot(Flowable):
     def __init__(self, doc, results, *, font=REGULAR):
         super().__init__()
         error_unit, self.traces, mixed_units = repeatability_chart_data(doc, results)
-        self.caption = "Each series is centered on the mean at that nominal position."
+        self.caption = "Each series is centered on the mean of its raw readings."
         if mixed_units:
             self.caption += " Inch readings are converted to µm for the chart only."
         legend_height = 14 * ceil(len(self.traces) / 2)
@@ -426,11 +442,11 @@ def repeatability_report_data(doc, result):
     measurements = []
     count = max(position["count"] for position, _ in samples)
     for index, (position, values) in enumerate(samples, 1):
-        nominal = position["nominal_size"]
+        reference = position["reference_position"]
         repeatability, spread = repeatability_statistics(values)
         limit = fixed(position["rmpe"], 2)
-        summary_rows.append([nominal, len(values), fixed(repeatability * factor, 2), fixed(spread * factor, 2), limit])
-        measurements.append([index, nominal, *map(decimal_text, values), *([""] * (count - len(values))), limit])
+        summary_rows.append([reference, len(values), fixed(repeatability * factor, 2), fixed(spread * factor, 2), limit])
+        measurements.append([index, reference, *map(decimal_text, values), *([""] * (count - len(values))), limit])
     measurement_headers = ["No.", "Nominal Position", *(f"Reading {i}" for i in range(1, count + 1)), "RMPE"]
     # Keep longer studies readable on A4. Repeat the position and limit in each
     # horizontal block so it can be read on its own if it flows to another page.
@@ -442,8 +458,9 @@ def repeatability_report_data(doc, result):
             "headers": [*measurement_headers[:2], *measurement_headers[start:end], measurement_headers[-1]],
             "rows": [[*row[:2], *row[start:end], row[-1]] for row in measurements],
         })
+    position_label = "Corrected positions" if calculation_method(result) == LENGTH_METHOD else "Nominal heights"
     return {
-        "measurement_caption": f"Nominal positions and readings in {length_unit}. RMPE in {error_unit}.",
+        "measurement_caption": f"{position_label} and readings in {length_unit}. RMPE in {error_unit}.",
         "summary_headers": [f"Position ({length_unit})", "Readings", f"Repeatability R (2s) ({error_unit})",
                             f"Range (Max − Min) ({error_unit})", f"RMPE ({error_unit})"],
         "summary_rows": summary_rows,

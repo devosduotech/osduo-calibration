@@ -231,7 +231,12 @@ uses the built-in layout. Then enable the sticker override, check for one
     than three trials, and a missing RMPE are rejected. Use three trials for
     the exercise, such as `50`, `50`, `50.003 mm` at one position. Check that
     Desk shows one table per studied axis with **No.**, **Nominal Position**,
-    **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. Verify
+    **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. For a Length
+    position of `50 mm` with a saved signed self-error of `−0.001 mm`,
+    check Desk, the PDF readings table and summary, and the chart legend all
+    show `49.999 mm` as the position. Try a stack and verify the sum of its
+    signed errors is used. A Squareness position should keep its original
+    height. Verify
     unfilled trials block both approval steps. After saving, change the Model
     RMPE and confirm the existing Draft retains its original study limit.
    Older readings should still display Self Error and Deviation in the

@@ -1650,6 +1650,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
 
     def test_repeatability_snapshot_approval_and_pdf_per_axis(self):
         from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+        from osduo_calibration.nominal_sources import preview_nominal_source
         from osduo_calibration.pdf import repeatability_chart_data, repeatability_report_data
 
         self.legacy_fixture.stop()
@@ -1665,16 +1666,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
         model = self.make_model(axes, axis_1_nominal_sizes=[point("50", "4"), point("100", "6")],
                                 axis_2_nominal_sizes=[point("1", "2")])
 
-        def master(unit, sizes, serial):
+        def master(unit, sizes_and_errors, serial):
             return frappe.get_doc(
                 doctype="Calibration Master", master_name=frappe.generate_hash(length=12), serial_number=serial,
                 unit_system=unit, certificate_number=serial, calibration_date=add_days(nowdate(), -1),
                 next_due_date=add_days(nowdate(), 30),
-                readings=[{"nominal_size": size, "self_error": "0"} for size in sizes],
+                readings=[{"nominal_size": size, "self_error": error} for size, error in sizes_and_errors],
             ).insert()
 
-        primary = master("Metric", ["50", "100"], "METRIC-SERIAL")
-        inches = master("Inches", ["1"], "INCH-SERIAL")
+        primary = master("Metric", [("40", "0.002"), ("50", "-0.001"), ("100", "0")], "METRIC-SERIAL")
+        extra = master("Metric", [("60", "-0.001")], "SLIP-SERIAL")
+        inches = master("Inches", [("1", "0.000002")], "INCH-SERIAL")
         self.assertEqual(get_axis_readings(primary.name, "Metric")["serial_number"], "METRIC-SERIAL")
         instrument = self.make_instrument(device_model=model.name)
         frappe.set_user(self.engineer)
@@ -1683,10 +1685,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
             results=[{"axis_number": axis, "coverage_factor": "2", "confidence_percent": "95",
                       "calibration_master": reference.name}
                      for axis, reference in enumerate((primary, inches), 1)],
+            additional_masters=[{"axis_number": 1, "calibration_master": extra.name}],
         ).insert()
         self.assertEqual([row.unit for row in draft.repeatability_readings], ["mm"] * 6 + ["in"] * 3)
-        for reading in draft.readings + draft.axis_2_readings:
-            reading.series_1 = reading.nominal_mm
+        stack = json.dumps([
+            [reference.name, nominal, reference.certificate_number, str(reference.calibration_date)]
+            for reference, nominal in ((primary, "40"), (extra, "60"))
+        ])
+        draft.readings[0].series_1 = "49.999"
+        draft.readings[1].update({**preview_nominal_source("100", stack, "Metric"), "master_components": stack,
+                                  "series_1": "100.001"})
+        draft.axis_2_readings[0].series_1 = "1.000002"
         draft.save()
         with self.assertRaisesRegex(frappe.ValidationError, "nominal position 50: enter repeatability reading 1"):
             self.action(draft, SEND, self.engineer)
@@ -1704,18 +1713,18 @@ class TestCalibrationCertificate(IntegrationTestCase):
         metric_study = repeatability_report_data(issued, issued.results[0])
         self.assertEqual(metric_study["measurement_tables"], [{
             "headers": ["No.", "Nominal Position", "Reading 1", "Reading 2", "Reading 3", "RMPE"],
-            "rows": [[1, "50", "50", "50", "50.003", "4.00"], [2, "100", "100", "100", "100", "6.00"]],
+            "rows": [[1, "49.999", "50", "50", "50.003", "4.00"], [2, "100.001", "100", "100", "100", "6.00"]],
         }])
         self.assertEqual(metric_study["summary_rows"],
-                         [["50", 3, "3.46", "3.00", "4.00"], ["100", 3, "0.00", "0.00", "6.00"]])
+                         [["49.999", 3, "3.46", "3.00", "4.00"], ["100.001", 3, "0.00", "0.00", "6.00"]])
         self.assertEqual(repeatability_report_data(issued, issued.results[1])["summary_rows"],
-                         [["1", 3, "3.46", "3.00", "2.00"]])
+                         [["1.000002", 3, "3.46", "3.00", "2.00"]])
         self.assertEqual(issued.results[0].span_um, 0)
         self.assertEqual(issued.results[0].mpe_base_um, "5")
         unit, traces, mixed = repeatability_chart_data(issued, issued.results)
         self.assertEqual((unit, mixed), ("µm", True))
         self.assertEqual([(trace["axis"], trace["position"]) for trace in traces],
-                         [(1, "50 mm"), (1, "100 mm"), (2, "1 in")])
+                         [(1, "49.999 mm"), (1, "100.001 mm"), (2, "1.000002 in")])
         self.assertEqual(traces[0]["values"], [-1.0, -1.0, 2.0])
         self.assertEqual(traces[1]["values"], [0.0, 0.0, 0.0])
         self.assertEqual(traces[2]["values"], [-0.0254, -0.0254, 0.0508])
@@ -1736,9 +1745,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
                         charts[0].index("AXIS 1 - REPEATABILITY READINGS"))
         self.assertLess(studies[1].index("REPEATABILITY MEASUREMENT SUMMARY"),
                         studies[1].index("AXIS 2 - REPEATABILITY READINGS"))
-        self.assertIn("Axis 1 · Height · 50 mm", charts[0])
-        self.assertIn("Axis 1 · Height · 100 mm", charts[0])
-        self.assertIn("Axis 2 · X Axis · 1 in", charts[0])
+        self.assertIn("Axis 1 · Height · 49.999 mm", charts[0])
+        self.assertIn("Axis 1 · Height · 100.001 mm", charts[0])
+        self.assertIn("Axis 2 · X Axis · 1.000002 in", charts[0])
 
     def test_repeatability_pdf_wraps_long_reading_tables_without_mixing_positions(self):
         from osduo_calibration.pdf import repeatability_report_data
@@ -1747,13 +1756,17 @@ class TestCalibrationCertificate(IntegrationTestCase):
                      {"nominal_size": "100", "count": 3, "rmpe": "6"}]
         doc = frappe._dict(
             repeatability_plan=json.dumps({"1": positions}),
+            readings=[frappe._dict(nominal_mm=point["nominal_size"], self_error_length="-0.001")
+                      for point in positions],
             repeatability_readings=[
                 frappe._dict(axis_number=1, nominal_size=point["nominal_size"], sequence=sequence,
                              measured_value=point["nominal_size"])
                 for point in positions for sequence in range(1, point["count"] + 1)
             ],
         )
-        study = repeatability_report_data(doc, frappe._dict(axis_number=1, unit_system="Metric"))
+        # The correction belongs to squareness, not to the position's height.
+        study = repeatability_report_data(doc, frappe._dict(axis_number=1, unit_system="Metric",
+                                                            calculation_method="Squareness"))
         self.assertEqual(len(study["measurement_tables"]), 2)
         first, second = study["measurement_tables"]
         self.assertEqual(first["headers"], ["No.", "Nominal Position", *[f"Reading {i}" for i in range(1, 7)], "RMPE"])
