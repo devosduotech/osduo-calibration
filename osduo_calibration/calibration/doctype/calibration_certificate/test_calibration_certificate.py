@@ -258,7 +258,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                                   "repeatability_readings"})
         self.assertFalse(meta.get_field("repeatability_readings").hidden)
         self.assertFalse(meta.get_field("repeatability_readings").allow_bulk_edit)
-        self.assertEqual(meta.get_field("repeatability_sheet").fieldtype, "HTML")
+        self.assertIsNone(meta.get_field("repeatability_sheet"))
         self.assertFalse(meta.get_field("readings").allow_bulk_edit)
         self.assertTrue(frappe.get_meta("Calibration Master").get_field("readings").allow_bulk_edit)
         axes_meta = frappe.get_meta("Calibration Result")
@@ -285,11 +285,14 @@ class TestCalibrationCertificate(IntegrationTestCase):
             self.assertEqual(field.label, f"Series {index}")
             self.assertTrue(field.in_list_view)
 
-    def verify(self, token):
+    def verification_context(self, token):
         frappe.local.form_dict = frappe._dict(token=token)
         context = frappe._dict()
         get_context(context)
         return context
+
+    def verify(self, token):
+        return frappe._dict(self.verification_context(token).calibration_verification or {})
 
     def test_optional_order_must_be_submitted_and_match(self):
         draft = self.make_order(submit=False)
@@ -2813,7 +2816,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
         finally:
             frappe.db.rollback(save_point="osduo_issuer_address")
         frappe.set_user("Guest")
-        context = self.verify(doc.verification_token)
+        page_context = self.verification_context(doc.verification_token)
+        context = frappe._dict(page_context.calibration_verification)
         self.assertEqual((context.status, context.issuer_name), ("Issued", self.company))
         self.assertEqual(context.certificate_number, doc.certificate_number)
         for field in ("customer_name", "oem_serial", "calibration_date", "due_date", "ulr_number"):
@@ -2824,6 +2828,19 @@ class TestCalibrationCertificate(IntegrationTestCase):
         for field in ("customer", "customer_address", "issuer_address", "sales_order", "report_notes", "readings",
                       "verification_token", "calibrated_by"):
             self.assertNotIn(field, context)
+        template = "www/calibration-verification.html"
+        page = frappe.render_template(template, page_context, is_path=True)
+        for value in (doc.certificate_number, doc.issuer_name, doc.customer_name, doc.oem_serial,
+                      doc.calibration_date, doc.due_date, context.instrument_description):
+            self.assertTrue(value)
+            self.assertIn(frappe.utils.escape_html(str(value)), page)
+        self.assertNotIn("Not recorded", page)
+        self.assertNotIn(doc.verification_token, page)
+        stale_page = frappe.render_template(template, {"certificate_number": doc.certificate_number}, is_path=True)
+        self.assertIn("temporarily unavailable", stale_page)
+        self.assertNotIn("Not recorded", stale_page)
+        unknown_page = frappe.render_template(template, self.verification_context("x" * 32), is_path=True)
+        self.assertIn("No certificate matched", unknown_page)
         self.assertIsNone(self.verify("invalid").status)
         self.assertIsNone(self.verify("x" * 32).status)
         with self.assertRaises(frappe.PermissionError):

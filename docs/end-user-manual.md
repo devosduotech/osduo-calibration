@@ -289,9 +289,9 @@ replaces the axis setup and readings on all axes.
    grid, in the listed unit (mm or in). To clear one or more trials, select the
    rows and use **Delete**. Saving restores the corresponding empty slots;
    the Model controls the positions and number of trials, so you cannot add
-   arbitrary rows. The by-axis overview shows the readings across each position,
-   with the method and RMPE.
-   On a Length axis, the overview shows the Model point plus the saved
+   arbitrary rows. There is no second repeatability table in Desk; the A4
+   report groups the trials by position and shows the method and RMPE.
+   On a Length axis, the grid's **Study Position** shows the Model point plus the saved
    signed self-error of the selected Master reading or stack. For example,
    `50 mm` with `−0.001 mm` self-error shows as `49.999 mm`. Select a Master
    source to see the corrected position. On a Squareness axis, the table

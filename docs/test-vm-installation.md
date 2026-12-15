@@ -232,8 +232,8 @@ uses the built-in layout. Then enable the sticker override, check for one
     the exercise, such as `50`, `50`, `50.003 mm` at one position. Check that
      the native grid lets the engineer enter **Raw Reading** and delete a
      trial. Save and verify the slot returns empty; refill it before approval.
-     Check the Desk overview shows one table per studied axis with **No.**,
-     **Nominal Position**, **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. For a Length
+     Confirm Desk shows only one **Repeatability Readings** child grid with
+     one row per trial. For a Length
     position of `50 mm` with a saved signed self-error of `−0.001 mm`,
     check Desk, the PDF readings table and summary, and the chart legend all
     show `49.999 mm` as the position. Try a stack and verify the sum of its
