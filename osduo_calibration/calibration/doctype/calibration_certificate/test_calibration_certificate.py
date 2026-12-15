@@ -1654,7 +1654,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
 
     def test_repeatability_snapshot_approval_and_pdf_per_axis(self):
         from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
-        from osduo_calibration.pdf import repeatability_report_data
+        from osduo_calibration.pdf import repeatability_chart_data, repeatability_report_data
 
         self.legacy_fixture.stop()
         axes = [
@@ -1716,14 +1716,27 @@ class TestCalibrationCertificate(IntegrationTestCase):
                          [["1", 3, "3.46", "3.00", "2.00"]])
         self.assertEqual(issued.results[0].span_um, 0)
         self.assertEqual(issued.results[0].mpe_base_um, "5")
+        unit, traces, mixed = repeatability_chart_data(issued, issued.results)
+        self.assertEqual((unit, mixed), ("µm", True))
+        self.assertEqual([(trace["axis"], trace["position"]) for trace in traces],
+                         [(1, "50 mm"), (1, "100 mm"), (2, "1 in")])
+        self.assertEqual(traces[0]["values"], [-1.0, -1.0, 2.0])
+        self.assertEqual(traces[1]["values"], [0.0, 0.0, 0.0])
+        self.assertEqual(traces[2]["values"], [-0.0254, -0.0254, 0.0508])
         pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
-        studies = [page.extract_text() for page in pdf.pages if "REPEATABILITY STUDY" in page.extract_text()]
+        pages = [page.extract_text() for page in pdf.pages]
+        studies = [page for page in pages if "REPEATABILITY STUDY" in page]
         self.assertEqual(len(studies), 2)
         self.assertIn("AXIS 1 - REPEATABILITY READINGS", studies[0])
         self.assertIn("50.003", studies[0])
         self.assertIn("AXIS 2 - REPEATABILITY READINGS", studies[1])
         self.assertIn("1.000003", studies[1])
         self.assertNotIn("freedom from bias", " ".join(studies).lower())
+        charts = [page for page in pages if "REPEATABILITY CHART - ALL STUDIED AXES" in page]
+        self.assertEqual(len(charts), 1)
+        self.assertIn("Axis 1 · Height · 50 mm", charts[0])
+        self.assertIn("Axis 1 · Height · 100 mm", charts[0])
+        self.assertIn("Axis 2 · X Axis · 1 in", charts[0])
 
     def test_repeatability_pdf_wraps_long_reading_tables_without_mixing_positions(self):
         from osduo_calibration.pdf import repeatability_report_data

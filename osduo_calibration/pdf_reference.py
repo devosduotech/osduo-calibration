@@ -14,7 +14,7 @@ from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTempl
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
     BOLD, INK, REGULAR, WIDTH, InlineSpec, axis_label, axis_measurement_elements, fitted_text, p, pdf_date,
-    procedure_caption, qr_widget, reference_table, repeatability_report_data, result_text,
+    procedure_caption, qr_widget, reference_table, RepeatabilityPlot, repeatability_report_data, result_text,
 )
 
 
@@ -304,5 +304,11 @@ def render_certificate(doc, verification_url):
                 band("Repeatability results"),
                 grid(study["summary_headers"], study["summary_rows"], [WIDTH / 5] * 5, center_values=True),
             ])
+    repeatability_plot = RepeatabilityPlot(doc, results)
+    if repeatability_plot.traces:
+        story.extend([
+            PageBreak(), band("Repeatability Chart - All Studied Axes"), Spacer(1, 8),
+            p(repeatability_plot.caption, 8), Spacer(1, 8), repeatability_plot,
+        ])
     report.build(story, onFirstPage=cover_header, onLaterPages=cover_header, canvasmaker=NumberedCanvas)
     return out.getvalue()
