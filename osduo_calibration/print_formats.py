@@ -12,7 +12,7 @@ from reportlab.graphics import renderSVG
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
     DeviationPlot, axis_label, axis_measurement_data, pdf_date, procedure_caption, qr_widget, reference_table,
-    repeatability_report_data, result_text,
+    RepeatabilityPlot, repeatability_report_data, result_text,
 )
 from osduo_calibration.workflow import DOCTYPE
 
@@ -117,7 +117,8 @@ def calibration_print_data(name, kind="certificate"):
         traceability=reference_table(doc, current, build_table=lambda headers, rows, widths: dict(headers=headers, rows=rows)),
         axes=[],
     )
-    for result in sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group)):
+    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
+    for result in results:
         specs, readings, headers, rows, _widths = axis_measurement_data(doc, result, current, metrology)
         mpe, minimum, maximum, span, uncertainty = result_text(result, current, metrology, error_display_v2=error_v2)
         data["axes"].append(dict(
@@ -130,4 +131,7 @@ def calibration_print_data(name, kind="certificate"):
             repeatability=repeatability_report_data(doc, result),
             number=result.axis_number,
         ))
+    plot = RepeatabilityPlot(doc, results, font="Helvetica")
+    if plot.traces:
+        data["repeatability_chart"] = {"image": svg_image(plot.drawing), "caption": plot.caption}
     return data

@@ -246,9 +246,12 @@ uses the built-in layout. Then enable the sticker override, check for one
    saved NABL symbol with its CC Number centered below it in the top right,
    issued master details, Device Type accreditation, and saved per-axis
     references, uncertainty, specs, and MPE. Confirm each studied axis starts a
-    separate repeatability page with the same column layout and no chart,
-    longer studies wrap reading columns, and unconfigured certificates have
-    no study pages. The example prints R **3.46 µm**, range
+     separate repeatability page with the same column layout and longer
+     studies wrap reading columns. Verify exactly one combined repeatability
+     chart has distinct axis colors, position line styles, and an axis/group/
+     position legend. Confirm the plotted readings are centered at each
+     position's mean, mixed axes share a µm chart scale, and unconfigured
+     certificates have no study pages or chart. The example prints R **3.46 µm**, range
     **3.00 µm**, and the saved RMPE with no pass/fail result. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, the **Combination** heading fits on one line, and

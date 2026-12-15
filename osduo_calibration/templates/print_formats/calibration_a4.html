@@ -107,6 +107,14 @@
       </section>
     {% endif %}
   {% endfor %}
+  {% if certificate.repeatability_chart %}
+    <section class="axis-page">
+      <h2>Repeatability Chart - All Studied Axes</h2>
+      <p>{{ certificate.repeatability_chart.caption | e }}</p>
+      <img class="axis-chart" alt="Repeatability readings by axis and nominal position"
+           src="{{ certificate.repeatability_chart.image | e }}">
+    </section>
+  {% endif %}
   {% if certificate.notes %}
     <h2>Calibration Notes</h2>
     <p class="brand">{{ certificate.notes | e }}</p>
