@@ -7,7 +7,7 @@
  "title_field": "device_type",
  "search_fields": "device_type",
  "show_title_field_in_link": 1,
- "field_order": ["device_type", "naming_series", "reference_standard", "calibration_procedure",
+  "field_order": ["naming_series", "device_type", "reference_standard", "calibration_procedure",
                  "accreditation_section", "ulr_number", "ulr_valid_till", "cc_number", "nabl_logo",
                  "uncertainty_section", "expanded_uncertainty_um", "expanded_uncertainty_uin"],
  "fields": [

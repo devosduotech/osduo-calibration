@@ -531,7 +531,7 @@ def sticker_pdf(doc, verification_url):
     top = height - 20
     bottom = 24
     qr_width = 77
-    label_width = 69
+    label_width = 73
     cut = width - qr_width - 2
     step = (top - bottom) / 7
     c.line(2, top, width - 2, top)
@@ -549,7 +549,7 @@ def sticker_pdf(doc, verification_url):
         c.line(2, y, cut, y)
         c.setFont(BOLD, STICKER_TEXT_PT)
         c.drawString(5, y + (step - STICKER_TEXT_PT) / 2 + 1, label)
-        content, used = fitted_text(value, cut - label_width - 5, STICKER_TEXT_PT, step - 1)
+        content, used = fitted_text(value, cut - label_width - 7, STICKER_TEXT_PT, step - 1)
         content.drawOn(c, label_width + 3, y + (step - used) / 2)
     size = min(qr_width, top - bottom) - 8
     qr_widget(verification_url, size, font=REGULAR).drawOn(

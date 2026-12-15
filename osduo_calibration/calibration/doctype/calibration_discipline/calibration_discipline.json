@@ -7,7 +7,7 @@
  "title_field": "discipline_name",
  "search_fields": "discipline_name",
  "show_title_field_in_link": 1,
- "field_order": ["discipline_name", "naming_series"],
+  "field_order": ["naming_series", "discipline_name"],
  "fields": [{"fieldname": "discipline_name", "label": "Calibration Discipline", "fieldtype": "Data",
              "reqd": 1, "unique": 1, "in_list_view": 1},
             {"fieldname": "naming_series", "label": "Naming Series", "fieldtype": "Select",

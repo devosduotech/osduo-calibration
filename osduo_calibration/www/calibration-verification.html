@@ -8,24 +8,43 @@
   <title>Calibration Certificate Verification</title>
   <style>
     body { margin: 0; background: #eaf1f2; color: #19272d; font: 1rem/1.5 system-ui, sans-serif; }
-    main { max-width: 38rem; margin: 10vh auto 0; padding: 2rem; background: white; }
+    main { max-width: 38rem; margin: clamp(0rem, 5vh, 3rem) auto 0; padding: clamp(1rem, 4vw, 2rem); background: white; }
     h1 { margin: .5rem 0 1.5rem; font-size: 1.65rem; line-height: 1.2; }
     dt { font-weight: 600; }
     dd { margin: 0 0 1rem; overflow-wrap: anywhere; }
-    .lab { color: #215967; font-weight: 600; margin: 0; }
+    .status { font-weight: 700; color: #215967; }
+    .status.cancelled { color: #a12b21; }
   </style>
 </head>
 <body>
   <main>
-    {% if issuer_name %}<p class="lab">{{ issuer_name | e }}</p>{% endif %}
     <h1>Calibration certificate verification</h1>
     {% if certificate_number %}
     <dl>
+      <dt>Status</dt>
+      <dd class="status{% if status == 'Cancelled' %} cancelled{% endif %}">{{ status | e }}</dd>
+      <dt>Issuing lab</dt>
+      <dd>{{ (issuer_name or 'Not recorded') | e }}</dd>
       <dt>Certificate number</dt>
       <dd>{{ certificate_number | e }}</dd>
-      <dt>Status</dt>
-      <dd>{{ status | e }}</dd>
+      {% if ulr_number %}
+      <dt>ULR number</dt>
+      <dd>{{ ulr_number | e }}</dd>
+      {% endif %}
+      <dt>Instrument description</dt>
+      <dd>{{ (instrument_description or 'Not recorded') | e }}</dd>
+      <dt>OEM serial number</dt>
+      <dd>{{ (oem_serial or 'Not recorded') | e }}</dd>
+      <dt>Calibration date</dt>
+      <dd>{{ (calibration_date or 'Not recorded') | e }}</dd>
+      <dt>Next due date</dt>
+      <dd>{{ (due_date or 'Not recorded') | e }}</dd>
+      <dt>Customer name</dt>
+      <dd>{{ (customer_name or 'Not recorded') | e }}</dd>
     </dl>
+    {% if status == 'Issued' %}
+    <p>Issued confirms the certificate has not been cancelled. Check the next due date separately.</p>
+    {% endif %}
     {% else %}
     <p>No certificate matched this verification code.</p>
     {% endif %}

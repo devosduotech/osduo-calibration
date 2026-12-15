@@ -184,8 +184,10 @@ measurements do not accept CSV or manually added rows.
    or leave it blank to use the Company's default active address. If you
    do use a Sales Order, it must be submitted and match the customer; it supplies
    and locks the Issuing Company and supplies the Customer PO Number.
-3. Check **Calibrated By**, which defaults to the signed-in engineer. Select a
-   **Naming Series** before the first save. The first save allocates the document
+3. Check **Calibrated By**, which defaults to the signed-in engineer. Use their
+   own account, not Administrator, and set their actual full name in their User
+   profile. Select **Naming Series** at the top before the first save.
+   The first save allocates the document
    ID, and that ID becomes the printed certificate number when a new certificate
    is issued. Do not use real customer numbering for disposable training unless
    your UAT administrator has approved it.
@@ -282,11 +284,14 @@ replaces the axis setup and readings on all axes.
    enabled position on the Model, even across axes. Enter each position's
    RMPE for that method on the Model. Both settings are read-only on the
    certificate.
-2. Select the Model on a new certificate. In **Repeatability Study**, each
-   studied axis has a **Repeatability Readings** table. Enter the raw mm or in
-   values across the row for each nominal position. A three-reading study uses:
-   **No. · Nominal Position · Reading 1 · Reading 2 · Reading 3 · RMPE**.
-   On a Length axis, the position shown is the Model point plus the saved
+2. Select the Model on a new certificate. In **Repeatability Study**, enter each
+   trial in the **Raw Reading** column of the standard **Repeatability Readings**
+   grid, in the listed unit (mm or in). To clear one or more trials, select the
+   rows and use **Delete**. Saving restores the corresponding empty slots;
+   the Model controls the positions and number of trials, so you cannot add
+   arbitrary rows. The by-axis overview shows the readings across each position,
+   with the method and RMPE.
+   On a Length axis, the overview shows the Model point plus the saved
    signed self-error of the selected Master reading or stack. For example,
    `50 mm` with `−0.001 mm` self-error shows as `49.999 mm`. Select a Master
    source to see the corrected position. On a Squareness axis, the table
@@ -335,12 +340,17 @@ replaces the axis setup and readings on all axes.
 1. Open an **Issued** certificate. Use **Certificate PDF** for the A4 report
    and **Sticker PDF** for the label. Check the customer, certificate number,
    OEM serial, dates, and Master references before releasing the document.
+   On the sticker, check **Calibration Date** fits and **Calibrated By**
+   shows the engineer's recorded full name.
 2. Print the sticker at **Actual size / 100%**, not **Fit to page**. Select the
    appropriate printer media and check the finished label is **87 × 46 mm**.
 3. In a signed-out browser or on a phone, scan the QR on each output. Both
-   should resolve to the same verification page and show the issuer, certificate
-   number and **Issued** status. The public page is a status check, not a download
-   of the private report. Test from the network customers will use.
+   should resolve to the same verification page. Anyone with the link can see
+   the issuing lab, certificate number, ULR if recorded, **Issued** or
+   **Cancelled**, instrument description and OEM serial, calibration and next due
+   dates, and customer name. **Issued** does not mean the next due date has not
+   passed. The page does not show addresses, sales details, readings, or the
+   private PDF. Test from the network customers will use.
 4. Retain the exact issued PDF in the lab's approved records system if it must
    be reproduced byte-for-byte. Reprints keep the stored values and original
    verification token but use the Company's current Print Format and design.

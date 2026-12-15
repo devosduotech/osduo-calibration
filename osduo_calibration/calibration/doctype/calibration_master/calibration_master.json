@@ -7,7 +7,7 @@
  "title_field": "master_name",
  "search_fields": "master_name",
  "show_title_field_in_link": 1,
- "field_order": ["master_name", "serial_number", "unit_system", "naming_series", "traceability_column",
+  "field_order": ["naming_series", "master_name", "serial_number", "unit_system", "traceability_column",
                  "certificate_number", "calibration_date", "next_due_date", "enabled_for_calibration", "calibrated_by",
                   "readings_section", "readings", "legacy_combinations"],
  "fields": [
