@@ -7,6 +7,7 @@ from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, read_device_type, read_reference,
 )
 from osduo_calibration.measurement_groups import model_group_snapshot
+from osduo_calibration.repeatability import model_repeatability_plan
 
 
 MODEL_MPE_FIELDS = ("mpe_base_um", "mpe_divisor")
@@ -65,6 +66,10 @@ def read_certificate_model(model_name):
 @frappe.whitelist()
 def get_certificate_model_setup(model_name: str):
     model, axes, groups = read_certificate_model(model_name)
+    try:
+        repeatability = model_repeatability_plan(model, model.measuring_axes)
+    except ValueError as error:
+        frappe.throw(str(error))
     device = read_device_type(model.device_type)
     references = {
         field: read_reference(field, device.get(field))
@@ -79,6 +84,7 @@ def get_certificate_model_setup(model_name: str):
         return None
 
     return {
+        "repeatability": repeatability,
         "nominal_sizes": {
             row.axis_no or row.idx: [
                 point.nominal_size for point in model.get(f"axis_{row.axis_no or row.idx}_nominal_sizes")

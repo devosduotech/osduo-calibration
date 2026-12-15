@@ -11,7 +11,8 @@ from reportlab.graphics import renderSVG
 
 from osduo_calibration.calculations import GROUPS
 from osduo_calibration.pdf import (
-    DeviationPlot, axis_label, axis_measurement_data, pdf_date, procedure_caption, qr_widget, reference_table, result_text,
+    DeviationPlot, axis_label, axis_measurement_data, pdf_date, procedure_caption, qr_widget, reference_table,
+    repeatability_report_data, result_text,
 )
 from osduo_calibration.workflow import DOCTYPE
 
@@ -126,5 +127,6 @@ def calibration_print_data(name, kind="certificate"):
             mpe=mpe, minimum=minimum, maximum=maximum, span=span, uncertainty=uncertainty,
             chart=svg_image(DeviationPlot(readings, result, metrology, error_display_v2=error_v2, font="Helvetica").drawing)
             if readings else None,
+            repeatability=repeatability_report_data(doc, result),
         ))
     return data

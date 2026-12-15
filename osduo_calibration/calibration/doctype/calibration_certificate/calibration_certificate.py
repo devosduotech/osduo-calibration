@@ -29,6 +29,7 @@ from osduo_calibration.device_references import (
 from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
 from osduo_calibration.measurement_groups import model_group_snapshot
 from osduo_calibration.nominal_sources import DIRECT_MATCH_TOLERANCE, parse_sources, resolve_nominal_source
+from osduo_calibration.repeatability import model_repeatability_plan, repeatability_slots
 from osduo_calibration.workflow import (
     CANCELLED, DOCTYPE, DRAFT, ENGINEER, ISSUE, ISSUED, MANAGER, PENDING, RETURN, SEND,
     require_role, require_workflow_action,
@@ -41,6 +42,7 @@ MASTER_SNAPSHOT_FIELDS = {
     "master_calibration_date_snapshot": "calibration_date",
     "master_next_due_date_snapshot": "next_due_date",
 }
+CERTIFICATE_READING_TABLES = (*READINGS_BY_AXIS.values(), "repeatability_readings")
 REFERENCE_READING_FIELDS = ("nominal_mm", "self_error_length", "combination")
 
 
@@ -154,6 +156,7 @@ class CalibrationCertificate(Document):
         plan = self.set_nominal_plan(previous)
         axes = set()
         approving = self.docstatus == 1 or self.workflow_state == PENDING
+        self.validate_repeatability(previous, approving)
         previous_setup = (
             {row.axis_number or row.idx: row for row in previous.results}
             if previous and previous.device_model == self.device_model else {}
@@ -250,12 +253,14 @@ class CalibrationCertificate(Document):
         if source and self.device_model == source.device_model:
             if source.nominal_plan:
                 self.nominal_plan = source.nominal_plan
+                self.repeatability_plan = source.repeatability_plan
                 return json.loads(self.nominal_plan)
             # Keep in-progress readings and amendments of archived certificates
             # on their original workflow, even if the Model now has planned sizes.
             if self.amended_from or any(source.get(table) for table in READINGS_BY_AXIS.values()):
-                self.nominal_plan = None
+                self.nominal_plan = self.repeatability_plan = None
                 return None
+        self.repeatability_plan = None
         plan = self.read_model_nominal_plan()
         self.nominal_plan = json.dumps(plan) if plan else None
         return plan
@@ -270,7 +275,43 @@ class CalibrationCertificate(Document):
         missing = [axis for axis, sizes in plan.items() if not sizes]
         if missing:
             frappe.throw(_("Set nominal sizes on the Device Model for Axis {0} before saving.").format(", ".join(missing)))
+        try:
+            repeatability = model_repeatability_plan(model, self.measuring_axes)
+        except ValueError as error:
+            frappe.throw(str(error))
+        self.repeatability_plan = json.dumps(repeatability) if repeatability else None
         return plan
+
+    def validate_repeatability(self, previous, approving):
+        slots = dict.fromkeys(repeatability_slots(json.loads(self.repeatability_plan or "{}")))
+        units = {row.axis_number or row.idx: UNITS.get(row.unit_system, UNITS[METRIC])[0] for row in self.results}
+        saved = {row.name: (row.axis_number, row.nominal_size, row.sequence)
+                 for row in previous.repeatability_readings} if previous else {}
+        for row in self.repeatability_readings:
+            try:
+                key = (
+                    decimal_value(row.axis_number, _("Axis No."), places=0),
+                    decimal_text(decimal_value(row.nominal_size, _("Nominal position"))),
+                    decimal_value(row.sequence, _("Reading No."), places=0),
+                )
+                if key not in slots or slots[key] is not None or (row.name in saved and key != saved[row.name]):
+                    raise ValueError(_("Use the repeatability slots supplied by the Device Model, once each."))
+                if row.measured_value not in (None, ""):
+                    row.measured_value = decimal_text(decimal_value(row.measured_value, _("Repeatability reading")))
+                slots[key] = row
+            except ValueError as error:
+                frappe.throw(_("Repeatability row {0}: {1}").format(row.idx, error))
+        ordered = []
+        for index, ((axis, nominal, sequence), row) in enumerate(slots.items(), 1):
+            if approving and (row is None or row.measured_value in (None, "")):
+                frappe.throw(_("Axis {0}, nominal position {1}: enter repeatability reading {2} before approval.")
+                             .format(axis, nominal, sequence))
+            if row is None:
+                row = self.append("repeatability_readings", {})
+            row.update({"axis_number": axis, "nominal_size": nominal, "sequence": sequence,
+                        "unit": units[axis], "idx": index})
+            ordered.append(row)
+        self.repeatability_readings[:] = ordered
 
     def additional_masters_by_axis(self):
         assignments = {}
@@ -502,9 +543,9 @@ class CalibrationCertificate(Document):
         if self.docstatus != 0 or (self.workflow_state or DRAFT) != DRAFT:
             frappe.throw(_("Change the Model in Draft before submitting for approval."))
         if source:
-            old_readings = {row.name for table in READINGS_BY_AXIS.values() for row in source.get(table)}
-            if (not previous and any(self.get(table) for table in READINGS_BY_AXIS.values())) or any(
-                row.name in old_readings for table in READINGS_BY_AXIS.values() for row in self.get(table)
+            old_readings = {row.name for table in CERTIFICATE_READING_TABLES for row in source.get(table)}
+            if (not previous and any(self.get(table) for table in CERTIFICATE_READING_TABLES)) or any(
+                row.name in old_readings for table in CERTIFICATE_READING_TABLES for row in self.get(table)
             ):
                 frappe.throw(_("Confirm the Model change and clear the previous readings before saving."))
 
@@ -691,9 +732,9 @@ class CalibrationCertificate(Document):
             previous.customer_instrument != instrument.name or previous.device_model != instrument.device_model
             or (previous.oem_serial or "") != (instrument.oem_serial or "")
         ):
-            saved = {row.name for table in READINGS_BY_AXIS.values() for row in previous.get(table)
+            saved = {row.name for table in CERTIFICATE_READING_TABLES for row in previous.get(table)
                      if has_reference_or_measurement(row)}
-            if any(row.name in saved for table in READINGS_BY_AXIS.values() for row in self.get(table)):
+            if any(row.name in saved for table in CERTIFICATE_READING_TABLES for row in self.get(table)):
                 frappe.throw(_("Clear the previous readings before changing the Customer Instrument or its identity."))
         if not self.address or (
             previous and self.address == previous.address
@@ -737,7 +778,7 @@ class CalibrationCertificate(Document):
             if (
                 field == "calibration_procedure" and saved
                 and frappe.db.get_value(doctype, saved.get(link_field), "docstatus") == 2
-                and not any(has_measured_series(row) for table in READINGS_BY_AXIS.values() for row in self.get(table))
+                and not any(has_measured_series(row) for table in CERTIFICATE_READING_TABLES for row in self.get(table))
             ):
                 # Permit updating the reference only after removing measurements
                 # taken against the old revision. Never silently relabel readings.
@@ -908,11 +949,11 @@ class CalibrationCertificate(Document):
 
 
 def has_reference_or_measurement(row):
-    return row.self_error_length not in (None, "") or has_measured_series(row)
+    return row.get("self_error_length") not in (None, "") or has_measured_series(row)
 
 
 def has_measured_series(row):
-    return any(row.get(field) not in (None, "") for field in ("series_1", "series_2", "series_3"))
+    return any(row.get(field) not in (None, "") for field in ("series_1", "series_2", "series_3", "measured_value"))
 
 
 def default_due_date(calibration_date):

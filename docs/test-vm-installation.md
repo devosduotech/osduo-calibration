@@ -191,7 +191,9 @@ uses the built-in layout. Then enable the sticker override, check for one
     invalid total or duplicate assignment. Use **Resolve Missing Sizes** for
     several unresolved points: verify a sole suggestion is preselected, a point
     with alternatives needs a choice, and skipped or already resolved rows are
-    unchanged. Try **Clear Row Master** with and without Series 1. Once all
+    unchanged. Verify both pickers identify blocks by Master ID, Master serial
+    number, and nominal size, with no self-error in the option label. Try
+    **Clear Row Master** with and without Series 1. Once all
     affected rows are cleared, remove or replace that Master before saving.
    Verify that a future Calibration Date and an Issue Date before Calibration
    Date are rejected, and that same-day issuance is allowed.
@@ -223,7 +225,13 @@ uses the built-in layout. Then enable the sticker override, check for one
    columns, **Instrument** has four, and **Calibration and Environment
    Details** has three. Confirm **Calibration Notes** is last and ULR
    Number, Calibration ULR Valid Till, and CC Number are hidden. Verify
-   that neither axis grid nor its expanded rows show archived fields.
+    that neither axis grid nor its expanded rows show archived fields.
+    On a separate Model, configure repeatability for two positions on a Metric
+    axis and one on an Inches axis; verify four positions on one axis, fewer
+    than three trials, and a missing RMPE are rejected. Use three trials for
+    the exercise, such as `50`, `50`, `50.003 mm` at one position. Verify
+    unfilled trials block both approval steps. After saving, change the Model
+    RMPE and confirm the existing Draft retains its original study limit.
    Older readings should still display Self Error and Deviation in the
    standard columns. When the
    Company custom header is blank, confirm the default **Letter Head**
@@ -243,7 +251,10 @@ uses the built-in layout. Then enable the sticker override, check for one
    certificate number, the customer address in up to three lines, and the
    saved NABL symbol with its CC Number centered below it in the top right,
    issued master details, Device Type accreditation, and saved per-axis
-   references, uncertainty, specs, and MPE. Check that unitless numeric
+    references, uncertainty, specs, and MPE. Confirm one repeatability page per
+    studied axis, all positions for that axis together, and no study pages on
+    an unconfigured certificate. The example prints R **3.46 µm**, range
+    **3.00 µm**, and the saved RMPE with no pass/fail result. Check that unitless numeric
    ranges and least count display `mm` or `in`, already-qualified values do
    not gain a second unit, the **Combination** heading fits on one line, and
    the Model's axis thermal expansion value and unit print on the same line.

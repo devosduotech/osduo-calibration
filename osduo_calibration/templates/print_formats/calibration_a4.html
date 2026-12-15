@@ -94,6 +94,14 @@
       {% endif %}
       {{ grid(axis.headers, axis.rows) }}
     </section>
+    {% if axis.repeatability %}
+      <section class="axis-page">
+        <h2>Repeatability Study · {{ axis.label | e }}</h2>
+        {{ grid(axis.repeatability.summary_headers, axis.repeatability.summary_rows) }}
+        <h3>Repeated measurements</h3>
+        {{ grid(axis.repeatability.measurement_headers, axis.repeatability.measurement_rows) }}
+      </section>
+    {% endif %}
   {% endfor %}
   {% if certificate.notes %}
     <h2>Calibration Notes</h2>
