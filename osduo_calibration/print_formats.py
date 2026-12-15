@@ -128,5 +128,6 @@ def calibration_print_data(name, kind="certificate"):
             chart=svg_image(DeviationPlot(readings, result, metrology, error_display_v2=error_v2, font="Helvetica").drawing)
             if readings else None,
             repeatability=repeatability_report_data(doc, result),
+            number=result.axis_number,
         ))
     return data

@@ -238,13 +238,18 @@ per axis. Enter the required number of readings (default **10**, from **3** to
 **1,000**) and the fixed permissible repeatability limit (**RMPE**) in µm for
 Metric or µin for Inches. This limit is separate from normal axis MPE.
 
-A new certificate copies these settings and creates the trial rows in
-**Repeatability Study**. Enter raw readings in the listed unit (mm or in).
-Drafts can be incomplete; both approval steps require all configured readings.
-The A4 PDF gives each studied axis a separate repeatability page with its
-positions together. It shows the raw readings, **R = 2 × sample standard
-deviation** (using `n − 1`), **Range = Max − Min**, and **RMPE**. It does not give
-a pass/fail result or change deviation calculations or Expanded Uncertainty.
+A new certificate copies these settings and creates a **Repeatability Readings**
+table for each studied axis. Each nominal position has one row: **No. ·
+Nominal Position · Reading 1 · Reading 2 · Reading 3 · … · RMPE**. Enter raw
+readings in the listed unit (mm or in). Drafts can be incomplete; both approval
+steps require all configured readings.
+
+The A4 PDF uses the same position-by-position layout, starting a separate page
+for each studied axis. Longer tables split the reading columns into blocks
+and repeat position and RMPE in each block. A separate summary shows **R = 2 ×
+sample standard deviation** (using `n − 1`) and **Range = Max − Min**. The study
+has no chart or pass/fail result and does not change deviation calculations or
+Expanded Uncertainty.
 Existing certificates keep their saved study settings; the migration does not
 add studies to them.
 

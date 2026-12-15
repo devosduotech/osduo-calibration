@@ -270,13 +270,17 @@ replaces the axis setup and readings on all axes.
    up to three positions on each studied axis. Enter the fixed **RMPE** in the
    axis error unit (µm or µin) and the trial count (default 10; minimum 3,
    maximum 1,000 per position).
-2. Select the Model on a new certificate. In **Repeatability Study**, enter the
-   raw mm or in values for each generated trial. Repeat under identical
+2. Select the Model on a new certificate. In **Repeatability Study**, each
+   studied axis has a **Repeatability Readings** table. Enter the raw mm or in
+   values across the row for each nominal position. A three-reading study uses:
+   **No. · Nominal Position · Reading 1 · Reading 2 · Reading 3 · RMPE**.
+   Repeat under identical
    conditions at the same nominal position. You may save an incomplete Draft
    but must finish every planned trial before submitting for approval.
-3. On the A4 PDF, each studied axis starts a separate page. Its positions
-   appear together with their raw readings, **Repeatability R (2s)**, **Range
-   (Max − Min)**, and **RMPE**. For `50`, `50`, and `50.003 mm`, R is **3.46 µm**
+3. On the A4 PDF, each studied axis starts a separate page with the same
+   row-per-position table and no chart. Longer studies wrap the reading columns
+   into blocks. The separate results table shows **Repeatability R (2s)** and
+   **Range (Max − Min)**. For `50`, `50`, and `50.003 mm`, R is **3.46 µm**
    and Range is **3.00 µm**. The PDF does not make a pass/fail decision. If a
    previously installed custom print format does not show the study, use the
    built-in A4 PDF or ask a manager to update the custom layout.

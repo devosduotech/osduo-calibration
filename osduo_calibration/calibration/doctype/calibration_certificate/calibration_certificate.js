@@ -190,7 +190,8 @@ frappe.ui.form.on("Calibration Certificate", {
         await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1,
             nominal_plan: JSON.stringify(setup.nominal_sizes),
             repeatability_plan: Object.keys(setup.repeatability).length ? JSON.stringify(setup.repeatability) : null });
-        ["results", "additional_masters", "repeatability_readings", ...reading_fields].forEach(field => frm.refresh_field(field));
+        ["results", "additional_masters", ...reading_fields].forEach(field => frm.refresh_field(field));
+        render_repeatability_sheet(frm);
         reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -295,6 +296,7 @@ frappe.ui.form.on("Calibration Certificate", {
 
     refresh(frm) {
         lock_model_tables(frm);
+        render_repeatability_sheet(frm);
         format_readings(frm);
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -325,11 +327,59 @@ frappe.ui.form.on("Calibration Certificate", {
 });
 
 function lock_model_tables(frm) {
-    for (const field of ["results", "repeatability_readings", ...reading_fields]) {
+    for (const field of ["results", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         grid.cannot_add_rows = true;
-        if (field === "results" || field === "repeatability_readings") grid.df.cannot_delete_rows = true;
+        if (field === "results") grid.df.cannot_delete_rows = true;
+    }
+}
+
+function render_repeatability_sheet(frm) {
+    const wrapper = frm.get_field("repeatability_sheet")?.$wrapper;
+    if (!wrapper) return;
+    const doc = frm.doc;
+    const plan = JSON.parse(doc.repeatability_plan || "{}");
+    const records = doc.repeatability_readings || [];
+    const editable = () => is_draft(frm) && !!frm.perm?.[0]?.[frm.is_new() ? "create" : "write"];
+    const canEdit = editable();
+    const key = (axis, position, sequence) => `${axis}:${position}:${sequence}`;
+    const indices = new Map(records.map((row, index) => [key(row.axis_number, row.nominal_size, row.sequence), index]));
+    const escape = value => frappe.utils.escape_html(String(value ?? ""));
+    const blocks = Object.entries(plan).map(([axis, positions]) => {
+        const unit = axis_setup(frm, Number(axis))?.unit_system === "Inches" ? "in" : "mm";
+        const errorUnit = unit === "in" ? "µin" : "µm";
+        const count = Math.max(...positions.map(position => position.count));
+        const title = __("Axis {0} - Repeatability Readings", [axis]);
+        const caption = __("Nominal positions and readings in {0}. RMPE in {1}.", [unit, errorUnit]);
+        const headings = [__("No."), __("Nominal Position"),
+            ...Array.from({ length: count }, (_, i) => __("Reading {0}", [i + 1])), __("RMPE")];
+        const rows = positions.map(({ nominal_size, count: trials, rmpe }, index) => {
+            const cells = Array.from({ length: count }, (_, i) => {
+                if (i >= trials) return "<td></td>";
+                const recordIndex = indices.get(key(axis, nominal_size, i + 1));
+                const value = escape(records[recordIndex]?.measured_value);
+                if (!canEdit || recordIndex == null) return `<td>${value}</td>`;
+                const label = __("Axis {0}, position {1} {2}, reading {3}", [axis, nominal_size, unit, i + 1]);
+                return `<td><input type="text" class="form-control input-xs" style="min-width: 7rem"
+                    aria-label="${escape(label)}" data-repeatability-index="${recordIndex}" value="${value}"></td>`;
+            });
+            return `<tr><td>${index + 1}</td><td>${escape(nominal_size)}</td>${cells.join("")}<td>${escape(rmpe)}</td></tr>`;
+        });
+        return `<h5>${escape(title)}</h5><p class="text-muted">${escape(caption)}</p>
+            <div class="table-responsive"><table class="table table-bordered table-sm" aria-label="${escape(title)}">
+            <thead><tr>${headings.map(label => `<th scope="col" style="white-space: nowrap">${escape(label)}</th>`).join("")}</tr></thead>
+            <tbody>${rows.join("")}</tbody></table></div>`;
+    });
+    wrapper.off(".repeatability-sheet").html(blocks.join(""));
+    if (canEdit) {
+        wrapper.on("input.repeatability-sheet", "[data-repeatability-index]", event => {
+            const row = records[Number(event.target.dataset.repeatabilityIndex)];
+            if (frm.doc !== doc || doc.repeatability_readings !== records || !editable() || !row) return;
+            // Edit the underlying Frappe child row without rebuilding the sheet on every keystroke.
+            row.measured_value = event.target.value;
+            frm.dirty();
+        });
     }
 }
 
