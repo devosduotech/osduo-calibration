@@ -253,7 +253,8 @@ class TestCalibrationCertificate(IntegrationTestCase):
             elif field.fieldtype == "Table":
                 self.assertEqual(columns, 1, field.fieldname)
                 tables.add(field.fieldname)
-        self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability"})
+        self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability",
+                                  "repeatability_readings"})
         axes_meta = frappe.get_meta("Calibration Result")
         readings_meta = frappe.get_meta("Calibration Reading")
         self.assertTrue(axes_meta.get_field("axis_number").read_only)
@@ -268,6 +269,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual([field.fieldname for field in model_meta.fields if not field.hidden], [
             "model", "brand", "device_type", "classification_column", "discipline_link", "category_link",
             "measuring_axes", "naming_series", "axis_configuration_section", "axis_configurations",
+            "nominal_sizes_section", *(f"axis_{axis}_nominal_sizes" for axis in READINGS_BY_AXIS),
         ])
         for index in range(1, 4):
             field = readings_meta.get_field(f"series_{index}")
@@ -1643,6 +1645,85 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual(issued.additional_masters[0].master_certificate_no_snapshot, "ADDITIONAL")
         pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
         self.assertIn(f"{second.name}: 100", " ".join(pdf.pages[-1].extract_text().split()))
+
+    def test_repeatability_snapshot_approval_and_pdf_per_axis(self):
+        from osduo_calibration.calibration.doctype.calibration_master.calibration_master import get_axis_readings
+        from osduo_calibration.pdf import repeatability_report_data
+
+        self.legacy_fixture.stop()
+        axes = [
+            {"measurement_group_link": "Height", "measuring_range": "0–200 mm",
+             "unit_system": "Metric", "mpe_base_um": "5"},
+            {"measurement_group_link": "X Axis", "measuring_range": "0–2 in", "unit_system": "Inches"},
+        ]
+
+        def point(nominal, limit):
+            return {"nominal_size": nominal, "repeatability": 1, "repeatability_count": 3, "repeatability_rmpe": limit}
+
+        model = self.make_model(axes, axis_1_nominal_sizes=[point("50", "4"), point("100", "6")],
+                                axis_2_nominal_sizes=[point("1", "2")])
+
+        def master(unit, sizes, serial):
+            return frappe.get_doc(
+                doctype="Calibration Master", master_name=frappe.generate_hash(length=12), serial_number=serial,
+                unit_system=unit, certificate_number=serial, calibration_date=add_days(nowdate(), -1),
+                next_due_date=add_days(nowdate(), 30),
+                readings=[{"nominal_size": size, "self_error": "0"} for size in sizes],
+            ).insert()
+
+        primary = master("Metric", ["50", "100"], "METRIC-SERIAL")
+        inches = master("Inches", ["1"], "INCH-SERIAL")
+        self.assertEqual(get_axis_readings(primary.name, "Metric")["serial_number"], "METRIC-SERIAL")
+        instrument = self.make_instrument(device_model=model.name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(
+            device_model=model.name, customer_instrument=instrument.name, readings=[],
+            results=[{"axis_number": axis, "coverage_factor": "2", "confidence_percent": "95",
+                      "calibration_master": reference.name}
+                     for axis, reference in enumerate((primary, inches), 1)],
+        ).insert()
+        self.assertEqual([row.unit for row in draft.repeatability_readings], ["mm"] * 6 + ["in"] * 3)
+        for reading in draft.readings + draft.axis_2_readings:
+            reading.series_1 = reading.nominal_mm
+        draft.save()
+        with self.assertRaisesRegex(frappe.ValidationError, "nominal position 50: enter repeatability reading 1"):
+            self.action(draft, SEND, self.engineer)
+        draft.reload()
+        frappe.set_user("Administrator")
+        model.reload().axis_1_nominal_sizes[0].repeatability_rmpe = "99"
+        model.save()
+        frappe.set_user(self.engineer)
+        raw_values = ["50", "50", "50.003", "100", "100", "100", "1", "1", "1.000003"]
+        for row, value in zip(draft.repeatability_readings, raw_values):
+            row.measured_value = value
+        draft.save()
+        self.action(draft, SEND, self.engineer)
+        issued = self.action(draft, ISSUE, self.manager)
+        self.assertEqual(repeatability_report_data(issued, issued.results[0])["summary_rows"],
+                         [["50", 3, "3.46", "3.00", "4.00"], ["100", 3, "0.00", "0.00", "6.00"]])
+        self.assertEqual(repeatability_report_data(issued, issued.results[1])["summary_rows"],
+                         [["1", 3, "3.46", "3.00", "2.00"]])
+        self.assertEqual(issued.results[0].span_um, 0)
+        self.assertEqual(issued.results[0].mpe_base_um, "5")
+        pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        studies = [page.extract_text() for page in pdf.pages if "REPEATABILITY STUDY" in page.extract_text()]
+        self.assertEqual(len(studies), 2)
+        self.assertIn("Axis 1", studies[0])
+        self.assertIn("50.003", studies[0])
+        self.assertIn("Axis 2", studies[1])
+        self.assertIn("1.000003", studies[1])
+
+    def test_model_repeatability_validates_count_limit_and_positions(self):
+        axes = [{"measurement_group_link": "Height", "measuring_range": "0–200 mm", "unit_system": "Metric"}]
+        positions = [{"nominal_size": str(size), "repeatability": 1, "repeatability_count": 3, "repeatability_rmpe": "2"}
+                     for size in (25, 50, 75, 100)]
+        for rows, message in (
+            ([{**positions[0], "repeatability_count": 2}], "at least 3 readings"),
+            ([{**positions[0], "repeatability_rmpe": "0"}], "MPE must be greater than zero"),
+            (positions, "no more than 3 positions"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(frappe.ValidationError, message):
+                self.make_model(axes, axis_1_nominal_sizes=rows)
 
     def test_master_unit_cannot_reinterpret_saved_values_and_populated_master_needs_units(self):
         frappe.set_user(self.manager)

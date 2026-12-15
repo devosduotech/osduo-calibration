@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -18,9 +19,10 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    INCHES, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS, calculation_method, error_precision, mpe_values,
-    report_precision,
+    INCHES, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS, calculation_method, decimal_text, decimal_value,
+    error_precision, mpe_values, report_precision,
 )
+from osduo_calibration.repeatability import repeatability_statistics
 
 FONT_DIR = Path(__file__).with_name("fonts")
 REGULAR, BOLD = CERTIFICATE_FONTS = ("Inter-Regular", "Inter-Bold")
@@ -313,6 +315,37 @@ def axis_measurement_data(doc, result, current_format, metrology):
         headers.append("Combination")
         widths.append(combination_width)
     return specifications, readings, headers, rows, widths
+
+
+def repeatability_report_data(doc, result):
+    positions = json.loads(doc.get("repeatability_plan") or "{}").get(str(result.axis_number))
+    if not positions:
+        return None
+    length_unit, error_unit, factor = UNITS[result.unit_system or METRIC]
+    observed = {(row.nominal_size, row.sequence): decimal_value(row.measured_value, "Repeatability reading")
+                for row in doc.get("repeatability_readings") if row.axis_number == result.axis_number}
+    measurement_headers = [f"Axis {result.axis_number} · Reading No."]
+    summary_rows = []
+    measurements = []
+    for position in positions:
+        nominal = position["nominal_size"]
+        count = position["count"]
+        values = [observed[nominal, sequence] for sequence in range(1, count + 1)]
+        repeatability, spread = repeatability_statistics(values)
+        summary_rows.append([nominal, count, fixed(repeatability * factor, 2), fixed(spread * factor, 2),
+                             fixed(position["rmpe"], 2)])
+        measurement_headers.append(f"{nominal} {length_unit}")
+        measurements.append(values)
+    return {
+        "summary_headers": [f"Position ({length_unit})", "Readings", f"Repeatability R (2s) ({error_unit})",
+                            f"Range (Max − Min) ({error_unit})", f"RMPE ({error_unit})"],
+        "summary_rows": summary_rows,
+        "measurement_headers": measurement_headers,
+        "measurement_rows": [
+            [i + 1, *(decimal_text(values[i]) if i < len(values) else "" for values in measurements)]
+            for i in range(max(map(len, measurements)))
+        ],
+    }
 
 
 def axis_measurement_elements(doc, result, current_format, metrology, *, build_table, build_details):

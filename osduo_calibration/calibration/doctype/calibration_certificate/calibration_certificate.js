@@ -6,6 +6,8 @@ const nominal_key = value => Math.round(Number(value) * 1e8);
 const direct_match_tolerance = 100; // 0.000001 in the axis length unit
 const has_series = row => [row.series_1, row.series_2, row.series_3].some(value => value != null && value !== "");
 const has_reference_or_measurement = row => (row.self_error_length != null && row.self_error_length !== "") || has_series(row);
+const has_reading_data = doc => reading_fields.some(field => doc[field]?.some(has_reference_or_measurement))
+    || doc.repeatability_readings?.some(row => row.measured_value != null && row.measured_value !== "");
 const read_master_method = "osduo_calibration.calibration.doctype.calibration_master.calibration_master.get_axis_readings";
 const stack_suggestion_batch_size = 25; // Keep in sync with nominal_sources.py.
 
@@ -68,7 +70,7 @@ frappe.ui.form.on("Calibration Certificate", {
                 frm._restoring_instrument = false;
             }
         };
-        const has_readings = () => reading_fields.some(field => doc[field]?.some(has_reference_or_measurement));
+        const has_readings = () => has_reading_data(doc);
         if (!instrument || has_readings()) {
             await restore();
             if (has_readings()) frappe.msgprint(__("Clear the previous readings before changing the Customer Instrument."));
@@ -133,7 +135,7 @@ frappe.ui.form.on("Calibration Certificate", {
             throw error;
         }
         if (!current() || !setup) return;
-        if (reading_fields.some(field => doc[field]?.some(has_reference_or_measurement))) {
+        if (has_reading_data(doc)) {
             const confirmed = await new Promise(resolve => frappe.confirm(
                 __("Changing the Model will clear all readings and replace the measurement setup on every axis. Continue?"),
                 () => resolve(true), () => resolve(false),
@@ -159,6 +161,16 @@ frappe.ui.form.on("Calibration Certificate", {
                 frm.add_child(field, { nominal_mm: size });
             }
         }
+        frm.clear_table("repeatability_readings");
+        for (const [axis, positions] of Object.entries(setup.repeatability)) {
+            const axis_number = Number(axis);
+            const unit = setup.axes.find(row => row.axis_number === axis_number)?.unit_system === "Inches" ? "in" : "mm";
+            for (const { nominal_size, count } of positions) {
+                for (let sequence = 1; sequence <= count; sequence++) {
+                    frm.add_child("repeatability_readings", { axis_number, nominal_size, sequence, unit });
+                }
+            }
+        }
         frm.clear_table("results");
         frm.clear_table("additional_masters");
         for (const axis of setup.axes) {
@@ -176,8 +188,9 @@ frappe.ui.form.on("Calibration Certificate", {
         frappe.utils.add_link_title("Calibration Device Model", model, setup.header.instrument_model);
         frappe.utils.add_link_title("Calibration Device Type", setup.header.device_type, setup.header.instrument_type);
         await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1,
-            nominal_plan: JSON.stringify(setup.nominal_sizes) });
-        ["results", "additional_masters", ...reading_fields].forEach(field => frm.refresh_field(field));
+            nominal_plan: JSON.stringify(setup.nominal_sizes),
+            repeatability_plan: Object.keys(setup.repeatability).length ? JSON.stringify(setup.repeatability) : null });
+        ["results", "additional_masters", "repeatability_readings", ...reading_fields].forEach(field => frm.refresh_field(field));
         reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -312,11 +325,11 @@ frappe.ui.form.on("Calibration Certificate", {
 });
 
 function lock_model_tables(frm) {
-    for (const field of ["results", ...reading_fields]) {
+    for (const field of ["results", "repeatability_readings", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         grid.cannot_add_rows = true;
-        if (field === "results") grid.df.cannot_delete_rows = true;
+        if (field === "results" || field === "repeatability_readings") grid.df.cannot_delete_rows = true;
     }
 }
 
@@ -383,7 +396,8 @@ async function load_nominal_axis(frm, axis, choose) {
         { master_name, unit_system: setup.unit_system || "Metric" })));
     if (!current()) return;
     const candidates = masters.flatMap(master => master.readings.map(row => ({
-        row, source: [row.source_calibration_master, row.nominal_mm, master.certificate_number, master.calibration_date],
+        row, serial: master.serial_number,
+        source: [row.source_calibration_master, row.nominal_mm, master.certificate_number, master.calibration_date],
     })));
     const reading_for = size => (doc[field] || []).find(row => Number(row.nominal_mm) === Number(size));
     const refresh = () => {
@@ -451,10 +465,11 @@ async function load_nominal_axis(frm, axis, choose) {
         const fields = [{
             fieldname: "components", fieldtype: "MultiCheck", label: __("Master Readings"), columns: 2,
             sort_options: false,
-            options: eligible.map(({ row: candidate, source }, index) => ({
-                label: `${frappe.utils.escape_html(source[0])} · ${source[1]} · ${candidate.self_error_length} ${unit}`,
+            options: eligible.map((candidate, index) => ({
+                label: frappe.utils.escape_html(candidate_label(candidate, unit)),
                 value: String(index),
-                checked: chosen.some(([name, nominal]) => name === source[0] && nominal_key(nominal) === nominal_key(source[1])),
+                checked: chosen.some(([name, nominal]) => name === candidate.source[0]
+                    && nominal_key(nominal) === nominal_key(candidate.source[1])),
             })),
             description: squareness ? __("Select one master reading at this height.")
                 : __("Select one exact match or multiple physical sizes that add up to this nominal size."),
@@ -462,7 +477,7 @@ async function load_nominal_axis(frm, axis, choose) {
         if (suggestions.length) {
             fields.unshift({
                 fieldname: "suggestion", fieldtype: "Select", label: __("Suggested Valid Stacks"),
-                options: ["", ...suggestions.map((stack, i) => ({ value: String(i), label: stack_label(stack, eligible) }))],
+                options: ["", ...suggestions.map((stack, i) => ({ value: String(i), label: stack_label(stack, eligible, unit) }))],
                 onchange() {
                     const stack = suggestions[this.get_value()];
                     if (!stack) return;
@@ -512,11 +527,12 @@ async function load_nominal_axis(frm, axis, choose) {
     size_dialog.show();
 }
 
-function stack_label(stack, candidates) {
-    return stack.map(index => {
-        const [name, nominal] = candidates[index].source;
-        return `${name}: ${nominal}`;
-    }).join(" + ");
+function candidate_label({ source: [name, nominal], serial }, unit) {
+    return `${name} - (${serial || __("No serial number")}) - ${nominal} ${unit}`;
+}
+
+function stack_label(stack, candidates, unit) {
+    return frappe.utils.escape_html(stack.map(index => candidate_label(candidates[index], unit)).join(" + "));
 }
 
 async function review_missing_sizes(frm, axis, field, setup, sizes, candidates, reading_for, current, refresh) {
@@ -544,7 +560,7 @@ async function review_missing_sizes(frm, axis, field, setup, sizes, candidates, 
             return {
                 fieldname: `size_${index}`, fieldtype: "Select", label: `${size} ${unit}`,
                 options: ["", ...stacks.map((stack, i) => ({
-                    value: String(i), label: stack_label(stack, candidates),
+                    value: String(i), label: stack_label(stack, candidates, unit),
                 }))],
                 default: stacks.length === 1 ? "0" : "",
                 read_only: Number(!stacks.length),

@@ -74,6 +74,7 @@ def get_axis_readings(master_name: str, unit_system: str, include_legacy: bool =
         if not ((master.certificate_number or "").strip() and master.calibration_date and master.next_due_date):
             frappe.throw(_("Complete the master Certificate Number, Calibration Date, and Next Due Date before loading readings."))
     return {
+        "serial_number": master.serial_number,
         "certificate_number": master.certificate_number,
         "calibration_date": master.calibration_date,
         "readings": [
