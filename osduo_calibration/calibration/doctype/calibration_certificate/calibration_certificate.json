@@ -365,8 +365,10 @@
     "depends_on": "eval:!!doc.repeatability_plan"},
    {"fieldname": "repeatability_sheet", "label": "Repeatability Readings by Axis", "fieldtype": "HTML",
     "print_hide": 1},
-   {"fieldname": "repeatability_readings", "label": "Repeatability Readings", "fieldtype": "Table",
-    "options": "Calibration Repeatability Reading", "hidden": 1, "print_hide": 1},
+    {"fieldname": "repeatability_readings", "label": "Repeatability Readings", "fieldtype": "Table",
+     "options": "Calibration Repeatability Reading", "print_hide": 1,
+     "read_only_depends_on": "eval:doc.docstatus !== 0 || (doc.workflow_state && doc.workflow_state !== 'Draft')",
+     "description": "Delete a row to clear its reading. Save to restore the empty Model-defined slot."},
    {
     "fieldname": "signed_deviation",
     "label": "Uses Signed Deviation",
@@ -648,10 +650,10 @@
     "fieldtype": "Column Break"
    }
  ],
- "field_order": [
-  "certificate_details_section",
-  "workflow_state",
-  "naming_series",
+  "field_order": [
+   "naming_series",
+   "certificate_details_section",
+   "workflow_state",
   "issue_date",
   "certificate_number",
   "amended_from",
@@ -711,8 +713,8 @@
     "axis_6_readings",
    "traceability",
     "repeatability_section",
-    "repeatability_sheet",
-    "repeatability_readings",
+     "repeatability_readings",
+     "repeatability_sheet",
   "signed_deviation",
   "report_precision_v2",
   "metrology_precision",

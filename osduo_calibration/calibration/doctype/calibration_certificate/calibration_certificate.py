@@ -829,6 +829,8 @@ class CalibrationCertificate(Document):
     def validate_calibrator(self):
         if not self.calibrated_by_user:
             frappe.throw(_("Select a Calibration Engineer in Calibrated By."))
+        if self.calibrated_by_user == "Administrator":
+            frappe.throw(_("Select the engineer's own User account in Calibrated By, not Administrator."))
         user = frappe.db.get_value(
             "User", self.calibrated_by_user, ["enabled", "user_type"], as_dict=True,
         )
@@ -920,6 +922,9 @@ class CalibrationCertificate(Document):
 
     def before_submit(self):
         self.validate_issuance_details()
+        calibrator_name = (frappe.db.get_value("User", self.calibrated_by_user, "full_name") or "").strip()
+        if not calibrator_name or calibrator_name.casefold() == "administrator":
+            frappe.throw(_("Set the calibration engineer's actual full name on their User profile before issuing."))
         company = frappe.get_doc("Company", self.company)
         self.issuer_name = company.company_name
         address = self.company_address or get_default_address("Company", self.company)
@@ -929,7 +934,7 @@ class CalibrationCertificate(Document):
 
         for row in self.results:
             row.procedure_revision_snapshot = row.calibration_procedure
-        self.calibrated_by = get_fullname(self.calibrated_by_user)
+        self.calibrated_by = calibrator_name
         self.authorized_user = frappe.session.user
         self.authorized_by = get_fullname(self.authorized_user)
         self.verification_token = token_urlsafe(24)
@@ -1003,7 +1008,8 @@ def calibration_engineer_query(doctype, txt, searchfield, start, page_len, filte
     return (
         frappe.qb.from_(user).select(user.name, user.full_name)
         .where(
-            (user.enabled == 1) & (user.user_type == "System User") & user.name.isin(engineers)
+            (user.enabled == 1) & (user.user_type == "System User") & (user.name != "Administrator")
+            & user.name.isin(engineers)
             & (user.name.like(term) | user.full_name.like(term))
         )
         .orderby(user.full_name, user.name)

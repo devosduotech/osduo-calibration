@@ -104,8 +104,10 @@ Select combinations on the certificate, not in the Master catalog.
    print a particular active address for that Company on both PDFs; a blank
    selection uses the default active Company address. The customer address is
    separate. **Calibrated By** defaults to the signed-in
-   Calibration Engineer and can be changed to another enabled engineer. Select
-   a **Naming Series** before saving. First save assigns the actual Frappe
+    Calibration Engineer and can be changed to another enabled engineer. Use
+    the engineer's own User account and set their actual full name before
+    issuing; the sticker prints that saved name. Select **Naming Series** at
+    the top of the form before saving. First save assigns the actual Frappe
    document ID. At approval, new certificates use that same ID as the printed
    Certificate Number. Record the instrument's condition on receipt.
    **Calibration Date** and
@@ -244,13 +246,14 @@ selected method, separate from normal axis MPE. Certificates copy both
 settings and do not allow overrides. Older certificates without a saved
 method default to **R (2s)**.
 
-A new certificate copies these settings and creates a **Repeatability Readings**
-table for each studied axis. Each nominal position has one row: **No. ·
-Nominal Position · Reading 1 · Reading 2 · Reading 3 · … · RMPE**. Enter raw
-readings in the listed unit (mm or in). Drafts can be incomplete; both approval
-steps require all configured readings.
+A new certificate copies these settings and creates the Model-defined trials
+in the standard **Repeatability Readings** grid. Enter one raw reading per row
+in the listed unit (mm or in). Delete a row to clear its reading; saving
+restores the empty trial. The by-axis overview shows one row per position with
+its trials and RMPE. Drafts can be incomplete; both approval steps require all
+configured readings.
 
-For Length, **Nominal Position** in the repeatability tables and chart shows
+For Length, **Nominal Position** in the repeatability overview, printed tables, and chart shows
 the corrected reference only: Model nominal size plus the signed self-error
 of the selected Master or stack. For example, `50 mm + (−0.001 mm) = 49.999 mm`.
 Squareness shows the nominal height unadjusted. This changes only the
@@ -371,10 +374,16 @@ embedded [**Inter** 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regula
 and Bold. They share the same typography hierarchy; the sticker uses smaller
 sizes appropriate to the label.
 Axis measurement tables center the values, and each signature box leaves
-blank space above the printed name for signing by hand. The sticker is not
-affected. The customer address uses up to three lines: street line 1,
+blank space above the printed name for signing by hand. The A4 customer address
+uses up to three lines: street line 1,
 street line 2 if present, and the locality, postal code, region and country.
 Reprints compact the saved address without pulling newer customer data.
+
+Both PDFs link to the same public verifier. Anyone with the QR URL can see the
+issuing lab, certificate number, ULR when recorded, Issued or Cancelled status,
+instrument description and OEM serial number, calibration and next due dates,
+and customer name. The verifier does not show addresses, sales details,
+measurements or the private PDF.
 
 For accredited work, upload the approved black-and-white calibration
 symbol as a local PNG or JPEG in **Device Type → NABL Accreditation Logo**
@@ -385,7 +394,8 @@ the saved CC number under the saved symbol, as illustrated in
 New certificates with accreditation details but no image show a placeholder
 instead of a symbol. Only configure the symbol for work covered by the
 lab's accreditation. Reprints use the branding saved at issuance; the
-upgrade does not add a symbol to older certificates. The built-in sticker is unchanged.
+upgrade does not add a symbol to older certificates. The sticker does not print
+the symbol.
 
 ### Customize the certificate or sticker in ERPNext
 

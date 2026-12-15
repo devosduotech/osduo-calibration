@@ -222,8 +222,10 @@ uses the built-in layout. Then enable the sticker override, check for one
     axis and one on an Inches axis; verify four positions on one axis, fewer
     than three trials, and a missing RMPE are rejected. Use three trials for
     the exercise, such as `50`, `50`, `50.003 mm` at one position. Check that
-    Desk shows one table per studied axis with **No.**, **Nominal Position**,
-    **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. For a Length
+     the native grid lets the engineer enter **Raw Reading** and delete a
+     trial. Save and verify the slot returns empty; refill it before approval.
+     Check the Desk overview shows one table per studied axis with **No.**,
+     **Nominal Position**, **Reading 1**, **Reading 2**, **Reading 3**, and **RMPE**. For a Length
     position of `50 mm` with a saved signed self-error of `−0.001 mm`,
     check Desk, the PDF readings table and summary, and the chart legend all
     show `49.999 mm` as the position. Try a stack and verify the sum of its
@@ -278,13 +280,19 @@ uses the built-in layout. Then enable the sticker override, check for one
    with `·` without extra punctuation. Change the Company header and footer
    and Device Type logo after issue and verify the issued PDF still shows the
    original branding.
-   Open the QR URL in a signed-out browser and confirm it shows
-   the issuer, certificate number, and **Issued**.
+   Check the sticker's Calibration Date has space before its cell border and
+   Calibrated By shows the engineer's actual User profile name. An
+   Administrator account is not a valid calibrator.
+   Open the QR URL in a signed-out browser and confirm it shows the issuing lab,
+   certificate number, ULR when recorded, **Issued**, instrument description and
+   OEM serial number, calibration and next due dates, and customer name.
+   Confirm no addresses, sales details, measurements, or PDF are exposed.
    Confirm **Certificate PDF** uses the boxed layout with page totals and no
    preview watermark. The sticker remains a separate download.
 6. Optionally link a submitted Sales Invoice for the same customer, Company,
    and Sales Order. Cancel the invoice through ERPNext and confirm the
-   original QR URL now shows **Cancelled**. Use disposable records for this
+   original QR URL now shows **Cancelled** with the same recorded identity and dates.
+   Use disposable records for this
    check.
 7. In **Calibration Due Reminders**, verify a new instrument with an initial
    due date appears before its first issuance, even with the default onboarding
