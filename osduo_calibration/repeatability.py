@@ -1,6 +1,7 @@
 from decimal import localcontext
 
 from osduo_calibration.calculations import decimal_text, decimal_value
+from osduo_calibration.model_groups import model_studies
 
 
 DEFAULT_REPEAT_COUNT = 10
@@ -32,15 +33,20 @@ def study_position(row):
 
 def model_repeatability_plan(model, axis_count):
     plan = {}
-    method = None
-    for axis in range(1, axis_count + 1):
+    legacy_method = None
+    grouped = len(model.axis_configurations) > axis_count
+    for slot, setup, nominal_rows in model_studies(model):
+        axis = setup.axis_no or setup.idx
+        method = None if grouped else legacy_method
         points = []
-        for row in model.get(f"axis_{axis}_nominal_sizes"):
+        for row in nominal_rows:
             if row.get("repeatability") in (1, "1"):
                 try:
                     point = study_position(row)
                     if method is not None and point["method"] != method:
-                        raise ValueError("Use the same repeatability method for all enabled positions on this Model.")
+                        raise ValueError("Use the same repeatability method for all enabled positions in this measurement group."
+                                         if grouped else
+                                         "Use the same repeatability method for all enabled positions on this Model.")
                     method = point["method"]
                     points.append(point)
                 except ValueError as error:
@@ -48,7 +54,8 @@ def model_repeatability_plan(model, axis_count):
             if len(points) > MAX_STUDY_POSITIONS:
                 raise ValueError(f"Axis {axis}: enable repeatability at no more than {MAX_STUDY_POSITIONS} positions.")
         if points:
-            plan[str(axis)] = points
+            plan[str(slot)] = points
+            legacy_method = method
     return plan
 
 

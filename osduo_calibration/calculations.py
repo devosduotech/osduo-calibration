@@ -9,6 +9,7 @@ LENGTH_METHOD = "Length"
 SQUARENESS_METHOD = "Squareness"
 METHODS = (LENGTH_METHOD, SQUARENESS_METHOD)
 MAX_AXES = 6
+MAX_GROUPS_PER_AXIS = 3
 READINGS_BY_AXIS = {axis: "readings" if axis == 1 else f"axis_{axis}_readings" for axis in range(1, MAX_AXES + 1)}
 METRIC = "Metric"
 INCHES = "Inches"
@@ -17,6 +18,28 @@ UNITS = {
     METRIC: ("mm", "µm", 1_000),
     INCHES: ("in", "µin", 1_000_000),
 }
+
+
+def physical_axis(slot):
+    """Slots 1–6 retain the original identities; higher slots share their physical grids."""
+    return (slot - 1) % MAX_AXES + 1 if slot else 0
+
+
+def reading_slot(row, axis):
+    return row.get("measurement_slot") or axis
+
+
+def group_readings(doc, slot):
+    axis = physical_axis(slot)
+    return [row for row in (doc.get(READINGS_BY_AXIS[axis]) or []) if reading_slot(row, axis) == slot]
+
+
+def assignment_matches(assignment, result):
+    return (
+        assignment.axis_number == physical_axis(result.axis_number)
+        and (not result.get("physical_axis_no") or
+             assignment.get("measurement_group_link") == result.get("measurement_group_link"))
+    )
 
 
 def decimal_value(value, label, places=8):

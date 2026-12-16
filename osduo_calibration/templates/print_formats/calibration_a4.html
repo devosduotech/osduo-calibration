@@ -110,7 +110,7 @@
           <h2>Repeatability Study · {{ axis.label | e }}</h2>
           <h3>Repeatability measurement summary</h3>
           {{ grid(axis.repeatability.summary_headers, axis.repeatability.summary_rows) }}
-          {% if certificate.repeatability_chart and certificate.repeatability_chart.axis_number == axis.number %}
+          {% if certificate.repeatability_chart and certificate.repeatability_chart.slot == axis.slot %}
             <h3>Repeatability Chart - All Studied Axes</h3>
             <p>{{ certificate.repeatability_chart.caption | e }}</p>
             <img class="axis-chart" alt="Repeatability readings by axis and nominal position"
