@@ -2481,6 +2481,24 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "select a configured Measurement Group"):
             model.save()
 
+    def test_device_model_axis_validation_returns_actionable_errors(self):
+        from osduo_calibration.device_catalog import read_certificate_model
+
+        model = self.make_model([dict(axis_no=1, measurement_group_link="Z Axis",
+                                     unit_system="Metric", measuring_range="50 mm")])
+        model.measuring_axes = 0
+        with self.assertRaisesRegex(frappe.ValidationError, "Measuring Axes must be between"):
+            model.save()
+        model.reload()
+        model.axis_configurations[0].expanded_uncertainty = "0"
+        with self.assertRaisesRegex(frappe.ValidationError, "Expanded uncertainty must be greater than zero"):
+            model.save()
+
+        # A legacy/imported value may bypass the Model controller.
+        frappe.db.set_value(model.doctype, model.name, "measuring_axes", 0)
+        with self.assertRaisesRegex(frappe.ValidationError, "Certificates support between"):
+            read_certificate_model(model.name)
+
     def test_model_mpe_copies_by_axis_and_preserves_saved_limits(self):
         model = self.make_model([
             dict(axis_no=2, measurement_group_link="X Axis", unit_system="Inches", measuring_range="10 in", mpe_base_um="7"),

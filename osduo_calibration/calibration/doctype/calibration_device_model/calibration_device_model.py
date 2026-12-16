@@ -53,7 +53,7 @@ class CalibrationDeviceModel(Document):
             studies = list(model_studies(self))
         except ValueError as error:
             frappe.throw(str(error))
-        for _, setup, points in studies:
+        for _slot, setup, points in studies:
             axis = setup.axis_no
             sizes = set()
             for row in points:
