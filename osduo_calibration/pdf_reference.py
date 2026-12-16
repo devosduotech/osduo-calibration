@@ -11,7 +11,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Flowable, KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from osduo_calibration.calculations import GROUPS
+from osduo_calibration.calculations import GROUPS, physical_axis
 from osduo_calibration.pdf import (
     BOLD, INK, REGULAR, REPORT_CAPTION_PT, REPORT_SECTION_PT, REPORT_TEXT_PT, REPORT_TITLE_PT, WIDTH,
     InlineSpec, axis_label, axis_measurement_elements, compact_issuer_address, fitted_text, p, pdf_date,
@@ -262,7 +262,9 @@ def render_certificate(doc, verification_url):
         PageBreak(), band("Calibration masters and traceability" if current else "Reference standards and traceability"),
         reference_table(doc, current, build_table=grid),
     ]
-    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
+    results = sorted(doc.results, key=lambda row: (
+        physical_axis(row.axis_number), row.axis_number or GROUPS.index(row.measurement_group),
+    ))
     for result in results:
         mpe, minimum, maximum, span, uncertainty = result_text(
             result, current, metrology, error_display_v2=doc.get("error_display_precision_v2"),
@@ -280,7 +282,7 @@ def render_certificate(doc, verification_url):
     if doc.report_notes:
         story.extend([Spacer(1, 8), band("Calibration notes"), grid(None, [(doc.report_notes,)], [WIDTH])])
     repeatability_plot = RepeatabilityPlot(doc, results)
-    chart_axis = repeatability_plot.traces[0]["axis"] if repeatability_plot.traces else None
+    chart_slot = repeatability_plot.traces[0]["slot"] if repeatability_plot.traces else None
     for result in results:
         story.extend([PageBreak(), band(f"Freedom from bias · {axis_label(result)}"), Spacer(1, 6)])
         story.extend(axis_measurement_elements(
@@ -296,7 +298,7 @@ def render_certificate(doc, verification_url):
                 grid(study["summary_headers"], study["summary_rows"], [WIDTH / 4] * 4, center_values=True),
                 Spacer(1, 8),
             ]
-            if result.axis_number == chart_axis:
+            if result.axis_number == chart_slot:
                 introduction.extend([
                     band("Repeatability Chart - All Studied Axes"), Spacer(1, 4),
                     p(repeatability_plot.caption, REPORT_CAPTION_PT), Spacer(1, 4), repeatability_plot, Spacer(1, 6),
@@ -304,7 +306,7 @@ def render_certificate(doc, verification_url):
             for index, table in enumerate(study["measurement_tables"]):
                 reading_width = WIDTH * .63 / (len(table["headers"]) - 3)
                 reading_block = [
-                    band(f"Axis {result.axis_number} - Repeatability Readings"),
+                    band(f"Axis {physical_axis(result.axis_number)} - Repeatability Readings"),
                     p(study["measurement_caption"], REPORT_CAPTION_PT), Spacer(1, 4),
                     grid(table["headers"], table["rows"],
                          [WIDTH * .08, WIDTH * .17, *([reading_width] * (len(table["headers"]) - 3)), WIDTH * .12],

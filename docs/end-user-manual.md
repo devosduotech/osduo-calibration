@@ -121,11 +121,21 @@ them explicitly; the upgrade does not approve them automatically.
    maximum permissible error. **Height** and **Frontal Squareness** require a
    constant before approval. Leave **MPE Divisor** blank for a fixed limit, or
    enter the approved divisor for a length-dependent limit.
-4. In **Axis 1 Nominal Sizes**, enter `10` for the exercise. In production, list
-   all required measurement points in the axis's length unit. Models can have
-   one to six axes, each with its own configuration row and nominal-size table.
+4. In **Axis 1 Nominal Sizes**, enter `10` for the exercise. In production,
+   configure up to three different groups per physical axis. Repeat **Axis No.**
+   in the configuration table; do not increase **Measuring Axes** for another
+   group on the same axis. For example, select Z Axis, Rotational Squareness
+   (create it with the Squareness method if needed), and Frontal Squareness
+   on separate rows, all with Axis No. `1`. Enter each group's own unit,
+   specifications, and uncertainty. In **Nominal Sizes**, explicitly select
+   the group for each point on a multi-group axis.
    For bulk entry, download the CSV from the axis grid, edit the nominal sizes,
    then upload it to replace that grid's list. Save the Model.
+
+Existing Models are not remapped automatically. Copy a Model for new
+instruments or update the existing Model if its instruments already have a
+locked Model link and the correction applies to all of them. Saved drafts and
+issued certificates keep their original layout and readings.
 
 ### 2.4 Calibration Manager: create a usable Calibration Master
 
@@ -277,15 +287,17 @@ replaces the axis setup and readings on all axes.
 ### 3.3 Engineer: enter repeatability readings
 
 1. A manager enables **Repeatability** in the Model's nominal-size tables for
-   up to three positions on each studied axis. Enter the fixed **RMPE** in the
+   up to three positions per axis and measurement group. Enter the fixed **RMPE** in the
    axis error unit (µm or µin) and the trial count (default 10; minimum 3,
    maximum 1,000 per position). Leave **Use Range** unchecked for **R (2s)**,
-   or check it for **Range (Max − Min)**. Use the same setting for every
-   enabled position on the Model, even across axes. Enter each position's
+   or check it for **Range (Max − Min)**. Use one method per group in a
+   multi-group Model. Models with a single group per axis retain one common
+   method across their axes. Enter each position's
    RMPE for that method on the Model. Both settings are read-only on the
    certificate.
 2. Select the Model on a new certificate. In **Repeatability Study**, enter one
-   trial per row in **Raw Reading**, in the listed unit (mm or in). The
+   trial per row in **Raw Reading**, in the listed unit (mm or in). Use both
+   **Axis No.** and **Measurement Group** to identify a trial. The
    **Repeatability Result** column shows the calculated R (2s) or Range on the
    last row at each position once all of its trials are filled. **RMPE Limit**
    is the separate Model limit. Open the trial or use ERPNext's grid column

@@ -110,6 +110,19 @@ uses the built-in layout. Then enable the sticker override, check for one
 
 ## Configure and verify
 
+For a multi-group acceptance case, use a disposable Model with one physical
+axis and three configuration rows, all on Axis `1`. Choose Z Axis, Frontal
+Squareness, and a custom Squareness group. Tag each nominal row with its
+configured group. Use different reference Masters for the same size in two
+groups, and enable R and Range in different groups. On a new certificate,
+verify that Desk shows one Axis 1 readings grid, with separate group results
+and traceability. The native **Repeatability Readings** grid must show Axis 1
+for all three groups, not internal slot numbers, and must calculate the result
+for each completed group independently of its RMPE. Verify that a six-axis
+Model accepts 18 configuration rows but rejects any fourth row for the same
+axis and any duplicated axis/group pair. Reprint an existing single-group
+certificate as an upgrade regression check.
+
 1. Assign **Calibration Engineer** and **Calibration Manager** to separate
    test users. Grant each the ERPNext read access they need for the customer,
    address, Company, and sales documents. Add an active primary address for

@@ -10,7 +10,7 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import get_url, strip_html
 from reportlab.graphics import renderSVG
 
-from osduo_calibration.calculations import GROUPS
+from osduo_calibration.calculations import GROUPS, physical_axis
 from osduo_calibration.pdf import (
     BOLD, FONT_DIR, REGULAR, REPORT_CAPTION_PT, REPORT_SECTION_PT, REPORT_TEXT_PT, REPORT_TITLE_PT,
     STICKER_ADDRESS_PT, STICKER_TEXT_PT, STICKER_TITLE_PT, DeviationPlot, RepeatabilityPlot,
@@ -141,7 +141,9 @@ def calibration_print_data(name, kind="certificate"):
         traceability=reference_table(doc, current, build_table=lambda headers, rows, widths: dict(headers=headers, rows=rows)),
         axes=[],
     )
-    results = sorted(doc.results, key=lambda row: row.axis_number or GROUPS.index(row.measurement_group))
+    results = sorted(doc.results, key=lambda row: (
+        physical_axis(row.axis_number), row.axis_number or GROUPS.index(row.measurement_group),
+    ))
     for result in results:
         specs, readings, headers, rows, _widths = axis_measurement_data(doc, result, current, metrology)
         mpe, minimum, maximum, span, uncertainty = result_text(result, current, metrology, error_display_v2=error_v2)
@@ -153,12 +155,12 @@ def calibration_print_data(name, kind="certificate"):
             chart=svg_image(DeviationPlot(readings, result, metrology, error_display_v2=error_v2).drawing, include_font=True)
             if readings else None,
             repeatability=repeatability_report_data(doc, result),
-            number=result.axis_number,
+            number=physical_axis(result.axis_number) or result.axis_number, slot=result.axis_number,
         ))
     plot = RepeatabilityPlot(doc, results)
     if plot.traces:
         data["repeatability_chart"] = {
             "image": svg_image(plot.drawing, include_font=True),
-            "caption": plot.caption, "axis_number": plot.traces[0]["axis"],
+            "caption": plot.caption, "axis_number": plot.traces[0]["axis"], "slot": plot.traces[0]["slot"],
         }
     return data

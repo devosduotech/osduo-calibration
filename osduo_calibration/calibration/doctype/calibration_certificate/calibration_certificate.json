@@ -337,7 +337,7 @@
     "label": "Measurement Axes, Reference and Results",
    "fieldtype": "Table",
    "reqd": 1,
-    "description": "The Model supplies one result row per axis. Use Additional Calibration Masters to assign another Master to an existing axis.",
+     "description": "The Model supplies one result row per axis and measurement group. Assign Masters to the matching axis and group.",
    "options": "Calibration Result"
   },
   {

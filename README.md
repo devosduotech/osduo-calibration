@@ -33,12 +33,12 @@ still require their assigned Calibration Engineer or Calibration Manager role.
 | Catalog | Use |
 |---|---|
 | **Device Types** | Store the submitted Procedure, Reference Standard, and optional accreditation details (ULR, validity date, CC Number, and an approved NABL logo image). |
-| **Device Models** | Store model identity, Brand, Discipline, Category, axis count, and each axis's **Expanded Uncertainty**, **MPE Constant** and optional **MPE Divisor**. |
+| **Device Models** | Store model identity, Brand, Discipline, Category, physical axis count, and each measurement group's **Expanded Uncertainty**, **MPE Constant** and optional **MPE Divisor**. |
 | **Calibration Disciplines / Device Categories** | Maintain the selectable discipline and category used by Device Models. |
-| **Measurement Groups** | Choose a site-specific label, a Length or Squareness calculation method, and whether an MPE Constant is required. Select an enabled group on each Model axis. |
+| **Measurement Groups** | Choose a site-specific label, a Length or Squareness method, and whether an MPE Constant is required. Select up to three different enabled groups per Model axis. |
 | **Calibration Procedures** | Write the full procedure in the rich-text editor, save as Draft, and submit when approved. Select the submitted revision on the Device Type. To revise it, cancel and amend, then submit and select the replacement. Existing issued certificates keep the original revision. |
 | **Reference Standards** | Maintain standards for selection on Device Types. The standard is displayed on each certificate axis and is separate from its Calibration Master. |
-| **Calibration Masters** | Use one or more per axis. Each stores the unit system, nominal sizes and signed self-errors, serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
+| **Calibration Masters** | Use one or more per axis and measurement group. Each stores the unit system, nominal sizes and signed self-errors, serial number, certificate number, calibration date, next due date, and **Calibrated By**. |
 
 New catalog records use these default series followed by a five-digit counter:
 `CAL-DVT-` (Device Type), `CAL-MDL-` (Model), `CAL-DIS-` (Discipline),
@@ -46,27 +46,30 @@ New catalog records use these default series followed by a five-digit counter:
 and `CAL-MST-` (Calibration Master). Configure them in **Document Naming
 Settings** if needed. Existing IDs, links, and certificate numbering are unchanged.
 
-On a new **Device Model**, enter **Measuring Axes** and add one row per axis
-under **Measuring Axis Configuration**. Axis numbers must be unique and within
-the declared count; leaving a number blank uses the row position.
+On a new **Device Model**, set **Measuring Axes** to the number of physical
+axes (1–6). Add one to three rows per physical axis in **Measuring Axis
+Configuration**, reusing **Axis No.** for different Measurement Groups. For
+example, Z Axis, Rotational Squareness, and Frontal Squareness can all use
+Axis No. `1`. Six physical axes can have up to 18 configuration rows.
 Enter the measurement group and range, select **Metric** or **Inches**, and
 record least count and thermal expansion coefficient where applicable. Enter the
-approved **Expanded Uncertainty** and **MPE Constant** for each axis in its
-error unit (µm or µin). Enter and save the uncertainty on **every** Model
-axis used for certification. The app does not use Device Type uncertainty.
+approved **Expanded Uncertainty** and **MPE Constant** for each group in its
+error unit (µm or µin). Enter a saved uncertainty for every group used for
+certification. The app does not use Device Type uncertainty.
 Leave **MPE Divisor**
 blank for a fixed limit, or set it for `constant + L / divisor`, where `L`
 is the nominal position in mm or in. For example, enter `2` and `300`
 for `2 + L / 300`, or `8` and a blank divisor for a fixed limit. Height and
 Frontal Squareness require a constant before approval. A Model
 needs a Brand and one to six configured axes to be selected on a new certificate.
-Add one configuration row per numbered axis, then list each required measurement
-point in that axis's **Nominal Sizes** table, in the axis length unit. To enter
-many points at once, download the table CSV, edit it, and upload it. Uploading
-replaces that axis's list.
+List each required point in the physical axis's **Nominal Sizes** table. If
+that axis has multiple groups, select **Measurement Group** on each nominal
+row and enter the point in that group's unit. A group may use the same
+nominal value as another group on that axis. Uploading the grid CSV replaces
+the list for the whole physical axis, including all groups.
 Each configuration row needs **Metric** or **Inches** and an enabled
 **Measurement Group**. The supplied groups are **Height**, **Frontal Squareness**,
-**X Axis**, and **Z Axis**. To use a custom label such as External or Depth,
+**X Axis**, and **Z Axis**. To use a custom label such as Rotational Squareness,
 create it in **Measurement Groups** and select its calculation method. Use
 **Length** for one to three length readings or **Squareness** for one reading
 in the axis length unit. If selection fails, check the Model linked on
@@ -74,6 +77,12 @@ the Customer Instrument rather than the Customer master.
 Selecting it fills the instrument's Brand, Device Type, Discipline, Category,
 and read-only Measuring Axes count. Per-axis specifications appear only in the
 axis setup and A4 axis sections, not in the Instrument header.
+
+Existing Models and certificate snapshots are not renumbered. To consolidate
+previously separated axes, copy the Model or edit its configuration and tag its
+nominal points manually for future certificates. In Desk, each physical axis
+keeps one native readings grid with a **Measurement Group** column; the A4
+shows separate group results under the same physical axis number.
 
 On a **Calibration Master**, **Enabled & Usable for Calibration** is read-only
 and checked when **Next Due Date** is today or later. A past or missing due
@@ -149,9 +158,10 @@ Select combinations on the certificate, not in the Master catalog.
    Model axis with a mismatched unit blocks saving rather than converting the value. A
    Pending Approval certificate keeps its submitted values; return it to Draft
    to refresh them. Select a primary **Calibration Master** and enter the approved coverage
-   factor and confidence level per axis. To use more than one Master on an
-   axis, click **Add Row** in **Additional Calibration Masters**. Set the same axis
-   number, select another Master, open the row, and click **Load Readings**.
+    factor and confidence level per axis and group. To use more than one Master,
+    click **Add Row** in **Additional Calibration Masters**. Set the physical
+    axis number and the measurement group on a multi-group Model, select
+    another Master, open the row, and click **Load Readings**.
    The app fills unresolved Model points that match a direct size on an assigned Master
    within `0.000001` mm or in; it never overwrites an existing selection. On a
    Length axis, open a reading and click **Select Combination** to override the
@@ -163,11 +173,12 @@ Select combinations on the certificate, not in the Master catalog.
    Use **Resolve Missing Sizes** on a Length grid to review suggested stacks
    for all unresolved points together. Only confirmed selections are applied.
    Use stacks only when the approved procedure permits signed addition.
-   Each reading retains its source blocks and revisions; all readings on the axis contribute
-   to one result summary. The issued PDF lists each Master in the traceability
+    Each reading retains its source blocks and revisions; only readings for the
+    same physical axis and measurement group contribute to a result summary.
+    The issued PDF lists each Master in the traceability
    section. The readings tables do not repeat a Master column; the source
    remains recorded on each loaded reading in Desk.
-   The Model supplies the read-only MPE Constant and Divisor for each axis.
+    The Model supplies the read-only MPE Constant and Divisor for each group.
    Updating the Model does not replace limits already saved on a certificate.
    Switching models replaces the axis setup and resets the calibration
    ranges and axis-specific lab inputs. If readings exist, confirm before
