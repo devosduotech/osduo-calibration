@@ -245,14 +245,14 @@ selected method, separate from normal axis MPE. Certificates copy both
 settings and do not allow overrides. Older certificates without a saved
 method default to **R (2s)**.
 
-A new certificate copies these settings and displays one **Repeatability
-Readings** table in Desk. Each row is a nominal position:
-**No. · Nominal Position · Reading 1 · Reading 2 · Reading 3 · … · RMPE**.
-The table adds columns to match the largest trial count in the study; a dash
-means the position does not require that trial. Enter raw readings in the
-listed unit (mm or in). Select a row and use **Delete** to clear its readings
-without removing the Model position. Drafts can be incomplete; both approval
-steps require all configured readings.
+A new certificate copies these settings and displays one native **Repeatability
+Readings** grid in Desk, with one row per trial. Enter raw readings in the
+listed unit (mm or in). The last trial at each completed position shows the
+calculated **Repeatability Result** (R or Range); **RMPE Limit** is a separate
+read-only column. Use the standard ERPNext grid settings to choose columns.
+Use the standard row checkboxes and **Delete** to remove trials, and **Add
+Row** to restore missing Model slots. Saving an incomplete draft also restores
+any missing slots empty. Both approval steps require all configured readings.
 
 For Length, **Nominal Position** in the Desk and printed tables and chart shows
 the corrected reference only: Model nominal size plus the signed self-error
