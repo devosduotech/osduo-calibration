@@ -15,12 +15,7 @@ frappe.ui.form.on("Calibration Certificate", {
     setup(frm) {
         lock_model_tables(frm);
         $(frm.wrapper).on("grid-row-render.calibration-readings", (_event, row) => {
-            const field = row.grid.df.fieldname;
-            if (field === "repeatability_readings") {
-                show_repeatability_position(frm, row);
-            } else {
-                update_reading_headings(frm, field);
-            }
+            update_reading_headings(frm, row.grid.df.fieldname);
         });
         frm.set_query("calibrated_by_user", () => ({
             query: "osduo_calibration.calibration.doctype.calibration_certificate.calibration_certificate.calibration_engineer_query",
@@ -195,8 +190,9 @@ frappe.ui.form.on("Calibration Certificate", {
         await frm.set_value({ ...setup.header, ...setup.accreditation, model_axes_v2: 1,
             nominal_plan: JSON.stringify(setup.nominal_sizes),
             repeatability_plan: Object.keys(setup.repeatability).length ? JSON.stringify(setup.repeatability) : null });
-        ["results", "additional_masters", "repeatability_readings", ...reading_fields]
+        ["results", "additional_masters", ...reading_fields]
             .forEach(field => frm.refresh_field(field));
+        render_repeatability_sheet(frm);
         reading_fields.forEach(field => update_reading_headings(frm, field));
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -301,6 +297,7 @@ frappe.ui.form.on("Calibration Certificate", {
 
     refresh(frm) {
         lock_model_tables(frm);
+        render_repeatability_sheet(frm);
         format_readings(frm);
         configure_master_grid(frm);
         configure_nominal_grids(frm);
@@ -331,7 +328,7 @@ frappe.ui.form.on("Calibration Certificate", {
 });
 
 function lock_model_tables(frm) {
-    for (const field of ["results", "repeatability_readings", ...reading_fields]) {
+    for (const field of ["results", ...reading_fields]) {
         const grid = frm.get_field(field)?.grid;
         if (!grid) continue;
         grid.cannot_add_rows = true;
@@ -353,17 +350,101 @@ function corrected_repeatability_position(nominal, selfError) {
     return (total < 0n ? "-" : "") + digits.slice(0, split) + (fraction ? `.${fraction}` : "");
 }
 
-function show_repeatability_position(frm, gridRow) {
-    const row = gridRow.doc;
-    const cell = gridRow.columns?.nominal_size?.static_area;
-    if (!row || !cell) return;
-    const axis = Number(row.axis_number);
-    const setup = axis_setup(frm, axis);
-    if (!setup || is_squareness(setup)) return;
-    const nominal = nominal_key(row.nominal_size);
-    const source = (frm.doc[reading_field(axis)] || []).find(reading => nominal_key(reading.nominal_mm) === nominal);
-    const position = corrected_repeatability_position(row.nominal_size, source?.self_error_length);
-    cell.text(position ?? __("Awaiting Master"));
+function render_repeatability_sheet(frm) {
+    const wrapper = frm.get_field("repeatability_sheet")?.$wrapper;
+    if (!wrapper) return;
+    const viewport = wrapper.find(".repeatability-scroll");
+    const scrollLeft = viewport.scrollLeft();
+    wrapper.off(".repeatability").empty();
+    const doc = frm.doc;
+    const plan = doc.repeatability_plan;
+    const axes = Object.entries(JSON.parse(plan || "{}")).filter(([, positions]) => positions.length);
+    if (!axes.length) return;
+
+    const field = frm.get_field("repeatability_readings")?.df;
+    const editable = () => frm.doc === doc && doc.repeatability_plan === plan && is_draft(frm)
+        && !frm.save_disabled && !field?.read_only
+        && !!frm.perm?.[field?.permlevel || 0]?.[frm.is_new() ? "create" : "write"];
+    const canEdit = editable();
+    const key = (axis, nominal, sequence) => `${axis}:${nominal_key(nominal)}:${sequence}`;
+    const records = doc.repeatability_readings || [];
+    const indices = new Map(records.map((row, index) => [key(row.axis_number, row.nominal_size, row.sequence), index]));
+    const escape = value => frappe.utils.escape_html(String(value ?? ""));
+    const trialCount = Math.max(...axes.flatMap(([, positions]) => positions.map(({ count }) => count)));
+    const trials = Array.from({ length: trialCount }, (_, index) => index + 1);
+    const headings = [__("No."), __("Nominal Position"), ...trials.map(n => __("Reading {0}", [n])), __("RMPE")];
+    const header = headings.map(label =>
+        `<th scope="col" class="grid-static-col text-nowrap font-weight-normal">${escape(label)}</th>`).join("");
+    const cell = (content, extra = "") =>
+        `<td class="grid-static-col ${extra}" style="padding: 6px 8px; border: 1px solid var(--table-border-color)">${content}</td>`;
+    const groups = axes.map(([axis, positions]) => {
+        const setup = axis_setup(frm, Number(axis));
+        const squareness = is_squareness(setup);
+        const unit = setup?.unit_system === "Inches" ? "in" : "mm";
+        const errorUnit = unit === "in" ? "µin" : "µm";
+        const method = positions[0].method === "range" ? __("Range (Max − Min)") : __("Repeatability R (2s)");
+        const axisLabel = __("Axis {0} — Positions and readings in {1}; RMPE in {2}. {3}.",
+            [axis, unit, errorUnit, method]);
+        const corrections = new Map((doc[reading_field(Number(axis))] || [])
+            .map(row => [nominal_key(row.nominal_mm), row.self_error_length]));
+        const rows = positions.map(({ nominal_size, count, rmpe }, index) => {
+            const position = squareness ? nominal_size : corrected_repeatability_position(
+                nominal_size, corrections.get(nominal_key(nominal_size)),
+            );
+            const number = index + 1;
+            const rowLabel = __("Axis {0}, nominal position {1} {2}", [axis, nominal_size, unit]);
+            const columns = trials.map(n => {
+                if (n > count) return cell("—");
+                const recordIndex = indices.get(key(axis, nominal_size, n));
+                const value = escape(records[recordIndex]?.measured_value);
+                if (!canEdit || recordIndex == null) return cell(value);
+                const label = __("{0}, reading {1}", [rowLabel, n]);
+                return cell(`<input type="text" inputmode="decimal" class="form-control input-xs"
+                    style="min-width: 6rem; font: inherit" aria-label="${escape(label)}"
+                    data-repeatability-index="${recordIndex}" value="${value}">`);
+            });
+            const select = canEdit ? `<input type="checkbox" class="grid-row-check mr-2"
+                data-repeatability-select aria-label="${escape(__("Select {0}", [rowLabel]))}">` : "";
+            return `<tr class="data-row">${cell(select + number, "text-nowrap")}
+                ${cell(escape(position ?? __("Awaiting Master")), "text-nowrap")}${columns.join("")}
+                ${cell(escape(rmpe), "text-nowrap")}</tr>`;
+        });
+        // HTML caps a single colspan at 1,000, even for a 1,000-trial study.
+        const span = Math.min(headings.length, 1000);
+        const overflow = headings.length > span ? `<td colspan="${headings.length - span}"></td>` : "";
+        return `<tbody class="grid-body"><tr class="grid-heading-row"><th scope="rowgroup" class="grid-static-col"
+            colspan="${span}">${escape(axisLabel)}</th>${overflow}</tr>${rows.join("")}</tbody>`;
+    });
+    const footer = canEdit ? `<div class="grid-footer mt-2"><button type="button"
+        class="btn btn-xs btn-danger" data-repeatability-delete disabled>${escape(__("Delete"))}</button></div>` : "";
+    wrapper.html(`<div class="form-grid repeatability-scroll" style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse" aria-label="${escape(__("Repeatability Readings"))}">
+        <thead><tr class="grid-heading-row">${header}</tr></thead>${groups.join("")}</table></div>${footer}`);
+    wrapper.find(".repeatability-scroll").scrollLeft(scrollLeft);
+
+    const inputSelector = "[data-repeatability-index]";
+    const selectionSelector = "[data-repeatability-select]";
+    const updateReading = input => {
+        const index = Number(input.dataset.repeatabilityIndex);
+        const row = records[index];
+        if (!editable() || doc.repeatability_readings !== records || !row || row.measured_value === input.value) return;
+        row.measured_value = input.value;
+        frm.dirty();
+    };
+    wrapper.on("input.repeatability", inputSelector, e => updateReading(e.target));
+    wrapper.on("change.repeatability", selectionSelector, () =>
+        wrapper.find("[data-repeatability-delete]").prop("disabled", !wrapper.find(`${selectionSelector}:checked`).length));
+    wrapper.on("click.repeatability", "[data-repeatability-delete]", () => {
+        if (!editable()) return;
+        wrapper.find(`${selectionSelector}:checked`).each((_index, checkbox) => {
+            $(checkbox).closest("tr").find(inputSelector).each((_trial, input) => {
+                input.value = "";
+                updateReading(input);
+            });
+            checkbox.checked = false;
+        });
+        wrapper.find("[data-repeatability-delete]").prop("disabled", true);
+    });
 }
 
 function configure_master_grid(frm) {
@@ -423,7 +504,7 @@ async function load_nominal_axis(frm, axis, choose) {
     const reading_for = size => (doc[field] || []).find(row => Number(row.nominal_mm) === Number(size));
     const refresh = () => {
         frm.refresh_field(field);
-        frm.refresh_field("repeatability_readings");
+        render_repeatability_sheet(frm);
         frm.dirty();
     };
     if (choose === "bulk") {
@@ -765,7 +846,7 @@ frappe.ui.form.on("Calibration Reading", {
         });
         frm.dirty();
         frm.refresh_field(row.parentfield);
-        frm.refresh_field("repeatability_readings");
+        render_repeatability_sheet(frm);
     },
     select_combination(frm, cdt, cdn) {
         const row = locals[cdt]?.[cdn];
@@ -786,7 +867,7 @@ frappe.ui.form.on("Calibration Reading", {
     series_2: preview_reading,
     series_3: preview_reading,
     ...Object.fromEntries(reading_fields.map(field => [`${field}_remove`, frm => {
-        frm.refresh_field("repeatability_readings");
+        render_repeatability_sheet(frm);
         return preview_axis_summary(frm, reading_axis(field));
     }])),
 });

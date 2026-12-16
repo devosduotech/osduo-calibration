@@ -246,14 +246,16 @@ selected method, separate from normal axis MPE. Certificates copy both
 settings and do not allow overrides. Older certificates without a saved
 method default to **R (2s)**.
 
-A new certificate copies these settings and creates the Model-defined trials
-in the standard **Repeatability Readings** grid. Enter one raw reading per row
-in the listed unit (mm or in). Delete a row to clear its reading; saving
-restores the empty trial. This is the only repeatability table in Desk; the
-A4 report groups trials by position and shows each position's RMPE. Drafts can
-be incomplete; both approval steps require all configured readings.
+A new certificate copies these settings and displays one **Repeatability
+Readings** table in Desk. Each row is a nominal position:
+**No. · Nominal Position · Reading 1 · Reading 2 · Reading 3 · … · RMPE**.
+The table adds columns to match the largest trial count in the study; a dash
+means the position does not require that trial. Enter raw readings in the
+listed unit (mm or in). Select a row and use **Delete** to clear its readings
+without removing the Model position. Drafts can be incomplete; both approval
+steps require all configured readings.
 
-For Length, **Study Position** in the Desk grid and the position in the printed tables and chart show
+For Length, **Nominal Position** in the Desk and printed tables and chart shows
 the corrected reference only: Model nominal size plus the signed self-error
 of the selected Master or stack. For example, `50 mm + (−0.001 mm) = 49.999 mm`.
 Squareness shows the nominal height unadjusted. This changes only the
