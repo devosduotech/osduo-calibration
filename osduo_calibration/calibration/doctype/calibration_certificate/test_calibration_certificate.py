@@ -260,9 +260,9 @@ class TestCalibrationCertificate(IntegrationTestCase):
                 tables.add(field.fieldname)
         self.assertEqual(tables, {*READINGS_BY_AXIS.values(), "results", "additional_masters", "traceability",
                                   "repeatability_readings"})
-        self.assertFalse(meta.get_field("repeatability_readings").hidden)
+        self.assertTrue(meta.get_field("repeatability_readings").hidden)
         self.assertFalse(meta.get_field("repeatability_readings").allow_bulk_edit)
-        self.assertIsNone(meta.get_field("repeatability_sheet"))
+        self.assertEqual(meta.get_field("repeatability_sheet").fieldtype, "HTML")
         self.assertFalse(meta.get_field("readings").allow_bulk_edit)
         self.assertTrue(frappe.get_meta("Calibration Master").get_field("readings").allow_bulk_edit)
         axes_meta = frappe.get_meta("Calibration Result")
