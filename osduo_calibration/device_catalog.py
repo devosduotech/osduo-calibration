@@ -50,7 +50,7 @@ def read_certificate_model(model_name):
         studies = list(model_studies(model))
     except ValueError as error:
         frappe.throw(str(error))
-    for _, axis, _ in studies:
+    for _slot, axis, _points in studies:
         axis_no = axis.axis_no or axis.idx
         if axis.unit_system not in UNITS:
             frappe.throw(_("Axis {0} on the selected Model needs a Measuring Unit System of Metric or Inches.")

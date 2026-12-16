@@ -13,8 +13,8 @@ acceptance.
   version because maintenance updates can share a version number.
 - To deploy an exact GitHub release from an existing checkout, fetch its tags
   with `git fetch origin --tags`. Check out the matching release tag (for
-  example, `git switch --detach v16.1.0-hotfix.3` for ERPNext v16). Use
-  `v15.1.0-hotfix.3` on v15. If you deploy by branch instead, fast-forward the
+  example, `git switch --detach v16.1.0-hotfix.4` for ERPNext v16). Use
+  `v15.1.0-hotfix.4` on v15. If you deploy by branch instead, fast-forward the
   matching release branch and confirm its SHA before migrating.
 - Verify the branch and versions on an isolated, fully configured staging
   site. Use a scrubbed restore if testing an upgrade. Follow the VM guide's
