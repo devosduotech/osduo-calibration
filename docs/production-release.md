@@ -11,6 +11,11 @@ acceptance.
 - Use `version-15` on Frappe/ERPNext v15 or `version-16` on v16; do not install
   from `develop` in production. Record the **commit SHA** as well as the app
   version because maintenance updates can share a version number.
+- To deploy an exact GitHub release from an existing checkout, fetch its tags
+  with `git fetch origin --tags`. Check out the matching release tag (for
+  example, `git switch --detach v16.1.0-hotfix.1` for ERPNext v16). Use
+  `v15.1.0-hotfix.1` on v15. If you deploy by branch instead, fast-forward the
+  matching release branch and confirm its SHA before migrating.
 - Verify the branch and versions on an isolated, fully configured staging
   site. Use a scrubbed restore if testing an upgrade. Follow the VM guide's
   Bench commands from the Bench root, including the `allow_tests` toggle;
@@ -83,12 +88,13 @@ below describe the app defaults before site overrides.
 - On a Draft certificate, use native **Add Row** in **Additional Calibration
   Masters**. Model-controlled axes, reference readings, and repeatability
   slots deliberately do not allow arbitrary row creation or upload. In the
-  native **Repeatability Readings** grid, enter a trial, select and delete it,
-  then save. Its Model-defined slot returns blank and must be filled for
-  approval. Confirm only one repeatability grid appears, uses Desk typography,
+  **Repeatability Readings** table, confirm one row per position and one
+  Reading column per trial up to the largest configured count, followed by
+  RMPE. Enter readings, select a row, and delete it. Save and confirm its
+  reading cells are blank and the Model position is unchanged. Confirm only
+  one repeatability table appears, uses Desk typography,
   and is read-only outside Draft. If missing after migration, confirm the
-  certificate has a saved repeatability study and check whether Customize Form
-  hides **Repeatability Readings** on that site. Check **Naming Series** is the first field in
+  certificate has a saved repeatability study. Check **Naming Series** is the first field in
   app forms that use a series. Exercise each role on a Draft, Pending Approval,
   Issued, and Cancelled example.
 - Start with the built-in PDFs (leave both Company calibration Print Format
