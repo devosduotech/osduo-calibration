@@ -2,11 +2,12 @@ import frappe
 from frappe import _
 from frappe.utils.html_utils import sanitize_html
 
-from osduo_calibration.calculations import MAX_AXES, UNITS
+from osduo_calibration.calculations import MAX_AXES, UNITS, physical_axis
 from osduo_calibration.device_references import (
     ACCREDITATION_FIELDS, AXIS_REFERENCE_FIELDS, read_device_type, read_reference,
 )
 from osduo_calibration.measurement_groups import model_group_snapshot
+from osduo_calibration.model_groups import model_studies
 from osduo_calibration.repeatability import model_repeatability_plan
 
 
@@ -43,29 +44,26 @@ def find_legacy_model(doc):
 def read_certificate_model(model_name):
     model = frappe.get_doc("Calibration Device Model", model_name)
     model.check_permission("read")
-    axes = sorted(model.axis_configurations, key=lambda row: row.axis_no or row.idx)
     if not 1 <= (model.measuring_axes or 0) <= MAX_AXES:
         frappe.throw(_("Certificates support between 1 and {0} measuring axes.").format(MAX_AXES))
-    if len(axes) != model.measuring_axes:
-        frappe.throw(_("The selected Model has Measuring Axes set to {0}, but the number of configuration rows is {1}.")
-                     .format(model.measuring_axes, len(axes)))
-    expected = list(range(1, model.measuring_axes + 1))
-    if [row.axis_no or row.idx for row in axes] != expected:
-        frappe.throw(_("Set the selected Model's Axis No. values to {0}, with each number used once.")
-                     .format(", ".join(map(str, expected))))
-    for axis in axes:
+    try:
+        studies = list(model_studies(model))
+    except ValueError as error:
+        frappe.throw(str(error))
+    for _, axis, _ in studies:
         axis_no = axis.axis_no or axis.idx
         if axis.unit_system not in UNITS:
             frappe.throw(_("Axis {0} on the selected Model needs a Measuring Unit System of Metric or Inches.")
                          .format(axis_no))
     if not model.brand:
         frappe.throw(_("Set the Make (Brand) on the selected Model."))
-    return model, axes, [model_group_snapshot(axis) for axis in axes]
+    return model, studies, [model_group_snapshot(axis) for _, axis, _ in studies]
 
 
 @frappe.whitelist()
 def get_certificate_model_setup(model_name: str):
-    model, axes, groups = read_certificate_model(model_name)
+    model, studies, groups = read_certificate_model(model_name)
+    grouped = len(studies) > model.measuring_axes
     try:
         repeatability = model_repeatability_plan(model, model.measuring_axes)
     except ValueError as error:
@@ -86,9 +84,7 @@ def get_certificate_model_setup(model_name: str):
     return {
         "repeatability": repeatability,
         "nominal_sizes": {
-            row.axis_no or row.idx: [
-                point.nominal_size for point in model.get(f"axis_{row.axis_no or row.idx}_nominal_sizes")
-            ] for row in axes
+            slot: [point.nominal_size for point in points] for slot, _, points in studies
         },
         "header": {
             "device_type": model.device_type,
@@ -100,10 +96,11 @@ def get_certificate_model_setup(model_name: str):
             "measuring_axes": model.measuring_axes,
         },
         "axes": [
-            dict(axis_number=row.axis_no or row.idx, calibration_range=row.measuring_range,
+            dict(axis_number=slot, physical_axis_no=physical_axis(slot) if grouped else None,
+                 measurement_group_link=row.measurement_group_link if grouped else None, calibration_range=row.measuring_range,
                  uncertainty_um=row.expanded_uncertainty or None,
                  **{field: row.get(field) for field in MODEL_AXIS_FIELDS if field not in MODEL_GROUP_FIELDS}, **group)
-            for row, group in zip(axes, groups)
+            for (slot, row, _), group in zip(studies, groups)
         ],
         "accreditation": {field: device.get(field) for field in ACCREDITATION_FIELDS},
         "references": references,

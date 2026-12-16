@@ -24,7 +24,10 @@
     "in_list_view": 1,
     "columns": 2
    },
-   {"fieldname": "calculation_method", "fieldtype": "Data", "label": "Calculation Method at Selection", "hidden": 1, "read_only": 1},
+    {"fieldname": "physical_axis_no", "fieldtype": "Int", "label": "Physical Axis at Selection", "hidden": 1, "read_only": 1},
+    {"fieldname": "measurement_group_link", "fieldtype": "Link", "options": "Calibration Measurement Group",
+     "label": "Measurement Group at Selection", "hidden": 1, "read_only": 1},
+    {"fieldname": "calculation_method", "fieldtype": "Data", "label": "Calculation Method at Selection", "hidden": 1, "read_only": 1},
    {"fieldname": "group_requires_mpe", "fieldtype": "Check", "label": "Group Requires MPE Constant", "hidden": 1, "read_only": 1},
    {
     "fieldname": "unit_system",
@@ -237,7 +240,9 @@
  ],
   "field_order": [
    "axis_number",
-  "measurement_group",
+    "measurement_group",
+    "physical_axis_no",
+    "measurement_group_link",
   "calculation_method",
   "group_requires_mpe",
    "unit_system",

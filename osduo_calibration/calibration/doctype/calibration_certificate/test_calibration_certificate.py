@@ -2314,7 +2314,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
         model.insert().reload()
         self.assertEqual(model.axis_configurations[0].axis_no, 1)
         model.set("axis_configurations", [])
-        with self.assertRaisesRegex(frappe.ValidationError, "1 required"):
+        with self.assertRaisesRegex(frappe.ValidationError, "every measuring axis"):
             model.save()
 
     def test_selecting_customer_instrument_pinpoints_incompatible_second_axis(self):
@@ -2350,11 +2350,10 @@ class TestCalibrationCertificate(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Axis 2.*Metric or Inches"):
             certificate_defaults(instrument.name)
         frappe.db.set_value(axis.doctype, axis.name, {"unit_system": "Inches", "axis_no": 1})
-        with self.assertRaisesRegex(frappe.ValidationError, "Axis No. values to 1, 2"):
+        with self.assertRaisesRegex(frappe.ValidationError, "every measuring axis"):
             certificate_defaults(instrument.name)
         frappe.db.set_value(model.doctype, model.name, "measuring_axes", 1)
-        with self.assertRaisesRegex(frappe.ValidationError, "Measuring Axes set to 1.*configuration rows is 2"):
-            certificate_defaults(instrument.name)
+        self.assertEqual(certificate_defaults(instrument.name)["device_model"], model.name)
 
     def test_model_switch_requires_clearing_readings_and_replaces_setup(self):
         model = self.make_model([
@@ -2363,7 +2362,7 @@ class TestCalibrationCertificate(IntegrationTestCase):
                      least_count="0.001 mm", thermal_expansion="11.5 µm/m/°C"),
         ])
         model.axis_configurations[1].axis_no = 2
-        with self.assertRaisesRegex(frappe.ValidationError, "distinct Axis No."):
+        with self.assertRaisesRegex(frappe.ValidationError, "every measuring axis"):
             model.save()
         model.reload()
 
@@ -2394,6 +2393,97 @@ class TestCalibrationCertificate(IntegrationTestCase):
         self.assertEqual([r.calibration_range for r in populated.results], ["0–150 mm", "0–6 in"])
         self.assertFalse(populated.readings)
         self.assertFalse(populated.results[0].calibration_master)
+
+    def test_one_physical_axis_can_have_three_independent_measurement_groups(self):
+        from osduo_calibration.device_catalog import get_certificate_model_setup
+        from osduo_calibration.pdf import axis_label, axis_masters, repeatability_chart_data
+
+        self.legacy_fixture.stop()
+        frappe.set_user("Administrator")
+        rotary = frappe.get_doc(doctype="Calibration Measurement Group", group_name=frappe.generate_hash(length=12),
+                               calculation_method="Squareness", requires_mpe=1).insert().name
+        groups = ["Z Axis", rotary, "Frontal Squareness"]
+        configs = [dict(axis_no=1, measurement_group_link=group, unit_system="Metric",
+                        measuring_range="50 mm", mpe_base_um="5") for group in groups]
+        points = [dict(measurement_group_link=group, nominal_size="50", repeatability=1,
+                       repeatability_count=3, repeatability_rmpe=str(index + 4),
+                       repeatability_use_range=int(index == 1)) for index, group in enumerate(groups)]
+        model = self.make_model(configs, measuring_axes=1, axis_1_nominal_sizes=points)
+        setup = get_certificate_model_setup(model.name)
+        self.assertEqual([(row["physical_axis_no"], row["axis_number"]) for row in setup["axes"]],
+                         [(1, 1), (1, 7), (1, 13)])
+        self.assertEqual(setup["nominal_sizes"], {1: ["50"], 7: ["50"], 13: ["50"]})
+        self.assertEqual([setup["repeatability"][str(slot)][0]["method"] for slot in (1, 7, 13)],
+                         ["2s", "range", "2s"])
+
+        masters = []
+        for index in range(3):
+            masters.append(frappe.get_doc(
+                doctype="Calibration Master", master_name=frappe.generate_hash(length=12), unit_system="Metric",
+                certificate_number=f"REF-GROUP-{index}", calibration_date=add_days(nowdate(), -1),
+                next_due_date=add_days(nowdate(), 1),
+                readings=[dict(nominal_size="50", self_error=f"0.00{index + 1}")],
+            ).insert().name)
+        frappe.set_user(self.engineer)
+        draft = self.make_certificate(
+            device_model=model.name, readings=[],
+            results=[dict(axis_number=slot, calibration_master=master, coverage_factor="2", confidence_percent="95")
+                     for slot, master in ((1, masters[0]), (7, None), (13, masters[2]))],
+            additional_masters=[dict(axis_number=1, measurement_group_link=rotary, calibration_master=masters[1])],
+        ).insert()
+        self.assertEqual(draft.measuring_axes, 1)
+        self.assertEqual([(row.measurement_slot, row.source_calibration_master) for row in draft.readings],
+                         list(zip((1, 7, 13), masters)))
+        self.assertFalse(draft.axis_2_readings)
+        for row in draft.readings:
+            row.series_1 = "50.002" if row.measurement_slot == 1 else "0.002"
+        for row in draft.repeatability_readings:
+            row.measured_value = "50.003" if row.sequence == 3 else "50"
+        draft.save()
+        draft.readings[1].measurement_slot = 13
+        with self.assertRaisesRegex(frappe.ValidationError, "cannot be moved"):
+            draft.save()
+        draft.reload()
+        frappe.set_user("Administrator")
+        model.reload()
+        model.measuring_axes = 2
+        model.axis_configurations[1].axis_no = 2
+        model.remove(model.axis_1_nominal_sizes[1])
+        model.append("axis_2_nominal_sizes", points[1])
+        model.save()
+        self.assertEqual(get_certificate_model_setup(model.name)["header"]["measuring_axes"], 2)
+        frappe.set_user(self.engineer)
+        draft.save()
+        self.assertEqual(draft.measuring_axes, 1)
+        self.assertEqual([row.axis_number for row in draft.results], [1, 7, 13])
+        self.action(draft, SEND, self.engineer)
+        issued = self.action(draft, ISSUE, self.manager)
+        self.assertEqual([axis_label(row) for row in issued.results], [f"Axis 1 · {group}" for group in groups])
+        self.assertEqual([axis_masters(issued, row)[0].calibration_master for row in issued.results], masters)
+        _, traces, _ = repeatability_chart_data(issued, issued.results)
+        self.assertEqual([(trace["axis"], trace["slot"]) for trace in traces], [(1, 1), (1, 7), (1, 13)])
+        self.assertEqual([trace["position"] for trace in traces], ["50.001 mm", "50 mm", "50 mm"])
+        pdf = PdfReader(BytesIO(certificate_pdf(issued, "https://example.test/verify")))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        self.assertEqual(text.count("REPEATABILITY CHART - ALL STUDIED AXES"), 1)
+        self.assertNotIn("AXIS 7", text)
+        self.assertNotIn("AXIS 13", text)
+
+    def test_six_axis_model_accepts_eighteen_groups_and_rejects_a_fourth(self):
+        from osduo_calibration.device_catalog import get_certificate_model_setup
+
+        groups = ["Z Axis", "Frontal Squareness", "Height"]
+        rows = [dict(axis_no=axis, measurement_group_link=group, unit_system="Metric", measuring_range="50 mm")
+                for axis in range(1, 7) for group in groups]
+        model = self.make_model(rows, measuring_axes=6)
+        self.assertEqual(len(get_certificate_model_setup(model.name)["axes"]), 18)
+        model.append("axis_configurations", {**rows[0], "measurement_group_link": "X Axis"})
+        with self.assertRaisesRegex(frappe.ValidationError, "at most 3 measurement groups"):
+            model.save()
+        model.reload()
+        model.append("axis_1_nominal_sizes", {"nominal_size": "50"})
+        with self.assertRaisesRegex(frappe.ValidationError, "select a configured Measurement Group"):
+            model.save()
 
     def test_model_mpe_copies_by_axis_and_preserves_saved_limits(self):
         model = self.make_model([

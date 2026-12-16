@@ -6,6 +6,9 @@
   "istable": 1,
   "editable_grid": 1,
   "fields": [
+   {"fieldname": "measurement_slot", "label": "Measurement Setup Slot", "fieldtype": "Int", "hidden": 1, "read_only": 1},
+   {"fieldname": "study_group", "label": "Measurement Group", "fieldtype": "Data", "read_only": 1,
+    "is_virtual": 1, "in_list_view": 1, "columns": 2},
   {
     "fieldname": "measurement_group",
     "label": "Legacy Measurement Group",
@@ -17,8 +20,8 @@
     "label": "Nominal Size",
    "fieldtype": "Data",
    "read_only": 1,
-    "in_list_view": 1,
-    "columns": 2,
+     "in_list_view": 1,
+     "columns": 1,
     "description": "For Squareness, this field is the measurement height, not the nominal squareness (zero)."
   },
   {
@@ -32,9 +35,9 @@
     "fieldname": "self_error_length",
     "label": "Self Error",
     "fieldtype": "Data",
-    "read_only": 1,
-    "in_list_view": 1,
-    "columns": 2
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
   },
   {
    "fieldname": "series_1",
@@ -107,7 +110,9 @@
   }
  ],
   "field_order": [
-  "measurement_group",
+   "measurement_slot",
+   "study_group",
+   "measurement_group",
   "nominal_mm",
   "self_error_length",
   "self_error_um",

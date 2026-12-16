@@ -19,7 +19,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from osduo_calibration.calculations import (
-    INCHES, LENGTH_METHOD, METRIC, READINGS_BY_AXIS, SQUARENESS_METHOD, UNITS,
+    INCHES, LENGTH_METHOD, MAX_AXES, METRIC, SQUARENESS_METHOD, UNITS, assignment_matches, group_readings, physical_axis,
     calculation_method, decimal_text, decimal_value,
     error_precision, mpe_values, report_precision,
 )
@@ -46,7 +46,8 @@ STICKER_SIZE = (87 * mm, 46 * mm)
 SPEC_NUMBER = r"[+\-−±]?[ \t]*(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+\-−]?\d+)?"
 UNITLESS_LENGTH_SPEC = re.compile(rf"{SPEC_NUMBER}(?:[ \t]*(?:[-–—±]|to)[ \t]*{SPEC_NUMBER})?", re.I)
 REPEATABILITY_COLORS = tuple(map(colors.HexColor, ("#0059A9", "#AD4600", "#00765E", "#773F99", "#A71B4F", "#675700")))
-REPEATABILITY_DASHES = (None, [5, 2], [2, 2])
+REPEATABILITY_DASHES = (None, [5, 2], [2, 2], [9, 3], [7, 2, 2, 2], [5, 2, 2, 2],
+                        [9, 2, 2, 2, 2, 2], [4, 4], [2, 4])
 
 
 def pdf_date(value):
@@ -185,7 +186,7 @@ class DeviationPlot(Flowable):
 
 
 def axis_label(result):
-    return f"Axis {result.axis_number} · {result.measurement_group}" if result.axis_number else result.measurement_group
+    return f"Axis {physical_axis(result.axis_number)} · {result.measurement_group}" if result.axis_number else result.measurement_group
 
 
 def procedure_caption(result):
@@ -221,7 +222,7 @@ def result_text(result, current_format, metrology, *, error_display_v2=False):
 
 def axis_masters(doc, result):
     primary = [result] if result.calibration_master or result.master_name_snapshot else []
-    return primary + [row for row in (doc.get("additional_masters") or []) if row.axis_number == result.axis_number]
+    return primary + [row for row in (doc.get("additional_masters") or []) if assignment_matches(row, result)]
 
 
 def master_key(index):
@@ -229,7 +230,7 @@ def master_key(index):
 
 
 def reference_table(doc, current_format, *, build_table):
-    results = sorted(doc.results, key=lambda row: row.axis_number)
+    results = sorted(doc.results, key=lambda row: (physical_axis(row.axis_number), row.axis_number))
     snapshots = [
         (f"{axis_label(result)} · {master_key(index)}" if len(assignments) > 1 or assignment is not result
          else axis_label(result), assignment)
@@ -293,7 +294,7 @@ def axis_measurement_data(doc, result, current_format, metrology):
         return fixed(row.deviation_um, 2)
 
     if result.axis_number:
-        readings = doc.get(READINGS_BY_AXIS[result.axis_number])
+        readings = group_readings(doc, result.axis_number)
     else:
         readings = (row for row in doc.readings if row.measurement_group == result.measurement_group)
     readings = sorted(readings, key=lambda row: float(row.nominal_mm))
@@ -335,7 +336,7 @@ def repeatability_samples(doc, result):
     length = calculation_method(result) == LENGTH_METHOD
     corrections = {
         decimal_value(row.nominal_mm, "Nominal size"): decimal_value(row.self_error_length, "Self error", places=14)
-        for row in (doc.get(READINGS_BY_AXIS[result.axis_number]) or []) if row.self_error_length not in (None, "")
+        for row in group_readings(doc, result.axis_number) if row.self_error_length not in (None, "")
     } if length else {}
     samples = []
     for point in positions:
@@ -365,10 +366,10 @@ def repeatability_chart_data(doc, results):
         for index, (point, values) in enumerate(samples):
             mean = sum(values) / len(values)
             traces.append({
-                "axis": result.axis_number,
+                "axis": physical_axis(result.axis_number), "slot": result.axis_number,
                 "group": result.measurement_group,
                 "position": f'{point["reference_position"]} {length_unit}',
-                "dash": REPEATABILITY_DASHES[index],
+                "dash": REPEATABILITY_DASHES[(result.axis_number - 1) // MAX_AXES * 3 + index],
                 "values": [float((value - mean) * factor) for value in values],
             })
     return error_unit, traces, len(systems) > 1

@@ -13,8 +13,8 @@ acceptance.
   version because maintenance updates can share a version number.
 - To deploy an exact GitHub release from an existing checkout, fetch its tags
   with `git fetch origin --tags`. Check out the matching release tag (for
-  example, `git switch --detach v16.1.0-hotfix.2` for ERPNext v16). Use
-  `v15.1.0-hotfix.2` on v15. If you deploy by branch instead, fast-forward the
+  example, `git switch --detach v16.1.0-hotfix.3` for ERPNext v16). Use
+  `v15.1.0-hotfix.3` on v15. If you deploy by branch instead, fast-forward the
   matching release branch and confirm its SHA before migrating.
 - Verify the branch and versions on an isolated, fully configured staging
   site. Use a scrubbed restore if testing an upgrade. Follow the VM guide's
@@ -78,6 +78,17 @@ below describe the app defaults before site overrides.
 
 ## Desk grids and print acceptance
 
+- Verify a Model with **Measuring Axes** set to `1` and three groups on Axis
+  `1`. Give two groups a common nominal value but different Masters and
+  repeatability methods. Verify one native readings grid for the physical
+  axis, separate results, correct group-specific references and repeatability,
+  and `Axis 1` on all corresponding A4 sections. Verify six axes accept 18
+  configuration rows and reject a fourth group on any axis.
+- Do not renumber existing Models during deployment. Copy or manually remap
+  Models for new certificates only; verify saved drafts, amendments, and issued
+  PDFs retain the original setup. Review saved custom print formats with a
+  multi-group certificate; the updated starter uses the group slot to show the
+  combined chart only once.
 - **Master Readings**, **Measuring Axis Configuration**, and each Model
   **Nominal Sizes** grid use native **Add Row**, **Download**, and **Upload**
   controls on editable forms. The grid CSV upload replaces the current

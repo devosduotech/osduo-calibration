@@ -9,13 +9,13 @@ from frappe import _
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.model.document import Document
 from frappe.model.naming import get_default_naming_series, make_autoname, validate_name
-from frappe.utils import add_days, add_years, cint, get_fullname, getdate, nowdate
+from frappe.utils import add_days, add_years, get_fullname, getdate, nowdate
 from frappe.utils.data import strip_html
 
 from osduo_calibration.calculations import (
-    GROUPS, LENGTH_METHOD, MAX_AXES, METHODS, METRIC, READINGS_BY_AXIS, UNITS, calculation_method,
+    GROUPS, LENGTH_METHOD, MAX_AXES, MAX_GROUPS_PER_AXIS, METHODS, METRIC, READINGS_BY_AXIS, UNITS, calculation_method,
     decimal_text, decimal_value, legacy_self_error_in_length, error_precision, mpe_values, reading_values,
-    requires_mpe, summary,
+    assignment_matches, group_readings, physical_axis, reading_slot, requires_mpe, summary,
 )
 from osduo_calibration.device_catalog import (
     MODEL_AXIS_FIELDS, MODEL_GROUP_FIELDS, MODEL_HEADER_FIELDS, MODEL_MPE_FIELDS, find_legacy_model,
@@ -27,6 +27,7 @@ from osduo_calibration.device_references import (
 )
 from osduo_calibration.letterhead import company_branding_snapshot, get_letter_head, image_snapshot, letter_head_snapshot
 from osduo_calibration.measurement_groups import model_group_snapshot
+from osduo_calibration.model_groups import model_studies
 from osduo_calibration.nominal_sources import DIRECT_MATCH_TOLERANCE, parse_sources, resolve_nominal_source
 from osduo_calibration.repeatability import model_repeatability_plan, repeatability_slots
 from osduo_calibration.workflow import (
@@ -148,7 +149,13 @@ class CalibrationCertificate(Document):
             self.set(field, previous.get(field) if previous else None)
         if not 1 <= (self.measuring_axes or 0) <= MAX_AXES:
             frappe.throw(_("Enter between 1 and {0} measuring axes.").format(MAX_AXES))
-        if len(self.results) != self.measuring_axes:
+        grouped = any(row.physical_axis_no for row in self.results)
+        slots = {row.axis_number or row.idx for row in self.results}
+        if any(not 1 <= slot <= (MAX_AXES * MAX_GROUPS_PER_AXIS if grouped else self.measuring_axes) for slot in slots):
+            frappe.throw(_("Use only the measurement setups provided by the Model."))
+        if {physical_axis(slot) for slot in slots} != set(range(1, self.measuring_axes + 1)):
+            frappe.throw(_("Configure every physical measuring axis."))
+        if not grouped and len(self.results) != self.measuring_axes:
             frappe.throw(_("Enter exactly one measurement setup row per measuring axis."))
         if any(self.get(table) for axis, table in READINGS_BY_AXIS.items() if axis > self.measuring_axes):
             frappe.throw(_("Remove readings from axes that are not configured on this Model."))
@@ -164,6 +171,13 @@ class CalibrationCertificate(Document):
             {reading.name: reading for table in READINGS_BY_AXIS.values() for reading in previous.get(table)}
             if previous else {}
         )
+        for axis, table in READINGS_BY_AXIS.items():
+            for reading in self.get(table):
+                slot = reading_slot(reading, axis)
+                old = saved_readings.get(reading.name)
+                if (slot not in slots or physical_axis(slot) != axis or (not grouped and slot != axis)
+                        or (old and (old.parentfield != table or reading_slot(old, axis) != slot))):
+                    frappe.throw(_("A saved reading cannot be moved to another axis or measurement group."))
         additional = self.additional_masters_by_axis()
         old_additional = previous.additional_masters_by_axis() if previous_setup else {}
         master_names = {row.calibration_master for row in self.results if row.calibration_master}
@@ -175,26 +189,27 @@ class CalibrationCertificate(Document):
         for master in masters.values():
             master.check_permission("read")
         direct = {name: master.validate_reading_rows() for name, master in masters.items()} if plan else {}
+        ordered = {table: [] for table in READINGS_BY_AXIS.values()}
         for index, row in enumerate(self.results, 1):
             axis = row.axis_number or index
-            if axis in axes or not 1 <= axis <= self.measuring_axes:
-                frappe.throw(_("Each measurement setup row needs a distinct axis number from 1 to Measuring Axes."))
+            if axis in axes or not 1 <= physical_axis(axis) <= self.measuring_axes:
+                frappe.throw(_("Use each measurement setup only once."))
             row.axis_number = axis
             axes.add(axis)
             group = row.measurement_group
             row.unit_system = row.unit_system or METRIC
             if row.unit_system not in UNITS:
                 frappe.throw(_("Select Metric or Inches for Axis {0}.").format(axis))
-            table = READINGS_BY_AXIS[axis]
+            table = READINGS_BY_AXIS[physical_axis(axis)]
+            readings = group_readings(self, axis)
             if plan:
                 try:
-                    existing = {decimal_value(reading.nominal_mm, _("Nominal size")) for reading in self.get(table)}
+                    existing = {decimal_value(reading.nominal_mm, _("Nominal size")) for reading in readings}
                 except ValueError as error:
                     frappe.throw(_("Axis {0}: {1}").format(axis, error))
                 for size in plan[str(axis)]:
                     if decimal_value(size, _("Nominal size")) not in existing:
-                        self.append(table, {"nominal_mm": size})
-            readings = self.get(table)
+                        readings.append(self.append(table, {"nominal_mm": size, "measurement_slot": axis if grouped else 0}))
             new_readings = []
             for reading in readings:
                 old_reading = saved_readings.get(reading.name)
@@ -213,12 +228,12 @@ class CalibrationCertificate(Document):
                 elif not old_reading:
                     new_readings.append(reading)
             old_setup = previous_setup.get(axis)
-            if old_setup and previous.get(table) and readings:
+            if old_setup and group_readings(previous, axis) and readings:
                 if (old_setup.unit_system or METRIC) != row.unit_system:
                     frappe.throw(_(
                         "Remove the saved readings for Axis {0} before changing its unit system. Readings are not converted automatically."
                     ).format(axis))
-                saved_names = {reading.name for reading in previous.get(table) if not reading.source_calibration_master}
+                saved_names = {reading.name for reading in group_readings(previous, axis) if not reading.source_calibration_master}
                 if (not plan and old_setup.calibration_master and old_setup.calibration_master != row.calibration_master
                         and any(reading.name in saved_names for reading in readings)):
                     frappe.throw(_("Clear the saved readings for Axis {0} before changing its Calibration Master.").format(axis))
@@ -237,11 +252,17 @@ class CalibrationCertificate(Document):
             self.validate_axis_masters(row, additional.get(axis, {}), old_setup, old_additional.get(axis, {}),
                                         readings, new_readings, saved_readings, masters, approving,
                                         plan[str(axis)] if plan else None, direct)
+            ordered[table].extend(readings)
             deviations = self.calculate_readings(axis, row, allow_incomplete=bool(plan) and not approving)
             row.minimum_um, row.maximum_um, row.span_um = (
                 tuple(map(float, summary(deviations, error_precision(row.unit_system))))
                 if deviations else (None, None, None)
             )
+        if plan:
+            for table, rows in ordered.items():
+                self.get(table)[:] = rows
+                for index, row in enumerate(rows, 1):
+                    row.idx = index
         if self.docstatus == 0 and self.workflow_state == PENDING:
             self.validate_issuance_details()
 
@@ -267,14 +288,13 @@ class CalibrationCertificate(Document):
     def read_model_nominal_plan(self):
         model = frappe.get_doc("Calibration Device Model", self.device_model)
         model.check_permission("read")
-        plan = {
-            str(axis): [row.nominal_size for row in model.get(f"axis_{axis}_nominal_sizes")]
-            for axis in range(1, self.measuring_axes + 1)
-        }
-        missing = [axis for axis, sizes in plan.items() if not sizes]
-        if missing:
-            frappe.throw(_("Set nominal sizes on the Device Model for Axis {0} before saving.").format(", ".join(missing)))
         try:
+            plan = {}
+            for slot, setup, points in model_studies(model):
+                if not points:
+                    raise ValueError(_("Set nominal sizes on the Device Model for Axis {0} · {1} before saving.")
+                                     .format(physical_axis(slot), setup.measurement_group_link))
+                plan[str(slot)] = [point.nominal_size for point in points]
             repeatability = model_repeatability_plan(model, self.measuring_axes)
         except ValueError as error:
             frappe.throw(str(error))
@@ -304,7 +324,7 @@ class CalibrationCertificate(Document):
         for index, ((axis, nominal, sequence), row) in enumerate(slots.items(), 1):
             if approving and (row is None or row.measured_value in (None, "")):
                 frappe.throw(_("Axis {0}, nominal position {1}: enter repeatability reading {2} before approval.")
-                             .format(axis, nominal, sequence))
+                              .format(self.study_caption(axis), nominal, sequence))
             if row is None:
                 row = self.append("repeatability_readings", {})
             row.update({"axis_number": axis, "nominal_size": nominal, "sequence": sequence,
@@ -312,13 +332,19 @@ class CalibrationCertificate(Document):
             ordered.append(row)
         self.repeatability_readings[:] = ordered
 
+    def study_caption(self, slot):
+        setup = next((row for row in self.results if row.axis_number == slot), None)
+        axis = physical_axis(slot)
+        return f"{axis} · {setup.measurement_group}" if setup and setup.physical_axis_no else axis
+
     def additional_masters_by_axis(self):
         assignments = {}
         for row in self.additional_masters:
-            axis = cint(row.axis_number)
-            if not 1 <= axis <= self.measuring_axes or not row.calibration_master:
-                frappe.throw(_("Additional Master row {0}: select a Calibration Master and a configured Axis No.")
+            setup = next((result for result in self.results if assignment_matches(row, result)), None)
+            if not setup or not row.calibration_master:
+                frappe.throw(_("Additional Master row {0}: select a Calibration Master, configured Axis No., and group where required.")
                              .format(row.idx))
+            axis = setup.axis_number
             axis_masters = assignments.setdefault(axis, {})
             if row.calibration_master in axis_masters:
                 frappe.throw(_("Select each Calibration Master only once per axis (Axis {0}).").format(axis))
@@ -327,7 +353,7 @@ class CalibrationCertificate(Document):
 
     def validate_axis_masters(self, row, additional, old_setup, old_additional, readings, new_readings,
                               saved_readings, masters, approving, nominal_sizes, direct):
-        axis, primary = row.axis_number, row.calibration_master
+        axis, primary = self.study_caption(row.axis_number), row.calibration_master
         assignments = dict(additional)
         previous = dict(old_additional)
         if primary:
@@ -392,7 +418,7 @@ class CalibrationCertificate(Document):
             if name == primary or (not primary and not row.reference_standard_name):
                 row.reference_standard_name = master.master_name
             if approving:
-                self.validate_master_traceability(assignment, master, loaded)
+                self.validate_master_traceability(assignment, master, loaded, axis)
                 # An edited or removed reference row does not necessarily change
                 # the master's certificate number or calibration date.
                 readings_to_check = loaded
@@ -407,7 +433,7 @@ class CalibrationCertificate(Document):
             master.require_usable_for_calibration()
 
     def validate_nominal_readings(self, result, nominal_sizes, readings, assignments, masters, direct, approving):
-        axis = result.axis_number
+        axis = self.study_caption(result.axis_number)
         expected = {decimal_value(size, _("Nominal size")) for size in nominal_sizes}
         seen = set()
         resolved = set()
@@ -464,11 +490,12 @@ class CalibrationCertificate(Document):
             reading.idx = index
         return used
 
-    def validate_master_traceability(self, row, master, loaded):
+    def validate_master_traceability(self, row, master, loaded, axis=None):
+        axis = axis or self.study_caption(row.axis_number)
         if not ((master.certificate_number or "").strip() and master.calibration_date and master.next_due_date):
             frappe.throw(_(
                 "Calibration Master {0} for Axis {1} requires Certificate Number, Calibration Date, and Next Due Date."
-            ).format(master.master_name, row.axis_number))
+            ).format(master.master_name, axis))
         master_date = getdate(master.calibration_date)
         if loaded and (
             not row.loaded_master_cal_date or row.loaded_master_cert_no != master.certificate_number
@@ -477,12 +504,12 @@ class CalibrationCertificate(Document):
             frappe.throw(_(
                 "The loaded Calibration Master revision for Axis {0} has changed or was not recorded. "
                 "Clear and reload the readings in Draft."
-            ).format(row.axis_number))
+            ).format(axis))
         if not master_date <= getdate(self.calibration_date) <= getdate(master.next_due_date):
             frappe.throw(_(
                 "Calibration Master {0} for Axis {1} must be valid on the certificate Calibration Date "
                 "(from the master Calibration Date through its Next Due Date, inclusive)."
-            ).format(master.master_name, row.axis_number))
+            ).format(master.master_name, axis))
 
     def validate_reference_readings(self, master, readings, axis):
         reference = master.reference_readings(include_legacy=True)
@@ -515,6 +542,7 @@ class CalibrationCertificate(Document):
                 self.set_brand_snapshot()
                 old_axes = {row.axis_number or row.idx: row for row in source.results}
                 for row in self.results:
+                    row.physical_axis_no = row.measurement_group_link = None
                     old = old_axes.get(row.axis_number or row.idx)
                     if old:
                         for field in (*MODEL_MPE_FIELDS, *MODEL_GROUP_FIELDS):
@@ -535,7 +563,7 @@ class CalibrationCertificate(Document):
                 old = old_axes[row.axis_number]
                 if previous and row.name != old.name:
                     frappe.throw(_("Axis rows are supplied by the selected Model."))
-                for field in MODEL_AXIS_FIELDS:
+                for field in (*MODEL_AXIS_FIELDS, "physical_axis_no", "measurement_group_link"):
                     row.set(field, old.get(field))
             self.fill_missing_model_mpe()
             return
@@ -556,11 +584,12 @@ class CalibrationCertificate(Document):
             self.set(field, None)
         old_results = {row.name for row in source.results} if source else set()
         current = {}
+        allowed = {row["axis_number"] for row in setup["axes"]}
         for row in self.results:
             if row.name in old_results:
                 continue
             axis = row.axis_number or row.idx
-            if axis in current or not 1 <= axis <= self.measuring_axes:
+            if axis in current or axis not in allowed:
                 frappe.throw(_("Use only the axis numbers provided by the selected Model."))
             current[axis] = row
         self.set("results", [])
@@ -583,9 +612,11 @@ class CalibrationCertificate(Document):
             return
         model = frappe.get_doc("Calibration Device Model", self.device_model)
         model.check_permission("read")
-        axes = {row.axis_no or row.idx: row for row in model.axis_configurations}
         for row in missing:
-            spec = axes.get(row.axis_number or row.idx)
+            spec = next((item for item in model.axis_configurations
+                         if (item.axis_no or item.idx) == physical_axis(row.axis_number or row.idx)
+                         and (not row.measurement_group_link or item.measurement_group_link == row.measurement_group_link)),
+                        None)
             if spec and spec.unit_system == row.unit_system:
                 group = model_group_snapshot(spec)
                 if (group["measurement_group"], group["calculation_method"]) != (
@@ -646,7 +677,7 @@ class CalibrationCertificate(Document):
     def calculate_readings(self, axis, result, *, allow_incomplete=False):
         deviations = []
         group, unit_system = result.measurement_group, result.unit_system
-        for row in self.get(READINGS_BY_AXIS[axis]):
+        for row in group_readings(self, axis):
             try:
                 if allow_incomplete and all(row.get(field) in (None, "") for field in ("series_1", "series_2", "series_3")):
                     row.average_mm = row.deviation_um = row.deviation_length = None
@@ -663,7 +694,7 @@ class CalibrationCertificate(Document):
                     squareness_length_input=bool(self.squareness_length_input),
                 )
             except ValueError as error:
-                frappe.throw(_("Axis {0}, reading row {1}: {2}").format(axis, row.idx, str(error)))
+                frappe.throw(_("Axis {0}, reading row {1}: {2}").format(self.study_caption(axis), row.idx, str(error)))
             deviations.append(deviation)
             row.average_mm = float(average) if average is not None else None
             row.deviation_um = float(deviation)
@@ -792,14 +823,25 @@ class CalibrationCertificate(Document):
 
         pending = previous and previous.workflow_state == PENDING
         model_axes = {}
+        legacy_axes = {}
         if not pending:
             model = frappe.get_doc("Calibration Device Model", self.device_model)
             model.check_permission("read")
-            model_axes = {spec.axis_no or spec.idx: spec for spec in model.axis_configurations}
+            names = {spec.measurement_group_link for spec in model.axis_configurations if spec.measurement_group_link}
+            group_labels = {
+                item.name: item.group_name for item in frappe.get_all(
+                    "Calibration Measurement Group", filters={"name": ["in", sorted(names)]}, fields=["name", "group_name"],
+                )
+            } if names else {}
+            model_axes = {(spec.axis_no or spec.idx, spec.measurement_group_link): spec
+                          for spec in model.axis_configurations}
+            legacy_axes = {(axis, group_labels.get(link)): spec for (axis, link), spec in model_axes.items()}
         for index, row in enumerate(self.results, 1):
             row.update(references)
             unit = row.unit_system or METRIC
             axis = row.axis_number or index
+            physical = physical_axis(axis)
+            identifier = f"{physical} · {row.measurement_group}" if row.physical_axis_no else physical
             if unit not in UNITS:
                 continue  # The axis validator reports unsupported units.
             if pending:
@@ -807,13 +849,21 @@ class CalibrationCertificate(Document):
                 row.uncertainty_um = old.uncertainty_um if old and (old.unit_system or METRIC) == unit else None
                 if row.uncertainty_um in (None, ""):
                     frappe.throw(_("Axis {0} has no saved Expanded Uncertainty. Return the certificate to Draft.")
-                                 .format(axis))
+                                 .format(identifier))
                 continue
-            spec = model_axes.get(axis)
+            spec = (model_axes.get((physical, row.measurement_group_link)) if row.measurement_group_link else
+                    legacy_axes.get((physical, row.measurement_group)))
+            if not spec and source and source.device_model == self.device_model:
+                # A Model can be manually remapped without rebinding the readings
+                # or uncertainty of certificates saved before the change.
+                old = old_axes.get(axis)
+                if old and old.uncertainty_um not in (None, ""):
+                    row.uncertainty_um = old.uncertainty_um
+                    continue
             if not spec or spec.unit_system != unit or spec.expanded_uncertainty in (None, ""):
                 frappe.throw(_("Set Expanded Uncertainty ({0}) for Axis {1} on Device Model {2} with the matching "
                                "unit system. Device Type uncertainty is not used.").format(
-                                   UNITS[unit][1], axis, self.device_model))
+                                   UNITS[unit][1], identifier, self.device_model))
             row.uncertainty_um = spec.expanded_uncertainty
 
     def read_company_address(self, name):
@@ -911,13 +961,14 @@ class CalibrationCertificate(Document):
     def validate_issuance_details(self):
         additional = self.additional_masters_by_axis()
         for row in self.results:
+            label = self.study_caption(row.axis_number)
             if not row.calibration_master and not additional.get(row.axis_number):
-                frappe.throw(_("Select a Calibration Master for Axis {0}.").format(row.axis_number))
-            if not self.get(READINGS_BY_AXIS[row.axis_number]):
-                frappe.throw(_("Enter at least one reading for Axis {0}.").format(row.axis_number))
+                frappe.throw(_("Select a Calibration Master for Axis {0}.").format(label))
+            if not group_readings(self, row.axis_number):
+                frappe.throw(_("Enter at least one reading for Axis {0}.").format(label))
             if requires_mpe(row) and row.mpe_base_um in (None, ""):
                 frappe.throw(_("Set the MPE Constant on the Model for Axis {0} ({1}).").format(
-                    row.axis_number, row.measurement_group))
+                    physical_axis(row.axis_number), row.measurement_group))
 
     def before_submit(self):
         self.validate_issuance_details()
