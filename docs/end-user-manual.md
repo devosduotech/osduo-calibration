@@ -284,14 +284,15 @@ replaces the axis setup and readings on all axes.
    enabled position on the Model, even across axes. Enter each position's
    RMPE for that method on the Model. Both settings are read-only on the
    certificate.
-2. Select the Model on a new certificate. In **Repeatability Study**, enter raw
-   readings across the row for each nominal position, in the listed unit
-   (mm or in). For a three-trial study the columns are **No. · Nominal
-   Position · Reading 1 · Reading 2 · Reading 3 · RMPE**; additional trials
-   add columns before **RMPE**. Scroll sideways for longer studies. A dash
-   indicates a trial not required at that position. Clear a single cell to
-   reset one trial, or select rows and choose **Delete** to clear all readings
-   at those positions without removing them.
+2. Select the Model on a new certificate. In **Repeatability Study**, enter one
+   trial per row in **Raw Reading**, in the listed unit (mm or in). The
+   **Repeatability Result** column shows the calculated R (2s) or Range on the
+   last row at each position once all of its trials are filled. **RMPE Limit**
+   is the separate Model limit. Open the trial or use ERPNext's grid column
+   settings to show the limit. Select rows and use **Delete** to clear trials;
+   use **Add Row** to restore the next missing slot, or save to restore all
+   missing slots empty. To change the number of trials, configure the Model
+   before starting a new certificate.
    On a Length axis, **Nominal Position** shows the Model point plus the saved
    signed self-error of the selected Master reading or stack. For example,
    `50 mm` with `−0.001 mm` self-error shows as `49.999 mm`. Select a Master

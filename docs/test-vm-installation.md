@@ -222,14 +222,13 @@ uses the built-in layout. Then enable the sticker override, check for one
     axis and one on an Inches axis; verify four positions on one axis, fewer
     than three trials, and a missing RMPE are rejected. Use three trials for
     the exercise, such as `50`, `50`, `50.003 mm` at one position. Check that
-     Desk shows one **Repeatability Readings** table with one row per nominal
-     position and columns **No. · Nominal Position · Reading 1 · Reading 2 ·
-     Reading 3 · RMPE**. Add a position with five trials to a new Model and
-     confirm **Reading 4** and **Reading 5** appear before RMPE, with dashes
-     for positions that only require three. Check the table uses the same
-     typography and styling as the other Desk grids. Select a row, delete,
-     save and reload; its trial cells should be empty and the position still
-     present. Refill them before approval. For a Length
+     Desk shows one native **Repeatability Readings** grid with one row per
+     trial. Check the last row at the completed position shows **R (2s):
+     3.46 µm**, not its RMPE limit. On a Model using Range, the same trials show
+     **Range: 3.00 µm**. Open the standard column settings to show or hide
+     **RMPE Limit**. Select a trial with its checkbox and delete it. Confirm
+     the result clears, then use **Add Row** to restore that empty slot. Also
+     check that Save restores missing slots empty. Refill them before approval. For a Length
     position of `50 mm` with a saved signed self-error of `−0.001 mm`,
     check Desk, the PDF readings table and summary, and the chart legend all
     show `49.999 mm` as the position. Try a stack and verify the sum of its
